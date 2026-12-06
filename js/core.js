@@ -1,0 +1,210 @@
+/* RAMS — core.js: utilitas, ikon, API client, cache (localStorage + IndexedDB), toast, sheet. */
+'use strict';
+
+// Indeks kolom baris dataset (sama dengan backend Laporan.gs)
+const DS = { id: 0, tgl: 1, shift: 2, gl: 3, kat: 4, min: 5, max: 6, unit: 7, menit: 8, foto: 9, st: 10, ts: 11, u: 12, ket: 13, kj: 14 };
+const KM_MAX = 78;
+
+// ---------------------------------------------------------------- utilitas
+const $ = (s, el) => (el || document).querySelector(s);
+const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+function fTgl(s) { if (!s) return '-'; const p = String(s).split('-'); return p.length < 3 ? s : (p[2] + ' ' + BULAN[+p[1] - 1] + ' ' + p[0]); }
+function fWaktu(ms) {
+  if (!ms) return '-';
+  const d = new Date(ms + 7 * 3600e3); // tampilkan WIB
+  return String(d.getUTCDate()).padStart(2, '0') + ' ' + BULAN[d.getUTCMonth()] + ' ' + d.getUTCFullYear() + ' ' +
+    String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+}
+function sta(m) { m = Number(m) || 0; return Math.floor(m / 1000) + '+' + String(m % 1000).padStart(3, '0'); }
+function staR(a, b) { return a === b ? sta(a) : sta(a) + ' – ' + sta(b); }
+function kmList(a, b) { const k0 = Math.floor(a / 1000), k1 = a === b ? k0 : Math.floor((b - 1) / 1000); const o = []; for (let k = k0; k <= Math.min(k1, KM_MAX); k++) o.push(k); return o; }
+function fMenit(m) { m = Number(m) || 0; if (!m) return '0 mnt'; const h = Math.floor(m / 60), r = m % 60; return h ? (h + ' j' + (r ? ' ' + r + ' mnt' : '')) : (m + ' mnt'); }
+function fNum(n, d) { return Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: d == null ? 0 : d, minimumFractionDigits: d || 0 }); }
+function uuid() { return (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); })); }
+function todayWIB(offset) { const d = new Date(Date.now() + (window.CLOCK_OFF || 0) + 7 * 3600e3 + (offset || 0) * 86400e3); return d.toISOString().slice(0, 10); }
+function debounce(fn, ms) { let t; return function () { clearTimeout(t); const a = arguments; t = setTimeout(() => fn.apply(null, a), ms); }; }
+function initials(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase(); }
+function kjParse(s) { const o = {}; String(s || '').split('|').filter(Boolean).forEach(p => { const i = p.lastIndexOf(':'); const k = i > 0 ? p.slice(0, i) : p; o[k] = (o[k] || 0) + (i > 0 ? Number(p.slice(i + 1)) || 0 : 0); }); return o; }
+function kjNames(s) { return Object.keys(kjParse(s)).join(', '); }
+
+// ---------------------------------------------------------------- ikon (Lucide, stroke 2)
+const ICONS = {
+  pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  clipboard: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  dash: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  table: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>', minus: '<path d="M5 12h14"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', check: '<path d="M20 6 9 17l-5-5"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  printer: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3h12v6"/><rect width="12" height="8" x="6" y="14" rx="1"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  chevd: '<path d="m6 9 6 6 6-6"/>', chevr: '<path d="m9 18 6-6-6-6"/>', chevl: '<path d="m15 18-6-6 6-6"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  wifioff: '<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="m2 2 20 20"/>',
+  upload: '<path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24"/><path d="m8 17 4-4 4 4"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+  truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  smartphone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>'
+};
+function ic(name, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+
+// ---------------------------------------------------------------- penyimpanan lokal
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('rams:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('rams:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem('rams:' + k); } catch (e) { /* abaikan */ } }
+};
+// IndexedDB key-value (dataset besar, antrean kirim, foto)
+const IDB = (() => {
+  let dbp = null;
+  function db() {
+    if (!dbp) dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('rams', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return dbp;
+  }
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => { const t = d.transaction('kv', mode); const st = t.objectStore('kv'); const req = fn(st); t.oncomplete = () => res(req ? req.result : undefined); t.onerror = () => rej(t.error); });
+  }
+  return {
+    get: k => tx('readonly', s => s.get(k)).catch(() => undefined),
+    set: (k, v) => tx('readwrite', s => { s.put(v, k); return null; }).catch(() => false),
+    del: k => tx('readwrite', s => { s.delete(k); }).catch(() => false),
+    clear: () => tx('readwrite', s => { s.clear(); }).catch(() => false)
+  };
+})();
+
+// ---------------------------------------------------------------- sesi
+const Session = {
+  get() { const s = LS.get('sess'); return s && s.exp > Date.now() ? s : null; },
+  set(s) { LS.set('sess', { token: s.token, exp: s.exp, user: s.user, mustChange: !!s.mustChange }); },
+  clear() { LS.del('sess'); }
+};
+
+// ---------------------------------------------------------------- API client
+// POST text/plain (tanpa preflight CORS). Baca identik digabung (in-flight dedupe).
+const _inflight = {};
+let onSessionExpired = () => { };
+async function api(action, data, opt) {
+  opt = opt || {};
+  const isRead = /^(boot|km\.|lap\.mine|lap\.detail|foto\.get|ds\.|rekap\.|admin\.(users\.list|audit|secret\.status))/.test(action);
+  const key = isRead ? action + '|' + JSON.stringify(data || {}) : null;
+  if (key && _inflight[key]) return _inflight[key];
+  const p = (async () => {
+    if (!window.GAS_URL || /XXXX/.test(window.GAS_URL)) throw Object.assign(new Error('GAS_URL belum diisi di js/config.js'), { code: 'CONFIG' });
+    const s = Session.get();
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), opt.timeout || 30000);
+    let res;
+    try {
+      res = await fetch(window.GAS_URL, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, data: data || {}, token: s && s.token }), signal: ctrl.signal, redirect: 'follow'
+      });
+    } catch (e) {
+      throw Object.assign(new Error(navigator.onLine ? 'Tidak dapat menghubungi server. Coba lagi.' : 'Tidak ada sinyal internet.'), { code: 'NET' });
+    } finally { clearTimeout(to); }
+    let j;
+    try { j = await res.json(); } catch (e) { throw Object.assign(new Error('Respons server tidak valid (' + res.status + ').'), { code: 'NET' }); }
+    if (!j.ok) {
+      const err = Object.assign(new Error(j.msg || 'Gagal.'), { code: j.code, fields: j.fields });
+      if (j.code === 'SESI') onSessionExpired(err);
+      throw err;
+    }
+    if (j.data && j.data.serverNow) window.CLOCK_OFF = j.data.serverNow - Date.now();
+    return j.data;
+  })();
+  if (key) { _inflight[key] = p; p.then(() => delete _inflight[key], () => delete _inflight[key]); }
+  return p;
+}
+
+// ---------------------------------------------------------------- toast
+function toast(msg, type, ms) {
+  let box = $('#toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
+  const t = document.createElement('div');
+  const cls = { ok: 'p-ok', err: 'p-err', warn: 'p-warn', info: 'p-info' }[type || 'ok'];
+  const icn = { ok: 'check', err: 'alert', warn: 'clock', info: 'upload' }[type || 'ok'];
+  t.className = 'toast ' + cls;
+  t.innerHTML = ic(icn) + '<span>' + esc(msg) + '</span>';
+  box.appendChild(t);
+  setTimeout(() => t.remove(), ms || (type === 'err' ? 5000 : 3000));
+}
+
+// ---------------------------------------------------------------- sheet / modal
+function openSheet(html, opt) {
+  opt = opt || {};
+  closeSheet();
+  const ov = document.createElement('div');
+  ov.className = 'overlay'; ov.id = 'sheet';
+  ov.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"' + (opt.label ? ' aria-label="' + esc(opt.label) + '"' : '') + '><div class="grab"></div>' + html + '</div>';
+  ov.addEventListener('click', e => { if (e.target === ov && !opt.sticky) closeSheet(); });
+  document.body.appendChild(ov);
+  document.body.style.overflow = 'hidden';
+  const f = ov.querySelector('[autofocus]') || ov.querySelector('.sheet');
+  if (f) { f.setAttribute('tabindex', f.getAttribute('tabindex') || '-1'); f.focus({ preventScroll: true }); }
+  window._sheetEsc = e => { if (e.key === 'Escape' && !opt.sticky) closeSheet(); };
+  document.addEventListener('keydown', window._sheetEsc);
+  return ov.firstChild;
+}
+function closeSheet() {
+  const s = $('#sheet'); if (s) s.remove();
+  document.body.style.overflow = '';
+  if (window._sheetEsc) document.removeEventListener('keydown', window._sheetEsc);
+}
+function confirmSheet(title, body, okLabel, danger) {
+  return new Promise(res => {
+    const el = openSheet('<h2 class="h-sm">' + esc(title) + '</h2><p class="b-md muted">' + body + '</p><div class="grid2" style="margin-top:16px"><button class="btn btn-sec" data-a="no">Kembali</button><button class="btn ' + (danger ? 'btn-danger-solid' : 'btn-primary') + '" data-a="yes">' + esc(okLabel || 'Ya') + '</button></div>');
+    el.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (!a) return; closeSheet(); res(a.dataset.a === 'yes'); });
+  });
+}
+
+// ---------------------------------------------------------------- foto: kompres di perangkat
+async function compressImage(file, maxSide, maxKB) {
+  maxSide = maxSide || 1280; maxKB = maxKB || 600;
+  const bmp = await (window.createImageBitmap ? createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null) : null) || await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
+  const sc = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  let q = 0.78, url = c.toDataURL('image/jpeg', q);
+  while (url.length * 0.75 > maxKB * 1024 && q > 0.35) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+  return url;
+}
+// Cache foto hasil unduhan (Cache Storage) → buka kedua kalinya instan & bisa offline
+async function fotoCached(idFoto) {
+  const k = 'https://rams.local/foto/' + idFoto;
+  try {
+    const c = await caches.open('rams-foto');
+    const hit = await c.match(k);
+    if (hit) return await hit.text();
+    const d = await api('foto.get', { idFoto });
+    await c.put(k, new Response(d.data));
+    return d.data;
+  } catch (e) {
+    if (e.code) throw e;
+    return (await api('foto.get', { idFoto })).data;
+  }
+}

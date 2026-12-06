@@ -1,0 +1,514 @@
+/* RAMS — review.js (dimuat hanya untuk Peninjau & Admin): dataset lokal, Dashboard, Rekap, Administrasi.
+   Semua filter, grafik, pencarian, dan paging dihitung di perangkat → instan tanpa panggilan server. */
+'use strict';
+
+// Warna seri kategori: urutan tetap (tervalidasi CVD: biru, oranye, ungu, hijau)
+const CAT_COLORS = ['#1E6FD9', '#C26A00', '#7A4FB5', '#2E8B3E'];
+
+const Review = (() => {
+  // ============================================================ dataset lokal
+  let D = null; // { rev, from, rows, idx: Map }
+  const dsKey = () => 'ds:' + (Session.get() || { user: {} }).user.username;
+  const persist = debounce(() => { if (D) IDB.set(dsKey(), { rev: D.rev, from: D.from, rows: D.rows }); }, 800);
+  async function ensure() {
+    if (D) return D;
+    const c = await IDB.get(dsKey());
+    D = c && c.rows ? c : { rev: '', from: '', rows: [] };
+    reindex();
+    return D;
+  }
+  function reindex() { D.idx = new Map(); D.rows.forEach((r, i) => D.idx.set(r[DS.id], i)); }
+  async function dsMeta() { await ensure(); return D.rows.length ? { rev: D.rev, since: Math.max.apply(null, D.rows.map(r => r[DS.u])) } : {}; }
+  async function dsApply(res) {
+    await ensure();
+    if (!res || res.nm) return false;
+    if (res.full) { D.rows = res.rows; }
+    else (res.delta || []).forEach(r => { const i = D.idx.get(r[DS.id]); if (i == null) { D.idx.set(r[DS.id], D.rows.length); D.rows.push(r); } else D.rows[i] = r; });
+    D.rev = res.rev; D.from = res.from;
+    if (res.from) D.rows = D.rows.filter(r => r[DS.tgl] >= res.from);
+    reindex(); persist();
+    return true;
+  }
+  function dsUpsert(row) {
+    if (!D || !row) return;
+    const i = D.idx.get(row[DS.id]);
+    if (i == null) { D.idx.set(row[DS.id], D.rows.length); D.rows.push(row); } else D.rows[i] = row;
+    persist();
+  }
+  function hasDs() { return !!(D && D.rows.length); }
+  function reset() { D = null; Cache.users = null; Cache.audit = null; }
+  function kmHistory(km, n) {
+    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif') return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
+    hits.sort((a, b) => a[DS.tgl] < b[DS.tgl] ? 1 : a[DS.tgl] > b[DS.tgl] ? -1 : b[DS.ts] - a[DS.ts]);
+    return { km, total: hits.length, rows: hits.slice(0, n), t: Date.now() };
+  }
+  async function syncNow(manual) {
+    try {
+      const res = await api('ds.sync', await dsMeta());
+      const changed = await dsApply(res);
+      if (manual) toast(changed ? 'Data diperbarui.' : 'Data sudah terbaru.');
+      return changed;
+    } catch (e) { if (manual) toast(e.message, 'err'); return false; }
+  }
+  // Sinkron berkala selama tab aktif (adaptif: 60 dtk, berhenti saat tab tersembunyi)
+  setInterval(async () => {
+    if (document.visibilityState !== 'visible' || !Session.get() || ['dash', 'rekap', 'km'].indexOf(App.route) < 0) return;
+    if (await syncNow(false)) { if (App.route === 'dash') renderDashBody(); if (App.route === 'rekap') renderRekapBody(); }
+  }, 60000);
+
+  // ============================================================ arsip (di luar jendela cache)
+  const arsip = {};
+  async function rowsFor(dari, sampai) {
+    await ensure();
+    let rows = D.rows;
+    if (D.from && dari && dari < D.from) {
+      const k = dari + '|' + sampai;
+      if (!arsip[k]) {
+        toast('Mengambil data arsip sebelum ' + fTgl(D.from) + '...', 'info', 2500);
+        arsip[k] = api('rekap.arsip', { dari, sampai: D.from > sampai ? sampai : D.from }, { timeout: 120000 }).catch(e => { delete arsip[k]; throw e; });
+      }
+      const a = await arsip[k];
+      if (a.terpotong) toast('Arsip dibatasi ' + fNum(a.rows.length) + ' baris pertama. Persempit rentang tanggal.', 'warn', 6000);
+      const seen = new Set(rows.map(r => r[DS.id]));
+      rows = rows.concat(a.rows.filter(r => !seen.has(r[DS.id])));
+    }
+    return rows.filter(r => (!dari || r[DS.tgl] >= dari) && (!sampai || r[DS.tgl] <= sampai));
+  }
+
+  // ============================================================ util UI
+  const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
+  function head(title, sub) {
+    return '<div class="page-head"><div><h1 class="h-lg">' + esc(title) + '</h1>' + '<p class="b-md muted" id="pSub">' + (sub || '') + '</p>' + '</div>' +
+      '<div class="row no-print"><span class="cap" id="syncInfo"></span><button class="btn btn-sm btn-sec" id="dsRef">' + ic('refresh', 's16') + ' Perbarui</button></div></div>';
+  }
+  function bindRef(after) {
+    const b = $('#dsRef'); if (!b) return;
+    b.onclick = async () => { b.disabled = true; b.innerHTML = ic('refresh', 'spin s16') + ' Memperbarui'; await syncNow(true); b.disabled = false; b.innerHTML = ic('refresh', 's16') + ' Perbarui'; after(); };
+  }
+  let tipEl = null;
+  function tip(html, ev) {
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'tip'; document.body.appendChild(tipEl); }
+    if (!html) { tipEl.style.display = 'none'; return; }
+    tipEl.innerHTML = html; tipEl.style.display = 'block';
+    const x = Math.min(ev.clientX + 14, innerWidth - tipEl.offsetWidth - 8), y = Math.max(8, ev.clientY - tipEl.offsetHeight - 12);
+    tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
+  }
+  function bindTips(root) {
+    root.addEventListener('mousemove', e => { const t = e.target.closest('[data-tip]'); tip(t ? t.dataset.tip : '', e); });
+    root.addEventListener('mouseleave', () => tip(''));
+  }
+  function ticksOf(max) { const n = max / Math.pow(10, Math.floor(Math.log10(max))); return n === 2 ? 4 : 5; }
+  function niceMax(v) { if (v <= 5) return 5; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+
+  // ============================================================ DASHBOARD
+  const DF = { dari: '', sampai: '', shift: '', kat: '' };
+  async function dash() {
+    await ensure();
+    if (!DF.dari) { DF.dari = todayWIB(-29); DF.sampai = todayWIB(); }
+    const page = shell('dash', head('Dashboard Road Maintenance', '') +
+      '<section class="card no-print"><div class="filters">' +
+      '<label class="field"><span>Dari tanggal</span><input class="in" type="date" id="dDari" value="' + DF.dari + '"></label>' +
+      '<label class="field"><span>Sampai tanggal</span><input class="in" type="date" id="dSampai" value="' + DF.sampai + '"></label>' +
+      '<label class="field"><span>Shift</span><select class="in" id="dShift">' + opt('', 'Semua shift', !DF.shift) + M('SHIFT', true).map(s => opt(s.k, s.l, DF.shift === s.k)).join('') + '</select></label>' +
+      '<label class="field"><span>Kategori</span><select class="in" id="dKat">' + opt('', 'Semua kategori', !DF.kat) + M('KATEGORI', true).map(s => opt(s.k, s.l, DF.kat === s.k)).join('') + '</select></label>' +
+      '<div class="row" style="gap:8px">' + [['7', '7 hari'], ['30', '30 hari'], ['90', '90 hari']].map(p => '<button class="btn btn-sm btn-sec" data-preset="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>' +
+      '</div></section><div id="dBody" class="stack"></div>');
+    const upd = () => { DF.dari = $('#dDari').value; DF.sampai = $('#dSampai').value; DF.shift = $('#dShift').value; DF.kat = $('#dKat').value; renderDashBody(); };
+    ['dDari', 'dSampai', 'dShift', 'dKat'].forEach(id => $('#' + id).addEventListener('change', upd));
+    page.querySelector('.filters').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return; $('#dDari').value = todayWIB(1 - +b.dataset.preset); $('#dSampai').value = todayWIB(); upd(); });
+    bindRef(renderDashBody);
+    bindTips(page);
+    renderDashBody();
+    if (!D.rows.length) { $('#dBody').innerHTML = '<div class="card"><div class="sk" style="height:240px"></div></div>'; }
+  }
+  async function renderDashBody() {
+    const body = $('#dBody'); if (!body) return;
+    let all;
+    try { all = await rowsFor(DF.dari, DF.sampai); } catch (e) { body.innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(e.message) + '</span></div>'; return; }
+    if (!body.isConnected) return; // pengguna sudah pindah halaman
+    const rows = all.filter(r => r[DS.st] === 'Aktif' && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat));
+    $('#pSub').textContent = 'Periode: ' + fTgl(DF.dari) + ' – ' + fTgl(DF.sampai) + ' · Segmen jalan tambang Km 0–78';
+    $('#syncInfo').textContent = D.rows.length ? fNum(D.rows.length) + ' laporan di perangkat' : '';
+    // periode pembanding dengan panjang sama
+    const days = Math.max(1, Math.round((new Date(DF.sampai) - new Date(DF.dari)) / 86400e3) + 1);
+    const pd = new Date(new Date(DF.dari).getTime() - days * 86400e3).toISOString().slice(0, 10), ps = new Date(new Date(DF.dari).getTime() - 86400e3).toISOString().slice(0, 10);
+    const prev = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).length : null;
+    const menit = rows.reduce((s, r) => s + r[DS.menit], 0);
+    const perJenis = {};
+    rows.forEach(r => { const o = kjParse(r[DS.kj]); Object.keys(o).forEach(k => { perJenis[k] = (perJenis[k] || 0) + o[k]; }); });
+    const kms = new Array(79).fill(0);
+    rows.forEach(r => kmList(r[DS.min], r[DS.max]).forEach(k => kms[k]++));
+    const covered = kms.filter(x => x).length;
+    const units = new Set(); rows.forEach(r => String(r[DS.unit]).split(',').map(x => x.trim()).filter(Boolean).forEach(u => units.add(u)));
+    const tipeOf = {}; M('UNIT', true).forEach(u => { tipeOf[u.k] = u.g; });
+    const tipeSet = new Set(Array.from(units).map(u => tipeOf[u]).filter(Boolean));
+    const foto = rows.filter(r => r[DS.foto] > 0).length;
+    const topJ = Object.keys(perJenis).sort((a, b) => perJenis[b] - perJenis[a]).slice(0, 2).map(k => k + ' ' + Math.round(perJenis[k] / (menit || 1) * 100) + '%').join(' · ');
+    const delta = prev == null || !prev ? '' : (rows.length >= prev ? '+' : '') + Math.round((rows.length - prev) / prev * 100) + '% vs periode sebelumnya';
+    const kpi = (icn, bg, col, lab, val, sub) => '<article class="card kpi"><span class="ic" style="background:' + bg + ';color:' + col + '">' + ic(icn) + '</span><div><p class="over" style="margin:0">' + lab + '</p><p class="v" style="margin:2px 0">' + val + '</p><p class="cap" style="margin:0">' + sub + '</p></div></article>';
+    if (!rows.length && !D.rows.length) { body.innerHTML = '<div class="card"><div class="empty">' + ic('dash') + '<h3>Belum ada data</h3><p class="b-md">Laporan dari Group Leader akan tampil di sini.</p></div></div>'; return; }
+    body.innerHTML =
+      '<section class="kpis">' +
+      kpi('file', 'var(--info-c)', 'var(--on-info-c)', 'Total laporan', fNum(rows.length), delta || (days + ' hari')) +
+      kpi('clock', 'var(--accent-c)', 'var(--on-accent-c)', 'Jam kendala', fNum(menit / 60, 1), topJ || 'Tidak ada kendala') +
+      kpi('route', 'var(--success-c)', 'var(--on-success-c)', 'Km tercakup', covered + ' / 79', 'Segmen Km 0–78') +
+      kpi('truck', 'var(--locked-c)', 'var(--on-locked-c)', 'Unit dialokasikan', fNum(units.size), tipeSet.size + ' tipe alat berat') +
+      kpi('image', 'var(--info-c)', 'var(--on-info-c)', 'Laporan berfoto', rows.length ? Math.round(foto / rows.length * 100) + '%' : '0%', fNum(foto) + ' dari ' + fNum(rows.length) + ' laporan') +
+      '</section>' +
+      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Jumlah aktivitas per Km (Km 0–78)</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka riwayat Km.</p></article>' +
+      '<article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori</h2></div><div id="cDonut"></div></article></section>' +
+      '<section class="charts2"><article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori per periode</h2><span class="cap" id="perLbl"></span></div><div class="chart" id="cPer"></div><div class="legend" id="perLeg" style="margin-top:8px"></div></article>' +
+      '<article class="card"><div class="card-h"><h2 class="t-md">Total jam kendala per jenis</h2></div><div id="cKend"></div></article></section>';
+    chartKm(kms); chartDonut(rows); chartPeriode(rows); chartKendala(perJenis, menit);
+  }
+  function kmHeadline(kms) {
+    let best = -1, bi = 0;
+    for (let i = 0; i <= 70; i += 10) { const s = kms.slice(i, i + 10).reduce((a, b) => a + b, 0); if (s > best) { best = s; bi = i; } }
+    return best > 0 ? 'Rentang terpadat Km ' + bi + '–' + Math.min(78, bi + 9) + ' (' + fNum(best) + ' aktivitas-Km)' : 'Belum ada aktivitas pada periode ini';
+  }
+  function chartKm(kms) {
+    const W = 760, H = 240, L = 36, B = 24, T = 8, n = 79, bw = (W - L) / n;
+    const max = niceMax(Math.max.apply(null, kms) || 1);
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik batang jumlah aktivitas per Km">';
+    for (let g = 0, nt = ticksOf(max); g <= nt; g++) { const v = max * g / nt, y = T + (H - B - T) * (1 - g / nt); s += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + fNum(v) + '</text>'; }
+    kms.forEach((v, k) => {
+      const h = (H - B - T) * v / max, x = L + k * bw + 1, y = H - B - h;
+      if (v) s += '<path d="M' + x + ',' + (H - B) + 'v-' + Math.max(0, h - 3) + 'q0,-3 3,-3h' + Math.max(0, bw - 8) + 'q3,0 3,3v' + Math.max(0, h - 3) + 'z" fill="var(--primary)"/>';
+      s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
+      if (k % 10 === 0 || k === 78) s += '<text class="ax" x="' + (L + k * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + k + '</text>';
+    });
+    s += '<line x1="' + L + '" x2="' + W + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="var(--input-border)"/></svg>';
+    const el = $('#cKm'); el.innerHTML = s;
+    el.onclick = e => { const r = e.target.closest('[data-km]'); if (r) { tip(''); go('km', { km: r.dataset.km }); } };
+  }
+  function chartDonut(rows) {
+    const cats = M('KATEGORI', true).map(k => k.k);
+    rows.forEach(r => { if (cats.indexOf(r[DS.kat]) < 0) cats.push(r[DS.kat]); });
+    const cnt = cats.map(c => rows.filter(r => r[DS.kat] === c).length), tot = cnt.reduce((a, b) => a + b, 0);
+    const R = 15.915; let off = 0;
+    let svg = '<svg viewBox="0 0 42 42" role="img" aria-label="Grafik donat aktivitas per kategori"><circle cx="21" cy="21" r="' + R + '" fill="none" stroke="var(--bg)" stroke-width="6"/>';
+    cnt.forEach((c, i) => {
+      if (!c) return; const p = c / tot * 100, gap = cnt.filter(x => x).length > 1 ? 0.6 : 0;
+      svg += '<circle cx="21" cy="21" r="' + R + '" fill="none" stroke="' + (CAT_COLORS[i] || '#8A97A6') + '" stroke-width="6" stroke-dasharray="' + Math.max(0, p - gap) + ' ' + (100 - p + gap) + '" stroke-dashoffset="' + (25 - off) + '" data-tip="&lt;b&gt;' + esc(cats[i]) + '&lt;/b&gt;' + fNum(c) + ' (' + fNum(p, 1) + '%)"/>';
+      off += p;
+    });
+    svg += '<text x="21" y="21" text-anchor="middle" style="font-size:7px;font-weight:700;fill:var(--text)" class="num">' + fNum(tot) + '</text><text x="21" y="26.5" text-anchor="middle" style="font-size:2.6px;fill:var(--text-2)">Total aktivitas</text></svg>';
+    $('#cDonut').innerHTML = '<div class="donut-wrap">' + svg + '<ul class="dlist">' + cats.map((c, i) => '<li><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:' + (CAT_COLORS[i] || '#8A97A6') + '"></i>' + esc(mLabel('KATEGORI', c)) + '</span><b class="num">' + fNum(cnt[i]) + ' (' + (tot ? fNum(cnt[i] / tot * 100, 1) : '0') + '%)</b></li>').join('') + '</ul></div>';
+  }
+  function bucketOf(t, mode) {
+    if (mode === 'd') return t;
+    if (mode === 'm') return t.slice(0, 7);
+    const d = new Date(t + 'T00:00:00Z'); const wd = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - wd); return d.toISOString().slice(0, 10);
+  }
+  function chartPeriode(rows) {
+    const days = Math.round((new Date(DF.sampai) - new Date(DF.dari)) / 86400e3) + 1;
+    const mode = days <= 31 ? 'd' : days <= 190 ? 'w' : 'm';
+    $('#perLbl').textContent = { d: 'per hari', w: 'per minggu (mulai Senin)', m: 'per bulan' }[mode];
+    const cats = M('KATEGORI', true).map(k => k.k);
+    const buckets = []; const seen = {};
+    for (let t = DF.dari; t <= DF.sampai; t = new Date(new Date(t + 'T00:00:00Z').getTime() + 86400e3).toISOString().slice(0, 10)) { const b = bucketOf(t, mode); if (!seen[b]) { seen[b] = 1; buckets.push(b); } if (buckets.length > 400) break; }
+    const data = buckets.map(b => cats.map(c => 0));
+    rows.forEach(r => { const bi = buckets.indexOf(bucketOf(r[DS.tgl], mode)); const ci = cats.indexOf(r[DS.kat]); if (bi >= 0 && ci >= 0) data[bi][ci]++; });
+    const sums = data.map(d => d.reduce((a, b) => a + b, 0));
+    const W = 760, H = 220, L = 36, B = 24, T = 8, n = buckets.length, bw = (W - L) / n;
+    const max = niceMax(Math.max.apply(null, sums) || 1);
+    const lab = b => mode === 'm' ? BULAN[+b.slice(5, 7) - 1] + ' ' + b.slice(2, 4) : (+b.slice(8, 10)) + ' ' + BULAN[+b.slice(5, 7) - 1];
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik batang bertumpuk aktivitas per kategori per periode">';
+    for (let g = 0, nt = ticksOf(max); g <= nt; g++) { const v = max * g / nt, y = T + (H - B - T) * (1 - g / nt); s += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + fNum(v) + '</text>'; }
+    const every = Math.ceil(n / 10);
+    buckets.forEach((b, i) => {
+      let y = H - B; const x = L + i * bw + Math.min(2, bw * .15), w = Math.max(1, bw - Math.min(4, bw * .3));
+      const segs = data[i].map((v, ci) => ({ v, ci })).filter(o => o.v);
+      segs.forEach((o, si) => {
+        const h = (H - B - T) * o.v / max; const top = si === segs.length - 1;
+        const hh = Math.max(0, h - (segs.length > 1 ? 2 : 0));
+        s += top && hh > 4 ? '<path d="M' + x + ',' + y + 'v-' + (hh - 3) + 'q0,-3 3,-3h' + Math.max(0, w - 6) + 'q3,0 3,3v' + (hh - 3) + 'z" fill="' + CAT_COLORS[o.ci] + '"/>' : '<rect x="' + x + '" y="' + (y - hh) + '" width="' + w + '" height="' + hh + '" fill="' + CAT_COLORS[o.ci] + '"/>';
+        y -= h;
+      });
+      const t = '&lt;b&gt;' + (mode === 'w' ? 'Minggu ' : '') + lab(b) + '&lt;/b&gt;' + cats.map((c, ci) => esc(c) + ': ' + data[i][ci]).join('&lt;br&gt;') + '&lt;br&gt;Total: ' + sums[i];
+      s += '<rect class="hit" x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-tip="' + t + '"/>';
+      if (i % every === 0) s += '<text class="ax" x="' + (L + i * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + lab(b) + '</text>';
+    });
+    s += '<line x1="' + L + '" x2="' + W + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="var(--input-border)"/></svg>';
+    $('#cPer').innerHTML = s;
+    $('#perLeg').innerHTML = cats.map((c, i) => '<span><i style="background:' + CAT_COLORS[i] + '"></i>' + esc(mLabel('KATEGORI', c)) + '</span>').join('');
+  }
+  function chartKendala(per, tot) {
+    const ks = Object.keys(per).sort((a, b) => per[b] - per[a]);
+    const max = Math.max.apply(null, ks.map(k => per[k]).concat([1]));
+    $('#cKend').innerHTML = ks.length ? '<div class="hbar">' + ks.map(k => '<div data-tip="&lt;b&gt;' + esc(k) + '&lt;/b&gt;' + fNum(per[k]) + ' menit"><div class="lab"><span>' + esc(mLabel('KENDALA', k)) + '</span><span class="num">' + fNum(per[k] / 60, 1) + ' jam (' + Math.round(per[k] / (tot || 1) * 100) + '%)</span></div><div class="track"><div class="fill" style="width:' + (per[k] / max * 100) + '%"></div></div></div>').join('') + '</div>'
+      : '<div class="empty" style="padding:16px">' + ic('check') + '<p class="b-md">Tidak ada kendala pada periode ini.</p></div>';
+  }
+
+  // ============================================================ REKAP
+  const RF = { dari: '', sampai: '', shift: '', kat: '', kmD: 0, kmS: 78, gl: '', unit: '', kend: '', batal: false, q: '', page: 1, sort: 'tgl', dir: -1 };
+  let lastRows = [];
+  async function rekap() {
+    await ensure();
+    if (!RF.dari) { RF.dari = todayWIB(-6); RF.sampai = todayWIB(); }
+    const gls = Object.keys(App.boot.names || {}).sort();
+    const page = shell('rekap', head('Rekap Aktivitas', 'Filter, telusuri, dan ekspor data pemeliharaan jalan tambang') +
+      '<section class="card no-print"><div class="filters" id="rf">' +
+      '<label class="field"><span>Dari tanggal</span><input class="in" type="date" name="dari" value="' + RF.dari + '"></label>' +
+      '<label class="field"><span>Sampai tanggal</span><input class="in" type="date" name="sampai" value="' + RF.sampai + '"></label>' +
+      '<label class="field"><span>Shift</span><select class="in" name="shift">' + opt('', 'Semua shift', !RF.shift) + M('SHIFT', true).map(s => opt(s.k, s.l, RF.shift === s.k)).join('') + '</select></label>' +
+      '<label class="field"><span>Kategori</span><select class="in" name="kat">' + opt('', 'Semua kategori', !RF.kat) + M('KATEGORI', true).map(s => opt(s.k, s.l, RF.kat === s.k)).join('') + '</select></label>' +
+      '<label class="field"><span>Km dari</span><input class="in num" type="number" min="0" max="78" name="kmD" value="' + RF.kmD + '"></label>' +
+      '<label class="field"><span>Km sampai</span><input class="in num" type="number" min="0" max="78" name="kmS" value="' + RF.kmS + '"></label>' +
+      '<label class="field"><span>Group Leader</span><select class="in" name="gl">' + opt('', 'Semua Group Leader', !RF.gl) + gls.map(u => opt(u, u + ' (' + App.boot.names[u] + ')', RF.gl === u)).join('') + '</select></label>' +
+      '<label class="field"><span>Tipe / No. unit</span><select class="in" name="unit">' + opt('', 'Semua unit', !RF.unit) + M('TIPE_UNIT', true).map(t => '<optgroup label="' + esc(t.l) + '">' + opt('T:' + t.k, 'Semua ' + t.l, RF.unit === 'T:' + t.k) + M('UNIT', true).filter(u => u.g === t.k).map(u => opt(u.k, u.l, RF.unit === u.k)).join('') + '</optgroup>').join('') + '</select></label>' +
+      '<label class="field"><span>Kendala</span><select class="in" name="kend">' + opt('', 'Semua', !RF.kend) + opt('ada', 'Ada kendala', RF.kend === 'ada') + opt('tidak', 'Tanpa kendala', RF.kend === 'tidak') + M('KENDALA', true).map(k => opt('J:' + k.k, 'Jenis: ' + k.l, RF.kend === 'J:' + k.k)).join('') + '</select></label>' +
+      '<label class="check"><input type="checkbox" name="batal"' + (RF.batal ? ' checked' : '') + '> Tampilkan dibatalkan</label>' +
+      '<button class="btn btn-sec" id="rReset">Reset filter</button></div></section>' +
+      '<section class="card"><div class="row between wrap no-print" style="margin-bottom:12px"><p class="b-md" style="margin:0" id="rCount"></p>' +
+      '<div class="row wrap"><div class="pin-wrap" style="min-width:220px"><input class="in" type="search" id="rQ" placeholder="Cari keterangan, ID, unit..." value="' + esc(RF.q) + '" aria-label="Cari"></div>' +
+      '<button class="btn btn-sec" id="rXls">' + ic('download') + ' Unduh Excel</button><button class="btn btn-sec" id="rPdf">' + ic('printer') + ' Cetak / PDF</button></div></div>' +
+      '<div class="print-only" id="rPrintHead"></div><div id="rTable"></div></section>');
+    const f = $('#rf');
+    const read = () => {
+      const g = n => f.querySelector('[name=' + n + ']');
+      RF.dari = g('dari').value; RF.sampai = g('sampai').value; RF.shift = g('shift').value; RF.kat = g('kat').value;
+      RF.kmD = Math.max(0, Math.min(78, +g('kmD').value || 0)); RF.kmS = Math.max(0, Math.min(78, g('kmS').value === '' ? 78 : +g('kmS').value));
+      RF.gl = g('gl').value; RF.unit = g('unit').value; RF.kend = g('kend').value; RF.batal = g('batal').checked; RF.page = 1;
+      renderRekapBody();
+    };
+    f.addEventListener('change', read);
+    $('#rReset').onclick = () => { Object.assign(RF, { dari: todayWIB(-6), sampai: todayWIB(), shift: '', kat: '', kmD: 0, kmS: 78, gl: '', unit: '', kend: '', batal: false, q: '', page: 1 }); rekap(); };
+    $('#rQ').addEventListener('input', debounce(e => { RF.q = e.target.value; RF.page = 1; renderRekapBody(); }, 200));
+    $('#rXls').onclick = exportXlsx;
+    $('#rPdf').onclick = () => { $('#rPrintHead').innerHTML = '<h2 class="h-sm">Rekap Aktivitas RAMS</h2><p class="cap">' + esc(filterSummary()) + '</p>'; RF._print = true; renderRekapBody(); setTimeout(() => { window.print(); RF._print = false; renderRekapBody(); }, 150); };
+    bindRef(renderRekapBody);
+    $('#rTable').innerHTML = '<div class="sk" style="height:300px"></div>';
+    renderRekapBody();
+    void page;
+  }
+  function filterSummary() {
+    return 'Periode ' + fTgl(RF.dari) + ' – ' + fTgl(RF.sampai) + (RF.shift ? ' · ' + RF.shift : '') + (RF.kat ? ' · ' + RF.kat : '') + ' · Km ' + RF.kmD + '–' + RF.kmS +
+      (RF.gl ? ' · GL ' + RF.gl : '') + (RF.unit ? ' · Unit ' + RF.unit.replace('T:', 'tipe ') : '') + (RF.kend ? ' · Kendala: ' + RF.kend.replace('J:', '') : '') + (RF.batal ? ' · termasuk dibatalkan' : '') + (RF.q ? ' · cari "' + RF.q + '"' : '');
+  }
+  async function filtered() {
+    const rows = await rowsFor(RF.dari, RF.sampai);
+    const tipeOf = {}; M('UNIT', true).forEach(u => { tipeOf[u.k] = u.g; });
+    const q = RF.q.trim().toLowerCase();
+    const kd = Math.min(RF.kmD, RF.kmS), ks = Math.max(RF.kmD, RF.kmS);
+    return rows.filter(r => {
+      if (!RF.batal && r[DS.st] !== 'Aktif') return false;
+      if (RF.shift && r[DS.shift] !== RF.shift) return false;
+      if (RF.kat && r[DS.kat] !== RF.kat) return false;
+      if (RF.gl && r[DS.gl] !== RF.gl) return false;
+      const k = kmList(r[DS.min], r[DS.max]); if (k[k.length - 1] < kd || k[0] > ks) return false;
+      if (RF.unit) { const us = String(r[DS.unit]).split(',').map(x => x.trim()); if (RF.unit.indexOf('T:') === 0 ? !us.some(u => tipeOf[u] === RF.unit.slice(2)) : us.indexOf(RF.unit) < 0) return false; }
+      if (RF.kend === 'ada' && !r[DS.menit]) return false;
+      if (RF.kend === 'tidak' && r[DS.menit]) return false;
+      if (RF.kend.indexOf('J:') === 0 && !(RF.kend.slice(2) in kjParse(r[DS.kj]))) return false;
+      if (q && (r[DS.ket] + ' ' + r[DS.id] + ' ' + r[DS.unit] + ' ' + nameOf(r[DS.gl])).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+  const COLS = [['tgl', 'Tanggal'], ['shift', 'Shift'], ['gl', 'Group Leader'], ['kat', 'Kategori'], ['min', 'STA awal'], ['max', 'STA akhir'], ['unit', 'Unit'], ['kj', 'Kendala'], ['menit', 'Menit', 'r'], ['foto', 'Foto', 'r'], ['st', 'Status'], ['id', 'ID']];
+  async function renderRekapBody() {
+    const box = $('#rTable'); if (!box) return;
+    let rows;
+    try { rows = await filtered(); } catch (e) { box.innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(e.message) + '</span></div>'; return; }
+    if (!box.isConnected) return;
+    const k = DS[RF.sort];
+    rows.sort((a, b) => { const x = a[k], y = b[k]; const c = x < y ? -1 : x > y ? 1 : 0; return (c || (b[DS.ts] - a[DS.ts]) * -RF.dir) * RF.dir; });
+    lastRows = rows;
+    const per = 50, pages = Math.max(1, Math.ceil(rows.length / per));
+    RF.page = Math.min(RF.page, pages);
+    const slice = RF._print ? rows.slice(0, setNum('BATAS_EKSPOR', 5000)) : rows.slice((RF.page - 1) * per, RF.page * per);
+    $('#rCount').innerHTML = 'Menampilkan <b>' + fNum(slice.length) + '</b> dari <b>' + fNum(rows.length) + '</b> laporan · Klik baris untuk detail';
+    $('#syncInfo').textContent = D.from ? 'Data cepat sejak ' + fTgl(D.from) : '';
+    if (!rows.length) { box.innerHTML = '<div class="empty">' + ic('search') + '<h3>Tidak ada laporan</h3><p class="b-md">Ubah atau reset filter untuk melihat data.</p></div>'; return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + COLS.map(c => '<th scope="col" class="sortable ' + (c[2] || '') + '" data-sort="' + c[0] + '" aria-sort="' + (RF.sort === c[0] ? (RF.dir > 0 ? 'ascending' : 'descending') : 'none') + '">' + c[1] + (RF.sort === c[0] ? (RF.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>').join('') + '<th scope="col">Keterangan</th></tr></thead><tbody>' +
+      slice.map(r => '<tr class="clk" data-id="' + esc(r[DS.id]) + '" tabindex="0"><td>' + fTgl(r[DS.tgl]) + '</td><td>' + esc(r[DS.shift]) + '</td><td>' + esc(nameOf(r[DS.gl])) + '</td><td>' + esc(r[DS.kat]) + '</td><td>' + sta(r[DS.min]) + '</td><td>' + sta(r[DS.max]) + '</td><td>' + esc(r[DS.unit]) + '</td><td>' + (esc(kjNames(r[DS.kj])) || '—') + '</td><td class="r">' + r[DS.menit] + '</td><td class="r">' + r[DS.foto] + '</td><td><span class="pill ' + (r[DS.st] === 'Aktif' ? 'p-ok' : 'p-err') + '">' + esc(r[DS.st]) + '</span></td><td class="idtag">' + esc(r[DS.id]) + '</td><td class="wrap">' + esc(String(r[DS.ket]).slice(0, 120)) + '</td></tr>').join('') +
+      '</tbody></table></div>' +
+      (RF._print ? '' : '<div class="pager no-print"><span class="cap">' + (rows.length > setNum('BATAS_EKSPOR', 5000) ? 'Ekspor dibatasi ' + fNum(setNum('BATAS_EKSPOR', 5000)) + ' baris pertama — persempit filter untuk sisanya.' : 'Halaman ' + RF.page + ' dari ' + pages) + '</span><div class="row">' +
+        '<button class="btn btn-sm btn-sec" data-pg="-1"' + (RF.page <= 1 ? ' disabled' : '') + ' aria-label="Halaman sebelumnya">' + ic('chevl', 's16') + '</button><span class="l-md num">' + RF.page + ' / ' + pages + '</span><button class="btn btn-sm btn-sec" data-pg="1"' + (RF.page >= pages ? ' disabled' : '') + ' aria-label="Halaman berikutnya">' + ic('chevr', 's16') + '</button></div></div>');
+    box.onclick = e => {
+      const th = e.target.closest('[data-sort]'); if (th) { if (RF.sort === th.dataset.sort) RF.dir *= -1; else { RF.sort = th.dataset.sort; RF.dir = th.dataset.sort === 'tgl' ? -1 : 1; } renderRekapBody(); return; }
+      const pg = e.target.closest('[data-pg]'); if (pg) { RF.page += +pg.dataset.pg; renderRekapBody(); return; }
+      const tr = e.target.closest('tr[data-id]'); if (tr) openRow(tr.dataset.id);
+    };
+    box.onkeydown = e => { if (e.key === 'Enter') { const tr = e.target.closest('tr[data-id]'); if (tr) openRow(tr.dataset.id); } };
+  }
+  function openRow(id) {
+    const r = lastRows.find(x => x[DS.id] === id); if (!r) return;
+    let actions = '';
+    if (App.rc === 'ADM') actions = '<div class="row wrap" style="margin-top:8px"><button class="btn btn-sec" data-d="act" data-a="edit">' + ic('pencil', 's16') + ' Koreksi (Admin)</button>' +
+      (r[DS.st] === 'Aktif' ? '<button class="btn btn-danger" data-d="act" data-a="cancel">Batalkan</button>' : '<button class="btn btn-sec" data-d="act" data-a="restore">' + ic('undo', 's16') + ' Pulihkan</button>') + '</div>' +
+      '<p class="cap" style="margin:4px 0 0">Koreksi oleh Admin tercatat di Audit Log.</p>';
+    showDetail(r, { actions, onAction: async (a) => {
+      if (a === 'edit') { closeSheet(); go('input', { edit: id }); }
+      if (a === 'cancel') cancelSheet(r, row => { dsUpsert(row); renderRekapBody(); });
+      if (a === 'restore') { try { const d = await api('lap.restore', { id }); dsUpsert(d.row); closeSheet(); toast('Laporan dipulihkan.'); renderRekapBody(); } catch (e) { toast(e.message, 'err'); } }
+    } });
+  }
+  function exportRows() {
+    const lim = setNum('BATAS_EKSPOR', 5000);
+    return lastRows.slice(0, lim).map(r => ({
+      'ID Laporan': r[DS.id], 'Tanggal': r[DS.tgl], 'Shift': r[DS.shift], 'Username GL': r[DS.gl], 'Nama GL': nameOf(r[DS.gl]), 'Kategori': r[DS.kat],
+      'STA Awal': sta(r[DS.min]), 'STA Akhir': sta(r[DS.max]), 'STA Min (m)': r[DS.min], 'STA Max (m)': r[DS.max], 'Km Dilewati': kmList(r[DS.min], r[DS.max]).join(', '),
+      'Unit': r[DS.unit], 'Jenis Kendala': kjNames(r[DS.kj]), 'Menit Kendala': r[DS.menit], 'Jumlah Foto': r[DS.foto], 'Status': r[DS.st], 'Keterangan': r[DS.ket], 'Waktu Input': fWaktu(r[DS.ts])
+    }));
+  }
+  async function exportXlsx() {
+    if (!lastRows.length) { toast('Tidak ada data untuk diekspor.', 'warn'); return; }
+    if (lastRows.length > setNum('BATAS_EKSPOR', 5000)) toast('Hanya ' + fNum(setNum('BATAS_EKSPOR', 5000)) + ' baris pertama yang diekspor. Persempit filter untuk sisanya.', 'warn', 6000);
+    const data = exportRows();
+    const name = 'Rekap_RAMS_' + RF.dari + '_sd_' + RF.sampai;
+    try {
+      if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+      const ws = XLSX.utils.json_to_sheet(data);
+      ws['!cols'] = Object.keys(data[0]).map(k => ({ wch: Math.min(40, Math.max(10, k.length + 2)) }));
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rekap');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Filter'], [filterSummary()], ['Diekspor'], [fWaktu(Date.now()) + ' oleh ' + Session.get().user.username]]), 'Info');
+      XLSX.writeFile(wb, name + '.xlsx');
+    } catch (e) {
+      // Cadangan bila pustaka Excel tidak bisa dimuat: CSV (bisa dibuka di Excel)
+      const keys = Object.keys(data[0]);
+      const csv = '﻿' + [keys.join(';')].concat(data.map(o => keys.map(k => '"' + String(o[k]).replace(/"/g, '""') + '"').join(';'))).join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name + '.csv'; a.click();
+      toast('Pustaka Excel tidak termuat; diekspor sebagai CSV.', 'warn');
+    }
+  }
+
+  // ============================================================ ADMINISTRASI
+  const Cache = { users: null, audit: null, tab: 'users' };
+  function admin() {
+    const tabs = [['users', 'Pengguna'], ['master', 'Master'], ['guide', 'Panduan'], ['settings', 'Pengaturan'], ['audit', 'Audit Log'], ['migrasi', 'Migrasi']];
+    const page = shell('admin', '<div class="page-head"><div><h1 class="h-lg">Administrasi</h1><p class="b-md muted">Kelola pengguna, data master, panduan, pengaturan sistem, dan audit log</p></div></div>' +
+      '<div class="tabs" role="tablist">' + tabs.map(t => '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (Cache.tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div><div id="aBody" class="stack"></div>');
+    page.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; Cache.tab = b.dataset.tab; $$('.tabs [data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); renderTab(); };
+    renderTab();
+  }
+  function renderTab() { ({ users: tUsers, master: tMaster, guide: tGuide, settings: tSettings, audit: tAudit, migrasi: tMigrasi })[Cache.tab](); }
+  function pinSheet(username, pin, isNew) {
+    const el = openSheet('<h2 class="h-sm">PIN sementara</h2><p class="b-md muted">' + (isNew ? 'Akun <b>' + esc(username) + '</b> dibuat.' : 'PIN <b>' + esc(username) + '</b> direset; semua sesinya dicabut.') + ' Berikan PIN ini langsung ke pemilik akun. Pengguna wajib menggantinya saat login.</p>' +
+      '<div class="pinbox" style="margin:12px 0">' + esc(pin.slice(0, 3) + '-' + pin.slice(3)) + '</div><p class="cap">Catat sekarang. PIN ini tidak akan ditampilkan lagi.</p><button class="btn btn-primary btn-block" data-ok autofocus>Saya sudah mencatat</button>', { sticky: true, label: 'PIN sementara' });
+    el.querySelector('[data-ok]').onclick = closeSheet;
+  }
+  async function tUsers() {
+    const box = $('#aBody');
+    box.innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px" id="uTitle">Tambah pengguna</h2><form id="uF" class="filters" novalidate>' +
+      '<label class="field"><span>Username</span><input class="in" name="username" placeholder="gl.rizky" autocapitalize="none" required></label>' +
+      '<label class="field"><span>Nama lengkap</span><input class="in" name="nama" placeholder="Rizky Pratama" required></label>' +
+      '<label class="field"><span>Peran</span><select class="in" name="peran">' + ['Group Leader', 'Peninjau', 'Admin'].map(p => opt(p, p)).join('') + '</select></label>' +
+      '<label class="field"><span>Zona / Shift</span><input class="in" name="zona" placeholder="Shift 1 · Km 0–40"></label>' +
+      '<label class="field"><span>Email (opsional)</span><input class="in" type="email" name="email" placeholder="nama@perusahaan.co.id"></label>' +
+      '<label class="check"><input type="checkbox" name="aktif" checked> Aktif</label>' +
+      '<div class="row"><button class="btn btn-primary" id="uSave">Simpan pengguna</button><button type="button" class="btn btn-ghost hidden" id="uCancel">Batal</button></div></form><div id="uErr"></div></section>' +
+      '<section class="card"><div class="row between" style="margin-bottom:12px"><h2 class="t-md c-primary">Daftar pengguna</h2><button class="btn btn-sm btn-ghost" id="uRef">' + ic('refresh', 's16') + ' Muat ulang</button></div><div id="uList"><div class="sk" style="height:160px"></div></div></section>';
+    const f = $('#uF'); let mode = 'baru';
+    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? u.peran : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
+    $('#uCancel').onclick = () => fill(null);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const b = $('#uSave'); b.disabled = true;
+      try {
+        const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked });
+        if (r.pin) pinSheet(r.username, r.pin, true); else toast('Pengguna disimpan.');
+        Cache.users = null; fill(null); loadUsers();
+        App.boot.names[r.username] = f.nama.value.trim() || App.boot.names[r.username];
+      } catch (ex) { $('#uErr').innerHTML = '<div class="ferr" style="margin-top:8px">' + esc(ex.message) + '</div>'; }
+      b.disabled = false;
+    };
+    $('#uRef').onclick = () => { Cache.users = null; loadUsers(); };
+    async function loadUsers() {
+      if (!Cache.users) { try { Cache.users = await api('admin.users.list', {}); } catch (e) { if ($('#uList')) $('#uList').innerHTML = '<div class="ferr">' + esc(e.message) + '</div>'; return; } }
+      if (!$('#uList')) return;
+      const us = Cache.users;
+      $('#uList').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Zona / Shift</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+        us.map(u => '<tr data-u="' + esc(u.username) + '"><td class="idtag">' + esc(u.username) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(u.peran) + '</td><td>' + esc(u.zona || '—') + '</td><td>' +
+          (u.aktif ? (u.terkunci ? '<span class="pill p-warn">' + ic('lock', 's16') + ' Terkunci</span>' : u.wajibGanti ? '<span class="pill p-info">Menunggu ganti PIN</span>' : '<span class="pill p-ok">Aktif</span>') : '<span class="pill p-lock">Nonaktif</span>') +
+          '</td><td><div class="row"><button class="btn btn-sm btn-sec" data-ua="edit">Ubah</button><button class="btn btn-sm btn-sec" data-ua="pin">' + ic('key', 's16') + ' Reset PIN</button></div></td></tr>').join('') + '</tbody></table></div>';
+      $('#uList').onclick = async e => {
+        const b = e.target.closest('[data-ua]'); if (!b) return;
+        const u = us.find(x => x.username === b.closest('[data-u]').dataset.u);
+        if (b.dataset.ua === 'edit') { fill(u); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        if (b.dataset.ua === 'pin' && await confirmSheet('Reset PIN ' + u.username + '?', 'PIN lama tidak berlaku lagi, akun dibuka bila terkunci, dan semua sesi pengguna ini dicabut.', 'Reset PIN', true)) {
+          try { const r = await api('admin.users.resetPin', { username: u.username }); Cache.users = null; loadUsers(); pinSheet(r.username, r.pin, false); } catch (ex) { toast(ex.message, 'err'); }
+        }
+      };
+    }
+    loadUsers();
+  }
+  function tMaster() {
+    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['SHIFT', 'Shift', 'Kode shift']];
+    const all = App.boot.master;
+    $('#aBody').innerHTML = '<div class="banner info">' + ic('alert') + '<span>Item yang sudah dipakai tidak dihapus, melainkan dinonaktifkan agar laporan lama tetap utuh. Item nonaktif tidak muncul di form input.</span></div>' +
+      '<div class="charts2 eq">' + J.map(j => '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">' + j[1] + '</h2>' +
+        '<div class="stack sm">' + all.filter(m => m.j === j[0]).map(m => '<div class="sub" style="flex-direction:row;align-items:center;justify-content:space-between"><span><b>' + esc(m.k) + '</b>' + (m.l !== m.k ? ' · ' + esc(m.l) : '') + (m.g ? ' <span class="cap">(' + esc(m.g) + ')</span>' : '') + '</span>' +
+          '<button class="btn btn-sm ' + (m.a ? 'btn-sec' : 'btn-ghost') + '" data-tog="' + esc(j[0]) + '|' + esc(m.k) + '">' + (m.a ? '<span class="pill p-ok">Aktif</span> Nonaktifkan' : '<span class="pill p-lock">Nonaktif</span> Aktifkan') + '</button></div>').join('') + '</div>' +
+        '<form class="row wrap" data-add="' + j[0] + '" style="margin-top:12px;align-items:flex-end">' +
+        '<label class="field" style="flex:1 1 120px"><span>' + j[2] + '</span><input class="in" name="kode" required maxlength="60"></label>' +
+        (j[0] === 'SHIFT' || j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Label</span><input class="in" name="label" placeholder="' + (j[0] === 'SHIFT' ? 'Shift 3 (Malam)' : 'opsional') + '"></label>' : '') +
+        (j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Tipe</span><select class="in" name="grup">' + M('TIPE_UNIT', true).map(t => opt(t.k, t.l)).join('') + '</select></label>' : '') +
+        '<button class="btn btn-primary">' + ic('plus', 's16') + ' Tambah</button></form></section>').join('') + '</div>';
+    const save = async d => { try { const r = await api('admin.master.save', d); App.boot.master = r.master; LS.set('boot:' + Session.get().user.username, App.boot); toast('Master disimpan.'); tMaster(); } catch (e) { toast(e.message, 'err'); } };
+    $('#aBody').onclick = e => { const b = e.target.closest('[data-tog]'); if (!b) return; const [j, k] = b.dataset.tog.split('|'); const m = all.find(x => x.j === j && x.k === k); save({ jenis: j, kode: k, label: m.l, grup: m.g, aktif: !m.a }); };
+    $('#aBody').onsubmit = e => { e.preventDefault(); const f = e.target; save({ jenis: f.dataset.add, kode: f.kode.value.trim(), label: f.label ? f.label.value.trim() : '', grup: f.grup ? f.grup.value : '', aktif: true }); };
+  }
+  function tGuide() {
+    let items = (App.boot.panduan || []).map(p => ({ judul: p.judul, isi: p.isi }));
+    const render = () => {
+      $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary">Editor Panduan Lapangan</h2><p class="b-md muted" style="margin:4px 0 12px">Isi panduan tampil di menu Panduan untuk semua pengguna. Perubahan berlaku tanpa mengubah kode.</p><div class="stack" id="gList">' +
+        items.map((it, i) => '<div class="sub" data-i="' + i + '"><div class="row between"><span class="l-md">Bagian ' + (i + 1) + '</span><div class="row"><button type="button" class="btn btn-sm btn-sec" data-g="up" aria-label="Naikkan"' + (i ? '' : ' disabled') + '>▲</button><button type="button" class="btn btn-sm btn-sec" data-g="down" aria-label="Turunkan"' + (i < items.length - 1 ? '' : ' disabled') + '>▼</button><button type="button" class="btn btn-sm btn-danger" data-g="del">Hapus</button></div></div>' +
+          '<input class="in" data-f="judul" value="' + esc(it.judul) + '" placeholder="Judul" maxlength="150"><textarea class="in" data-f="isi" rows="4" maxlength="5000" placeholder="Isi panduan">' + esc(it.isi) + '</textarea></div>').join('') +
+        '</div><div class="row" style="margin-top:12px"><button class="btn btn-dash" id="gAdd" style="flex:1">' + ic('plus') + ' Tambah bagian</button><button class="btn btn-primary" id="gSave">Simpan panduan</button></div></section>';
+      $('#gList').oninput = e => { const r = e.target.closest('[data-i]'); if (r) items[+r.dataset.i][e.target.dataset.f] = e.target.value; };
+      $('#gList').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; const i = +b.closest('[data-i]').dataset.i; if (b.dataset.g === 'del') items.splice(i, 1); if (b.dataset.g === 'up') items.splice(i - 1, 0, items.splice(i, 1)[0]); if (b.dataset.g === 'down') items.splice(i + 1, 0, items.splice(i, 1)[0]); render(); };
+      $('#gAdd').onclick = () => { items.push({ judul: '', isi: '' }); render(); };
+      $('#gSave').onclick = async () => { try { const r = await api('admin.panduan.save', { items }); App.boot.panduan = r.panduan; LS.set('boot:' + Session.get().user.username, App.boot); toast('Panduan disimpan.'); } catch (e) { toast(e.message, 'err'); } };
+    };
+    render();
+  }
+  async function tSettings() {
+    const S = App.boot.settings;
+    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Riwayat Km', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
+    $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">Pengaturan sistem</h2><form id="sF"><div class="filters">' +
+      F.map(f => '<label class="field"><span>' + f[1] + '</span><input class="in num" type="number" min="0" name="' + f[0] + '" value="' + esc(S[f[0]]) + '">' + (f[2] ? '<span class="cap" style="font-weight:500">' + f[2] + '</span>' : '') + '</label>').join('') +
+      '</div><div class="row" style="margin-top:16px"><button class="btn btn-primary">Simpan pengaturan</button></div></form></section>' +
+      '<section class="card"><div class="row between"><h2 class="t-md c-primary">Notifikasi WhatsApp</h2><span class="pill p-lock">Disiapkan untuk v2</span></div><p class="b-md muted">Sesuai PRD, notifikasi WhatsApp belum aktif di versi 1. Token Fonnte dapat disimpan sekarang; nilainya disimpan di Script Properties dan hanya ditampilkan tersamar.</p>' +
+      '<form id="tF" class="row wrap" style="align-items:flex-end"><label class="field" style="flex:1 1 260px"><span>Token Fonnte <span class="cap" id="tStat"></span></span><input class="in" name="tok" type="password" autocomplete="off" placeholder="Kosongkan = tidak berubah"></label><button class="btn btn-sec">Simpan token</button></form></section>';
+    $('#sF').onsubmit = async e => { e.preventDefault(); const v = {}; F.forEach(f => { v[f[0]] = e.target[f[0]].value; }); try { const r = await api('admin.settings.save', { values: v }); App.boot.settings = r.settings; LS.set('boot:' + Session.get().user.username, App.boot); toast('Pengaturan disimpan.'); } catch (ex) { toast(ex.message, 'err'); } };
+    const st = s => { if ($('#tStat')) $('#tStat').textContent = s.FONNTE_TOKEN && s.FONNTE_TOKEN.ada ? '· tersimpan ' + s.FONNTE_TOKEN.samar : '· belum diisi'; };
+    api('admin.secret.status', {}).then(st).catch(() => { });
+    $('#tF').onsubmit = async e => { e.preventDefault(); try { st(await api('admin.secret.save', { values: { FONNTE_TOKEN: e.target.tok.value } })); e.target.tok.value = ''; toast('Token disimpan.'); } catch (ex) { toast(ex.message, 'err'); } };
+  }
+  async function tAudit() {
+    $('#aBody').innerHTML = '<section class="card"><div class="row between wrap" style="margin-bottom:12px"><h2 class="t-md c-primary">Audit Log (300 terbaru)</h2><div class="row"><input class="in" type="search" id="aQ" placeholder="Cari pengguna, aksi, ID..." style="min-width:220px"><button class="btn btn-sm btn-ghost" id="aRef">' + ic('refresh', 's16') + '</button></div></div><div id="aList"><div class="sk" style="height:200px"></div></div></section>';
+    const draw = () => {
+      const q = $('#aQ').value.toLowerCase();
+      const rows = (Cache.audit || []).filter(r => !q || r.join(' ').toLowerCase().indexOf(q) >= 0);
+      $('#aList').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Objek</th><th>ID</th><th>Ringkasan</th></tr></thead><tbody>' +
+        rows.map(r => '<tr><td>' + fWaktu(r[0]) + '</td><td>' + esc(r[1]) + '</td><td><span class="pill ' + (/GAGAL|BATAL|HAPUS|RESET|LAMBAT/.test(r[2]) ? 'p-warn' : 'p-info') + '">' + esc(r[2]) + '</span></td><td>' + esc(r[3]) + '</td><td class="idtag">' + esc(r[4]) + '</td><td class="wrap">' + esc(r[5]) + '</td></tr>').join('') + '</tbody></table></div>';
+    };
+    const load = async () => { try { Cache.audit = (await api('admin.audit.list', { limit: 300 })).rows; if ($('#aList')) draw(); } catch (e) { if ($('#aList')) $('#aList').innerHTML = '<div class="ferr">' + esc(e.message) + '</div>'; } };
+    $('#aQ').oninput = debounce(draw, 150); $('#aRef').onclick = load;
+    if (Cache.audit) draw();
+    load();
+  }
+  function tMigrasi() {
+    $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary">Migrasi dari spreadsheet RAMS lama</h2>' +
+      '<p class="b-md muted">Dipakai saat pindah dari akun Gmail pribadi ke akun khusus aplikasi. Spreadsheet lama hanya dibaca. Aman diulang (tidak menggandakan data). Langkah: bagikan spreadsheet lama ke akun ini → <b>Pindai</b> → <b>Jalankan</b> → ulangi Jalankan tepat sebelum pindah (delta-sync).</p>' +
+      '<form id="mF" class="row wrap" style="align-items:flex-end"><label class="field" style="flex:1 1 320px"><span>ID atau URL spreadsheet lama</span><input class="in" name="src" required placeholder="https://docs.google.com/spreadsheets/d/..."></label>' +
+      '<button class="btn btn-sec" data-m="pindai">' + ic('search', 's16') + ' Pindai (simulasi)</button><button class="btn btn-primary" data-m="jalan">' + ic('upload', 's16') + ' Jalankan migrasi</button></form><div id="mRes" style="margin-top:12px"></div></section>';
+    let mode = 'pindai';
+    $('#mF').onclick = e => { const b = e.target.closest('[data-m]'); if (b) mode = b.dataset.m; };
+    $('#mF').onsubmit = async e => {
+      e.preventDefault();
+      if (mode === 'jalan' && !(await confirmSheet('Jalankan migrasi?', 'Data dari spreadsheet lama akan ditambahkan / diperbarui ke database aplikasi ini. Spreadsheet lama tidak diubah.', 'Jalankan'))) return;
+      $('#mRes').innerHTML = '<div class="sk" style="height:120px"></div>';
+      try {
+        const r = await api(mode === 'jalan' ? 'admin.migrasi.jalankan' : 'admin.migrasi.pindai', { sourceId: e.target.src.value.trim() }, { timeout: 330000 });
+        $('#mRes').innerHTML = '<p class="b-md"><b>' + (r.dryRun ? 'Hasil pindai (belum ada yang ditulis)' : 'Migrasi selesai') + '</b> · sumber: ' + esc(r.sumber) + ' · ' + fNum(r.ms / 1000, 1) + ' dtk</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sheet</th><th class="r">Baris sumber</th><th class="r">Tambah</th><th class="r">Perbarui</th><th class="r">Lewati</th><th>Catatan</th></tr></thead><tbody>' +
+          r.hasil.map(h => '<tr><td>' + esc(h.sheet) + '</td><td class="r">' + fNum(h.sumber || 0) + '</td><td class="r">' + fNum(h.tambah || 0) + '</td><td class="r">' + fNum(h.perbarui || 0) + '</td><td class="r">' + fNum(h.lewati || 0) + '</td><td>' + esc(h.catatan || '') + '</td></tr>').join('') + '</tbody></table></div>';
+        if (!r.dryRun) { await syncNow(false); }
+      } catch (ex) { $('#mRes').innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(ex.message) + '</span></div>'; }
+    };
+  }
+
+  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, dash, rekap, admin, ensure };
+})();
+window.Review = Review;
