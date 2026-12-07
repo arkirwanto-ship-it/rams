@@ -4,6 +4,11 @@
 // Indeks kolom baris dataset (sama dengan backend Laporan.gs)
 const DS = { id: 0, tgl: 1, shift: 2, gl: 3, kat: 4, min: 5, max: 6, unit: 7, menit: 8, foto: 9, st: 10, ts: 11, u: 12, ket: 13, kj: 14 };
 const KM_MAX = 78;
+// Breakdown unit (Historical BD) — sama dengan backend Config.gs
+const BD_JENIS = 'Unit Breakdown';
+const BD_STATUS = { RFU: 'Sudah normal (RFU)', BD: 'Masih BD' };
+// Indeks kolom baris Historical BD (sama dengan backend Bd.gs)
+const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15 };
 
 // ---------------------------------------------------------------- utilitas
 const $ = (s, el) => (el || document).querySelector(s);
@@ -63,7 +68,8 @@ const ICONS = {
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   smartphone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-  filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>'
+  filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
 };
 function ic(name, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
 

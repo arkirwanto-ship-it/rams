@@ -1,8 +1,8 @@
 /* RAMS — Service Worker. Naikkan VERSI setiap kali file frontend berubah agar HP mengambil versi baru. */
-const VERSI = 'rams-v1.0.0';
+const VERSI = 'rams-v1.2.0';
 const ASET = [
   './', './index.html', './manifest.json',
-  './css/style.css?v=1.0.0', './js/config.js?v=1.0.0', './js/core.js?v=1.0.0', './js/app.js?v=1.0.0', './js/review.js?v=1.0.0',
+  './css/style.css?v=1.2.0', './js/config.js?v=1.2.0', './js/core.js?v=1.2.0', './js/app.js?v=1.2.0', './js/review.js?v=1.2.0',
   './img/logo.png', './img/icon-192.png', './img/icon-512.png', './img/favicon.png',
   './fonts/inter-Regular.woff', './fonts/inter-Medium.woff', './fonts/inter-SemiBold.woff', './fonts/inter-Bold.woff', './fonts/jbmono-Bold.woff'
 ];

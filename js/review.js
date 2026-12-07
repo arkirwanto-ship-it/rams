@@ -1,4 +1,4 @@
-/* RAMS — review.js (dimuat hanya untuk Peninjau & Admin): dataset lokal, Dashboard, Rekap, Administrasi.
+/* RAMS — review.js (dimuat hanya untuk Peninjau & Admin): dataset lokal, Dashboard, Rekap, Pengaturan (admin).
    Semua filter, grafik, pencarian, dan paging dihitung di perangkat → instan tanpa panggilan server. */
 'use strict';
 
@@ -155,7 +155,7 @@ const Review = (() => {
       kpi('truck', 'var(--locked-c)', 'var(--on-locked-c)', 'Unit dialokasikan', fNum(units.size), tipeSet.size + ' tipe alat berat') +
       kpi('image', 'var(--info-c)', 'var(--on-info-c)', 'Laporan berfoto', rows.length ? Math.round(foto / rows.length * 100) + '%' : '0%', fNum(foto) + ' dari ' + fNum(rows.length) + ' laporan') +
       '</section>' +
-      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Jumlah aktivitas per Km (Km 0–78)</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka riwayat Km.</p></article>' +
+      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Jumlah aktivitas per Km (Km 0–78)</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka Historical Maintenance Km itu.</p></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori</h2></div><div id="cDonut"></div></article></section>' +
       '<section class="charts2"><article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori per periode</h2><span class="cap" id="perLbl"></span></div><div class="chart" id="cPer"></div><div class="legend" id="perLeg" style="margin-top:8px"></div></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Total jam kendala per jenis</h2></div><div id="cKend"></div></article></section>';
@@ -376,8 +376,8 @@ const Review = (() => {
   // ============================================================ ADMINISTRASI
   const Cache = { users: null, audit: null, tab: 'users' };
   function admin() {
-    const tabs = [['users', 'Pengguna'], ['master', 'Master'], ['guide', 'Panduan'], ['settings', 'Pengaturan'], ['audit', 'Audit Log'], ['migrasi', 'Migrasi']];
-    const page = shell('admin', '<div class="page-head"><div><h1 class="h-lg">Administrasi</h1><p class="b-md muted">Kelola pengguna, data master, panduan, pengaturan sistem, dan audit log</p></div></div>' +
+    const tabs = [['users', 'Pengguna'], ['master', 'Master'], ['guide', 'Panduan'], ['settings', 'Sistem'], ['audit', 'Audit Log'], ['migrasi', 'Migrasi']];
+    const page = shell('admin', '<div class="page-head"><div><h1 class="h-lg">Pengaturan</h1><p class="b-md muted">Kelola pengguna, data master, panduan, pengaturan sistem, dan audit log</p></div></div>' +
       '<div class="tabs" role="tablist">' + tabs.map(t => '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (Cache.tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div><div id="aBody" class="stack"></div>');
     page.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; Cache.tab = b.dataset.tab; $$('.tabs [data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); renderTab(); };
     renderTab();
@@ -434,7 +434,7 @@ const Review = (() => {
     loadUsers();
   }
   function tMaster() {
-    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['SHIFT', 'Shift', 'Kode shift']];
+    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift']];
     const all = App.boot.master;
     $('#aBody').innerHTML = '<div class="banner info">' + ic('alert') + '<span>Item yang sudah dipakai tidak dihapus, melainkan dinonaktifkan agar laporan lama tetap utuh. Item nonaktif tidak muncul di form input.</span></div>' +
       '<div class="charts2 eq">' + J.map(j => '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">' + j[1] + '</h2>' +
@@ -465,7 +465,7 @@ const Review = (() => {
   }
   async function tSettings() {
     const S = App.boot.settings;
-    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Riwayat Km', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
+    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Historical Maintenance', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
     $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">Pengaturan sistem</h2><form id="sF"><div class="filters">' +
       F.map(f => '<label class="field"><span>' + f[1] + '</span><input class="in num" type="number" min="0" name="' + f[0] + '" value="' + esc(S[f[0]]) + '">' + (f[2] ? '<span class="cap" style="font-weight:500">' + f[2] + '</span>' : '') + '</label>').join('') +
       '</div><div class="row" style="margin-top:16px"><button class="btn btn-primary">Simpan pengaturan</button></div></form></section>' +
