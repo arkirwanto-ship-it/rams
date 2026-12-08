@@ -1,25 +1,35 @@
-/* RoadMaint Hub service worker. Hanya meng-cache KERANGKA aplikasi (HTML/CSS/JS/ikon/font).
-   Respons API (dokumen, akun, sesi) TIDAK PERNAH di-cache: dokumen keselamatan harus selalu versi terbaru. */
-const VERSI = 'rm-shell-f771f98d4b';
-const SHELL = ['./', './index.html', './css/style.css?v=f771f98d4b', './js/app.js?v=f771f98d4b', './manifest.json', './img/alamtri-geo.png', './icons/icon-192.png', './icons/icon-512.png'];
+/* RAMS — Service Worker. Naikkan VERSI setiap kali file frontend berubah agar HP mengambil versi baru. */
+const VERSI = 'rams-v1.2.0';
+const ASET = [
+  './', './index.html', './manifest.json',
+  './css/style.css?v=1.2.0', './js/config.js?v=1.2.0', './js/core.js?v=1.2.0', './js/app.js?v=1.2.0', './js/review.js?v=1.2.0',
+  './img/logo.png', './img/icon-192.png', './img/icon-512.png', './img/favicon.png',
+  './fonts/inter-Regular.woff', './fonts/inter-Medium.woff', './fonts/inter-SemiBold.woff', './fonts/inter-Bold.woff', './fonts/jbmono-Bold.woff'
+];
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSI).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSI).then(c => c.addAll(ASET)).then(() => self.skipWaiting()));
 });
-self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSI).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSI && k !== 'rams-foto').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-self.addEventListener('fetch', (e) => {
-  const r = e.request, u = new URL(r.url);
-  if (r.method !== 'GET') return;                                       // semua POST API lewat jaringan
-  if (u.hostname === 'script.google.com' || u.hostname.endsWith('googleusercontent.com')) return;
-  if (u.pathname.endsWith('/config.js')) { e.respondWith(fetch(r).catch(() => caches.match(r))); return; }   // config selalu segar
-  if (r.mode === 'navigate') { e.respondWith(fetch(r).catch(() => caches.match('./index.html'))); return; }
-  const font = u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com';
-  if (u.origin === self.location.origin || font) {
-    e.respondWith(caches.open(VERSI).then((c) => c.match(r).then((hit) => {
-      const net = fetch(r).then((res) => { if (res && res.ok) c.put(r, res.clone()); return res; }).catch(() => hit);
+
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  // API Google Apps Script & metode selain GET: selalu ke jaringan, tidak pernah di-cache
+  if (e.request.method !== 'GET' || /script\.google(usercontent)?\.com$/.test(url.hostname)) return;
+  // Aset aplikasi sendiri: cache dulu (buka instan & tetap jalan saat offline), perbarui di latar
+  if (url.origin === location.origin) {
+    e.respondWith(caches.open(VERSI).then(async c => {
+      const hit = await c.match(e.request, { ignoreSearch: url.pathname.endsWith('/') || url.pathname.endsWith('index.html') });
+      const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
       return hit || net;
-    })));
+    }));
+    return;
+  }
+  // Pustaka CDN (ekspor Excel): cache setelah pertama kali dipakai
+  if (url.hostname === 'cdn.jsdelivr.net') {
+    e.respondWith(caches.open(VERSI).then(async c => (await c.match(e.request)) || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; })));
   }
 });
