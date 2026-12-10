@@ -1,4 +1,4 @@
-/* RAMS — review.js (dimuat hanya untuk Peninjau & Admin): dataset lokal, Dashboard, Rekap, Pengaturan (admin).
+/* RAMS — review.js (dimuat untuk Unit Head, Section Head & Admin): dataset lokal, Dashboard, Rekap, Pengaturan (admin).
    Semua filter, grafik, pencarian, dan paging dihitung di perangkat → instan tanpa panggilan server. */
 'use strict';
 
@@ -38,7 +38,7 @@ const Review = (() => {
   function hasDs() { return !!(D && D.rows.length); }
   function reset() { D = null; Cache.users = null; Cache.audit = null; }
   function kmHistory(km, n) {
-    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif') return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
+    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif' || r[DS.kat] === LAP_BD) return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
     hits.sort((a, b) => a[DS.tgl] < b[DS.tgl] ? 1 : a[DS.tgl] > b[DS.tgl] ? -1 : b[DS.ts] - a[DS.ts]);
     return { km, total: hits.length, rows: hits.slice(0, n), t: Date.now() };
   }
@@ -108,15 +108,12 @@ const Review = (() => {
     if (!DF.dari) { DF.dari = todayWIB(-29); DF.sampai = todayWIB(); }
     const page = shell('dash', head('Dashboard Road Maintenance', '') +
       '<section class="card no-print"><div class="filters">' +
-      '<label class="field"><span>Dari tanggal</span><input class="in" type="date" id="dDari" value="' + DF.dari + '"></label>' +
-      '<label class="field"><span>Sampai tanggal</span><input class="in" type="date" id="dSampai" value="' + DF.sampai + '"></label>' +
+      periodField(DF.dari, DF.sampai, { idDari: 'dDari', idSampai: 'dSampai' }) +
       '<label class="field"><span>Shift</span><select class="in" id="dShift">' + opt('', 'Semua shift', !DF.shift) + M('SHIFT', true).map(s => opt(s.k, s.l, DF.shift === s.k)).join('') + '</select></label>' +
       '<label class="field"><span>Kategori</span><select class="in" id="dKat">' + opt('', 'Semua kategori', !DF.kat) + M('KATEGORI', true).map(s => opt(s.k, s.l, DF.kat === s.k)).join('') + '</select></label>' +
-      '<div class="row" style="gap:8px">' + [['7', '7 hari'], ['30', '30 hari'], ['90', '90 hari']].map(p => '<button class="btn btn-sm btn-sec" data-preset="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>' +
       '</div></section><div id="dBody" class="stack"></div>');
     const upd = () => { DF.dari = $('#dDari').value; DF.sampai = $('#dSampai').value; DF.shift = $('#dShift').value; DF.kat = $('#dKat').value; renderDashBody(); };
     ['dDari', 'dSampai', 'dShift', 'dKat'].forEach(id => $('#' + id).addEventListener('change', upd));
-    page.querySelector('.filters').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return; $('#dDari').value = todayWIB(1 - +b.dataset.preset); $('#dSampai').value = todayWIB(); upd(); });
     bindRef(renderDashBody);
     bindTips(page);
     renderDashBody();
@@ -127,13 +124,13 @@ const Review = (() => {
     let all;
     try { all = await rowsFor(DF.dari, DF.sampai); } catch (e) { body.innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(e.message) + '</span></div>'; return; }
     if (!body.isConnected) return; // pengguna sudah pindah halaman
-    const rows = all.filter(r => r[DS.st] === 'Aktif' && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat));
+    const rows = all.filter(r => r[DS.st] === 'Aktif' && r[DS.kat] !== LAP_BD && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat));
     $('#pSub').textContent = 'Periode: ' + fTgl(DF.dari) + ' – ' + fTgl(DF.sampai) + ' · Segmen jalan tambang Km 0–78';
     $('#syncInfo').textContent = D.rows.length ? fNum(D.rows.length) + ' laporan di perangkat' : '';
     // periode pembanding dengan panjang sama
     const days = Math.max(1, Math.round((new Date(DF.sampai) - new Date(DF.dari)) / 86400e3) + 1);
     const pd = new Date(new Date(DF.dari).getTime() - days * 86400e3).toISOString().slice(0, 10), ps = new Date(new Date(DF.dari).getTime() - 86400e3).toISOString().slice(0, 10);
-    const prev = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).length : null;
+    const prev = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.kat] !== LAP_BD && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).length : null;
     const menit = rows.reduce((s, r) => s + r[DS.menit], 0);
     const perJenis = {};
     rows.forEach(r => { const o = kjParse(r[DS.kj]); Object.keys(o).forEach(k => { perJenis[k] = (perJenis[k] || 0) + o[k]; }); });
@@ -153,7 +150,7 @@ const Review = (() => {
     const sCount = new Array(nb).fill(0), sMenit = new Array(nb).fill(0), kmSeen = new Array(nb).fill(null).map(() => new Set());
     rows.forEach(r => { const i = bi(r[DS.tgl]); if (i < 0) return; sCount[i]++; sMenit[i] += r[DS.menit]; kmList(r[DS.min], r[DS.max]).forEach(k => kmSeen[i].add(k)); });
     const cum = new Set(), sKm = kmSeen.map(st => { st.forEach(k => cum.add(k)); return cum.size; });
-    const prevMenit = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).reduce((t, r) => t + r[DS.menit], 0) : null;
+    const prevMenit = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.kat] !== LAP_BD && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).reduce((t, r) => t + r[DS.menit], 0) : null;
     const pct = (a, b) => b ? Math.round((a - b) / b * 100) : null;
     const dTot = prev ? pct(rows.length, prev) : null, dMen = prevMenit ? pct(menit, prevMenit) : null;
     const foot = (d, goodUp, sub) => d == null ? '<span>' + sub + '</span>' : '<b class="' + ((d >= 0) === goodUp ? 'up-good' : 'up-bad') + '">' + (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '%</b><span>' + sub + '</span>';
@@ -176,7 +173,7 @@ const Review = (() => {
       kpi('wrench', 'red', 'Unit masih BD', '…', [0, 0], '#C62828', '<span>Memuat data breakdown…</span>', 'kBd') +
       kpi('pin', 'green', 'Km tercakup', covered + ' / 79', sKm, '#2E8B3E', '<b class="up-good">' + Math.round(covered / 79 * 100) + '%</b><span>segmen terlayani · ' + fNum(units.size) + ' unit · ' + (rows.length ? Math.round(foto / rows.length * 100) : 0) + '% berfoto</span>') +
       '</section>' +
-      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Aktivitas per segmen Km</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka Historical Maintenance Km itu.</p></article>' +
+      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Aktivitas per segmen Km</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Latar biru muda = segmen UHR. Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka Historical Maintenance Km itu.</p></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Kategori aktivitas</h2><span class="cap">' + fNum(rows.length) + ' laporan</span></div><div class="stack">' +
       cats.map((c, i) => '<div class="catbar">' + catTile(c, 'soft', 'md') + '<div class="tx"><div class="row1"><span>' + esc(mLabel('KATEGORI', c)) + '</span><span class="num">' + fNum(cc[i]) + ' · ' + (rows.length ? Math.round(cc[i] / rows.length * 100) : 0) + '%</span></div><div class="track"><div class="fill" style="width:' + (cc[i] / cmax * 100) + '%;background:' + (CAT_COLORS[i] || '#8A97A6') + '"></div></div></div></div>').join('') + '</div></article></section>' +
       '<section class="charts2"><article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori per periode</h2><span class="cap" id="perLbl"></span></div><div class="chart" id="cPer"></div><div class="legend" id="perLeg" style="margin-top:8px"></div></article>' +
@@ -208,12 +205,19 @@ const Review = (() => {
     const W = 760, H = 240, L = 36, B = 24, T = 8, n = 79, bw = (W - L) / n;
     const max = niceMax(Math.max.apply(null, kms) || 1);
     let band = 0, bestB = -1; for (let i = 0; i <= 70; i += 10) { const t = kms.slice(i, i + 10).reduce((a, b) => a + b, 0); if (t > bestB) { bestB = t; band = i; } }
-    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik batang jumlah aktivitas per Km">';
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik batang jumlah aktivitas per Km, segmen UHR diberi latar">';
+    // Sorot segmen UHR (Km 0+700–27 dan Km 36–48) sebagai latar
+    const xm = m => L + (m / 1000) * bw;
+    ZONES.filter(z => z.k === 'UHR').forEach(z => {
+      s += '<rect x="' + xm(z.a).toFixed(1) + '" y="' + T + '" width="' + (xm(z.b) - xm(z.a)).toFixed(1) + '" height="' + (H - B - T) + '" fill="#E4EBF5"/>' +
+        '<rect x="' + xm(z.a).toFixed(1) + '" y="' + (H - B + 1) + '" width="' + (xm(z.b) - xm(z.a)).toFixed(1) + '" height="4" fill="#1B365D"/>' +
+        '<text x="' + (xm(z.a) + 4).toFixed(1) + '" y="' + (T + 12) + '" font-size="11" font-weight="700" fill="#1B365D">UHR ' + (z.a === 700 ? '0+700' : z.a / 1000) + '–' + z.b / 1000 + '</text>';
+    });
     for (let g = 0, nt = ticksOf(max); g <= nt; g++) { const v = max * g / nt, y = T + (H - B - T) * (1 - g / nt); s += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + fNum(v) + '</text>'; }
     kms.forEach((v, k) => {
       const h = (H - B - T) * v / max, x = L + k * bw + 1, y = H - B - h;
       if (v) s += '<path d="M' + x + ',' + (H - B) + 'v-' + Math.max(0, h - 3) + 'q0,-3 3,-3h' + Math.max(0, bw - 8) + 'q3,0 3,3v' + Math.max(0, h - 3) + 'z" fill="' + (k >= band && k <= band + 9 ? '#1B365D' : '#5A8BD0') + '"/>';
-      s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
+      s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + ' · ' + zoneOf(k * 1000 + 999) + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
       if (k % 10 === 0 || k === 78) s += '<text class="ax" x="' + (L + k * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + k + '</text>';
     });
     s += '<line x1="' + L + '" x2="' + W + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="var(--input-border)"/></svg>';
@@ -288,13 +292,12 @@ const Review = (() => {
     const gls = Object.keys(App.boot.names || {}).sort();
     const page = shell('rekap', head('Rekap Aktivitas', 'Filter, telusuri, dan ekspor data pemeliharaan jalan tambang') +
       '<section class="card no-print"><div class="filters" id="rf">' +
-      '<label class="field"><span>Dari tanggal</span><input class="in" type="date" name="dari" value="' + RF.dari + '"></label>' +
-      '<label class="field"><span>Sampai tanggal</span><input class="in" type="date" name="sampai" value="' + RF.sampai + '"></label>' +
+      periodField(RF.dari, RF.sampai) +
       '<label class="field"><span>Shift</span><select class="in" name="shift">' + opt('', 'Semua shift', !RF.shift) + M('SHIFT', true).map(s => opt(s.k, s.l, RF.shift === s.k)).join('') + '</select></label>' +
-      '<label class="field"><span>Kategori</span><select class="in" name="kat">' + opt('', 'Semua kategori', !RF.kat) + M('KATEGORI', true).map(s => opt(s.k, s.l, RF.kat === s.k)).join('') + '</select></label>' +
+      '<label class="field"><span>Kategori</span><select class="in" name="kat">' + opt('', 'Semua kategori', !RF.kat) + M('KATEGORI', true).map(s => opt(s.k, s.l, RF.kat === s.k)).join('') + opt(LAP_BD, 'Laporan BD (tanpa aktivitas)', RF.kat === LAP_BD) + '</select></label>' +
       '<label class="field"><span>Km dari</span><input class="in num" type="number" min="0" max="78" name="kmD" value="' + RF.kmD + '"></label>' +
       '<label class="field"><span>Km sampai</span><input class="in num" type="number" min="0" max="78" name="kmS" value="' + RF.kmS + '"></label>' +
-      '<label class="field"><span>Group Leader</span><select class="in" name="gl">' + opt('', 'Semua Group Leader', !RF.gl) + gls.map(u => opt(u, u + ' (' + App.boot.names[u] + ')', RF.gl === u)).join('') + '</select></label>' +
+      '<label class="field"><span>Pelapor</span><select class="in" name="gl">' + opt('', 'Semua pelapor', !RF.gl) + gls.map(u => opt(u, u + ' (' + App.boot.names[u] + ')', RF.gl === u)).join('') + '</select></label>' +
       '<label class="field"><span>Tipe / No. unit</span><select class="in" name="unit">' + opt('', 'Semua unit', !RF.unit) + M('TIPE_UNIT', true).map(t => '<optgroup label="' + esc(t.l) + '">' + opt('T:' + t.k, 'Semua ' + t.l, RF.unit === 'T:' + t.k) + M('UNIT', true).filter(u => u.g === t.k).map(u => opt(u.k, u.l, RF.unit === u.k)).join('') + '</optgroup>').join('') + '</select></label>' +
       '<label class="field"><span>Kendala</span><select class="in" name="kend">' + opt('', 'Semua', !RF.kend) + opt('ada', 'Ada kendala', RF.kend === 'ada') + opt('tidak', 'Tanpa kendala', RF.kend === 'tidak') + M('KENDALA', true).map(k => opt('J:' + k.k, 'Jenis: ' + k.l, RF.kend === 'J:' + k.k)).join('') + '</select></label>' +
       '<label class="check"><input type="checkbox" name="batal"' + (RF.batal ? ' checked' : '') + '> Tampilkan dibatalkan</label>' +
@@ -333,7 +336,7 @@ const Review = (() => {
     return rows.filter(r => {
       if (!RF.batal && r[DS.st] !== 'Aktif') return false;
       if (RF.shift && r[DS.shift] !== RF.shift) return false;
-      if (RF.kat && r[DS.kat] !== RF.kat) return false;
+      if (RF.kat ? r[DS.kat] !== RF.kat : r[DS.kat] === LAP_BD) return false; // Laporan BD hanya tampil bila dipilih
       if (RF.gl && r[DS.gl] !== RF.gl) return false;
       const k = kmList(r[DS.min], r[DS.max]); if (k[k.length - 1] < kd || k[0] > ks) return false;
       if (RF.unit) { const us = String(r[DS.unit]).split(',').map(x => x.trim()); if (RF.unit.indexOf('T:') === 0 ? !us.some(u => tipeOf[u] === RF.unit.slice(2)) : us.indexOf(RF.unit) < 0) return false; }
@@ -344,7 +347,7 @@ const Review = (() => {
       return true;
     });
   }
-  const COLS = [['tgl', 'Tanggal'], ['shift', 'Shift'], ['gl', 'Group Leader'], ['kat', 'Kategori'], ['min', 'STA awal'], ['max', 'STA akhir'], ['unit', 'Unit'], ['kj', 'Kendala'], ['menit', 'Menit', 'r'], ['foto', 'Foto', 'r'], ['st', 'Status'], ['id', 'ID']];
+  const COLS = [['tgl', 'Tanggal'], ['shift', 'Shift'], ['gl', 'Pelapor'], ['kat', 'Kategori'], ['min', 'STA awal'], ['max', 'STA akhir'], ['unit', 'Unit'], ['kj', 'Kendala'], ['menit', 'Menit', 'r'], ['foto', 'Foto', 'r'], ['st', 'Status'], ['id', 'ID']];
   async function renderRekapBody() {
     const box = $('#rTable'); if (!box) return;
     let rows;
@@ -432,14 +435,14 @@ const Review = (() => {
     box.innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px" id="uTitle">Tambah pengguna</h2><form id="uF" class="filters" novalidate>' +
       '<label class="field"><span>Username</span><input class="in" name="username" placeholder="gl.rizky" autocapitalize="none" required></label>' +
       '<label class="field"><span>Nama lengkap</span><input class="in" name="nama" placeholder="Rizky Pratama" required></label>' +
-      '<label class="field"><span>Peran</span><select class="in" name="peran">' + ['Group Leader', 'Peninjau', 'Admin'].map(p => opt(p, p)).join('') + '</select></label>' +
+      '<label class="field"><span>Peran</span><select class="in" name="peran">' + ['Group Leader', 'Unit Head', 'Section Head', 'Admin'].map(p => opt(p, p)).join('') + '</select></label>' +
       '<label class="field"><span>Zona / Shift</span><input class="in" name="zona" placeholder="Shift 1 · Km 0–40"></label>' +
       '<label class="field"><span>Email (opsional)</span><input class="in" type="email" name="email" placeholder="nama@perusahaan.co.id"></label>' +
       '<label class="check"><input type="checkbox" name="aktif" checked> Aktif</label>' +
       '<div class="row"><button class="btn btn-primary" id="uSave">Simpan pengguna</button><button type="button" class="btn btn-ghost hidden" id="uCancel">Batal</button></div></form><div id="uErr"></div></section>' +
       '<section class="card"><div class="row between" style="margin-bottom:12px"><h2 class="t-md c-primary">Daftar pengguna</h2><button class="btn btn-sm btn-ghost" id="uRef">' + ic('refresh', 's16') + ' Muat ulang</button></div><div id="uList"><div class="sk" style="height:160px"></div></div></section>';
     const f = $('#uF'); let mode = 'baru';
-    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? u.peran : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
+    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
     $('#uCancel').onclick = () => fill(null);
     f.onsubmit = async e => {
       e.preventDefault();

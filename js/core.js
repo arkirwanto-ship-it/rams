@@ -75,13 +75,17 @@ const ICONS = {
   waves: '<path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
   plusc: '<circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/>',
   chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  map: '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3Z"/><path d="M9 3v15M15 6v15"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+  server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
 };
 function ic(name, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
 // Ikon ubin (V1.0): warna navy|blue|orange|red|green|purple, varian solid|soft, ukuran sm(32)|md(40)|lg(48)|xl(56)
 function tile(name, color, variant, size) { return '<span class="tile t-' + (color || 'navy') + ' ' + (variant || 'solid') + ' sz-' + (size || 'md') + '" aria-hidden="true">' + ic(name) + '</span>'; }
 // Ikon & warna per kategori aktivitas (sama urutannya dengan warna grafik)
-const CAT_STYLE = { 'Grading & Compacting': ['grade', 'blue'], 'Resheeting Gravel': ['trend', 'orange'], 'Drainase & Bundwall': ['waves', 'purple'], 'General': ['plusc', 'green'] };
+const CAT_STYLE = { 'Grading & Compacting': ['grade', 'blue'], 'Resheeting Gravel': ['trend', 'orange'], 'Drainase & Bundwall': ['waves', 'purple'], 'General': ['plusc', 'green'], 'Laporan BD': ['wrench', 'red'] };
 function catTile(kat, variant, size) { const c = CAT_STYLE[kat] || ['clipboard', 'navy']; return tile(c[0], c[1], variant || 'soft', size || 'md'); }
 // Grafik garis kecil (sparkline) — satu seri, tanpa sumbu
 function spark(vals, color) {
@@ -239,3 +243,123 @@ async function fotoCached(idFoto) {
     return (await api('foto.get', { idFoto })).data;
   }
 }
+
+
+// ---------------------------------------------------------------- peran (V1.0 build 2)
+// GL Group Leader · UH Unit Head · SH Section Head (dulu Peninjau) · ADM Admin
+const LAP_BD = 'Laporan BD'; // laporan breakdown tanpa aktivitas maintenance (sama dengan backend Config.gs)
+const CAN = {
+  input: rc => rc === 'GL' || rc === 'UH',
+  ds: rc => rc === 'UH' || rc === 'SH' || rc === 'ADM'
+};
+function isLapBd(r) { return r && r[DS.kat] === LAP_BD; }
+
+// ---------------------------------------------------------------- zona jalan & denah rute
+// Zona sesuai keputusan pemilik proyek (10 Des 2026). STA dalam meter.
+const ZONES = [
+  { a: 0, b: 700, k: 'SHR' }, { a: 700, b: 27000, k: 'UHR' }, { a: 27000, b: 36000, k: 'SHR' },
+  { a: 36000, b: 48000, k: 'UHR' }, { a: 48000, b: 78000, k: 'LNR' }
+];
+const ZONE_STYLE = { UHR: { bg: '#1B365D', fg: '#FFFFFF' }, SHR: { bg: '#4F84CC', fg: '#FFFFFF' }, LNR: { bg: '#A9C4EA', fg: '#13263F' } };
+// Titik acuan dari peta Tuhup–CHPP Hauling Road (posisi STA perkiraan, dibaca dari label patok peta)
+const LANDMARKS = [
+  { m: 0, l: 'Tuhup Port' }, { m: 36000, l: 'AKT' }, { m: 46000, l: 'Haju Junction' }, { m: 53500, l: 'Beriwit Bridge' },
+  { m: 61500, l: 'River A Bridge' }, { m: 65500, l: 'Babao Bridge' }, { m: 75000, l: 'Lampunut Bridge' }, { m: 78000, l: 'CHPP' }
+];
+function zoneOf(m) { m = +m; for (const z of ZONES) if (m >= z.a && m < z.b) return z.k; return m >= 78000 ? 'LNR' : ''; }
+function zonesIn(a, b) { b = b == null ? a : b; const lo = Math.min(a, b), hi = Math.max(a, b); return Array.from(new Set(ZONES.filter(z => z.a <= hi && z.b > lo).map(z => z.k))); }
+function zonePill(a, b) { return zonesIn(+a, b == null ? +a : +b).map(z => { const c = ZONE_STYLE[z]; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join(' '); }
+/** Denah rute skematis Km 0–78. opt: { mark: [staMin, staMax], counts: [79], onKm: true } */
+function routeMap(opt) {
+  opt = opt || {};
+  const W = opt.compact ? 520 : 1000, H = opt.compact ? 62 : 118, X = m => 12 + (W - 24) * m / 78000, y0 = opt.compact ? 22 : 46, th = opt.compact ? 22 : 18, fs = opt.compact ? 12 : 10;
+  let s = '<svg class="routemap" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Denah rute Km 0 sampai 78 dengan zona SHR, UHR, LNR">';
+  ZONES.forEach(z => {
+    const c = ZONE_STYLE[z.k], x1 = X(z.a), x2 = X(z.b), w = x2 - x1;
+    s += '<rect x="' + x1.toFixed(1) + '" y="' + y0 + '" width="' + Math.max(1, w - 2).toFixed(1) + '" height="' + th + '" rx="3" fill="' + c.bg + '"><title>' + z.k + ' · STA ' + sta(z.a) + ' – ' + sta(z.b) + '</title></rect>';
+    if (w > 30) s += '<text x="' + (x1 + w / 2).toFixed(1) + '" y="' + (y0 + th / 2 + 4) + '" text-anchor="middle" font-size="11" font-weight="700" fill="' + c.fg + '">' + z.k + '</text>';
+  });
+  // batas zona
+  // label batas zona (0+700 terlalu dekat Km 0, cukup di denah penuh)
+  (opt.compact ? [27000, 36000, 48000] : [700, 27000, 36000, 48000]).forEach(m => { s += '<text x="' + X(m).toFixed(1) + '" y="' + (y0 - 6) + '" text-anchor="' + (m === 700 ? 'start' : 'middle') + '" font-size="' + fs + '" fill="#4A5866" class="num">' + (m === 700 ? '0+700' : opt.compact ? m / 1000 : 'Km ' + m / 1000) + '</text>'; });
+  if (!opt.compact) s += '<text x="' + X(0) + '" y="' + (y0 - 18) + '" font-size="10" fill="#4A5866">Km 0</text>';
+  else s += '<text x="' + X(0) + '" y="' + (y0 - 6) + '" font-size="' + fs + '" fill="#4A5866">Km 0</text>';
+  s += '<text x="' + X(78000) + '" y="' + (y0 - 6) + '" text-anchor="end" font-size="' + fs + '" fill="#4A5866">' + (opt.compact ? '78' : 'Km 78') + '</text>';
+  if (!opt.compact) {
+    LANDMARKS.forEach((p, i) => {
+      const x = X(p.m), up = i % 2 === 0, ty = y0 + th + (up ? 22 : 40);
+      s += '<line x1="' + x.toFixed(1) + '" y1="' + (y0 + th) + '" x2="' + x.toFixed(1) + '" y2="' + (ty - 10) + '" stroke="#8A97A6" stroke-width="1"/>' +
+        '<circle cx="' + x.toFixed(1) + '" cy="' + (y0 + th + 1) + '" r="3" fill="#13263F"/>' +
+        '<text x="' + x.toFixed(1) + '" y="' + ty + '" text-anchor="' + (i === 0 ? 'start' : i === LANDMARKS.length - 1 ? 'end' : 'middle') + '" font-size="10.5" fill="#13263F">' + p.l + '</text>';
+    });
+  }
+  if (opt.mark) {
+    const a = X(Math.min(opt.mark[0], opt.mark[1])), b = X(Math.max(opt.mark[0], opt.mark[1]));
+    s += '<rect x="' + (a - 2).toFixed(1) + '" y="' + (y0 - 4) + '" width="' + Math.max(5, b - a + 4).toFixed(1) + '" height="' + (th + 8) + '" rx="3" fill="rgba(194,106,0,.18)" stroke="#C26A00" stroke-width="' + (opt.compact ? 2.5 : 3) + '"/>';
+  }
+  if (opt.onKm) for (let k = 0; k <= 78; k++) s += '<rect class="rm-hit" data-km="' + k + '" x="' + X(k * 1000).toFixed(1) + '" y="' + (y0 - 4) + '" width="' + (X(1000) - X(0)).toFixed(1) + '" height="' + (th + 8) + '" fill="transparent"><title>Km ' + k + ' · ' + zoneOf(k * 1000 + 1) + '</title></rect>';
+  return s + '</svg>';
+}
+
+// ---------------------------------------------------------------- isian interaktif (V1.0 build 2)
+// Ditingkatkan otomatis untuk setiap .in di aplikasi:
+//  - tanggal & jam: tampilan "11 Nov 2026" / "09:15" (bukan format bawaan browser yang bisa berbeda locale), ikon, klik membuka pemilih
+//  - select di bilah filter: ditandai saat berisi pilihan (filter aktif)
+//  - tombol periode [data-preset]: status aktif mengikuti isian tanggal
+const FieldUX = {
+  fmt(el) {
+    const v = el.value;
+    if (el.type === 'date') return v ? fTgl(v) : (el.placeholder || 'Pilih tanggal');
+    if (el.type === 'time') return v ? v.slice(0, 5) : '--:--';
+    return v;
+  },
+  wrap(el) {
+    if (el.dataset.fx || !el.classList.contains('in')) return;
+    el.dataset.fx = '1';
+    if (el.type === 'date' || el.type === 'time' || el.type === 'search') {
+      const w = document.createElement('span'); w.className = 'in-wrap ' + (el.type === 'search' ? 'is-search' : 'is-picker');
+      el.parentNode.insertBefore(w, el); w.appendChild(el);
+      w.insertAdjacentHTML('afterbegin', ic(el.type === 'date' ? 'calendar' : el.type === 'time' ? 'clock' : 'search', 'in-ic'));
+      if (el.type !== 'search') {
+        const d = document.createElement('span'); d.className = 'in-disp num'; d.setAttribute('aria-hidden', 'true'); w.appendChild(d);
+        el.classList.add('ov');
+        const upd = () => { d.textContent = FieldUX.fmt(el); w.classList.toggle('empty', !el.value); w.classList.toggle('dis', el.disabled); };
+        const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        Object.defineProperty(el, 'value', { configurable: true, get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); upd(); } });
+        el.addEventListener('input', upd); el.addEventListener('change', upd);
+        w.addEventListener('click', () => { if (!el.disabled && el.showPicker) { try { el.showPicker(); } catch (e) { /* abaikan */ } } });
+        upd();
+      }
+    }
+    if (el.tagName === 'SELECT') { const upd = () => el.classList.toggle('is-set', !!el.value && !!el.closest('.filters')); el.addEventListener('change', upd); upd(); }
+  },
+  presets(box) {
+    const ds = box.querySelectorAll('input[type=date]'); if (ds.length < 2) return;
+    const a = ds[0].value, b = ds[1].value; let any = false;
+    box.querySelectorAll('[data-preset]').forEach(p => { const on = b === todayWIB() && a === todayWIB(1 - +p.dataset.preset); p.setAttribute('aria-pressed', on); if (on) any = true; });
+    const c = box.querySelector('[data-preset-custom]'); if (c) c.setAttribute('aria-pressed', !any);
+    const sum = box.querySelector('.period-sum'); if (sum) { const n = a && b ? Math.round((new Date(b) - new Date(a)) / 864e5) + 1 : 0; sum.textContent = a && b ? n + ' hari · ' + fTgl(a) + ' – ' + fTgl(b) : ''; }
+  },
+  scan(root) { (root || document).querySelectorAll('.in:not([data-fx])').forEach(FieldUX.wrap); (root || document).querySelectorAll('.filters').forEach(FieldUX.presets); }
+};
+/** Pemilih periode: tombol cepat + tanggal dari/sampai. Nama/ID isian mengikuti pemanggil. */
+function periodField(dari, sampai, opt) {
+  opt = opt || {};
+  const nm = (k, id) => id ? ' id="' + id + '"' : ' name="' + k + '"';
+  return '<div class="period"><div class="period-h"><span class="l-md">Periode</span><span class="cap period-sum num"></span></div>' +
+    '<div class="seg" role="group" aria-label="Periode cepat">' + [7, 30, 90].map(n => '<button type="button" data-preset="' + n + '">' + n + ' hari</button>').join('') + '<button type="button" data-preset-custom>Kustom</button></div>' +
+    '<div class="grid2 tight"><label class="field sm"><span>Dari</span><input class="in" type="date"' + nm('dari', opt.idDari) + ' value="' + esc(dari) + '" max="' + todayWIB() + '"></label>' +
+    '<label class="field sm"><span>Sampai</span><input class="in" type="date"' + nm('sampai', opt.idSampai) + ' value="' + esc(sampai) + '" max="' + todayWIB() + '"></label></div></div>';
+}
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-preset],[data-preset-custom]'); if (!p) return;
+  const box = p.closest('.filters'); if (!box) return;
+  const ds = box.querySelectorAll('input[type=date]'); if (ds.length < 2) return;
+  if (p.hasAttribute('data-preset-custom')) { try { ds[0].showPicker(); } catch (x) { ds[0].focus(); } return; }
+  const nv = [todayWIB(1 - +p.dataset.preset), todayWIB()];
+  // ubah "sampai" dulu agar pemuatan data hanya terjadi sekali bila "dari" juga berubah
+  [1, 0].forEach(i => { if (ds[i].value !== nv[i]) { ds[i].value = nv[i]; ds[i].dispatchEvent(new Event('change', { bubbles: true })); } });
+  FieldUX.presets(box);
+});
+document.addEventListener('change', e => { const box = e.target.closest && e.target.closest('.filters'); if (box) FieldUX.presets(box); }, true);
+if (window.MutationObserver) new MutationObserver(debounce(() => FieldUX.scan(), 0)).observe(document.documentElement, { childList: true, subtree: true });
