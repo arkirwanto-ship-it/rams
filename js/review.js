@@ -78,7 +78,8 @@ const Review = (() => {
   // ============================================================ util UI
   const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
   function head(title, sub) {
-    return '<div class="page-head"><div><h1 class="h-lg">' + esc(title) + '</h1>' + '<p class="b-md muted" id="pSub">' + (sub || '') + '</p>' + '</div>' +
+    // V1.0: judul ada di header atas (laptop) / topbar (HP); di sini hanya keterangan & tombol perbarui
+    return '<div class="page-head"><div><p class="b-md muted" id="pSub" style="margin:0">' + (sub || '') + '</p>' + '</div>' +
       '<div class="row no-print"><span class="cap" id="syncInfo"></span><button class="btn btn-sm btn-sec" id="dsRef">' + ic('refresh', 's16') + ' Perbarui</button></div></div>';
   }
   function bindRef(after) {
@@ -145,21 +146,58 @@ const Review = (() => {
     const foto = rows.filter(r => r[DS.foto] > 0).length;
     const topJ = Object.keys(perJenis).sort((a, b) => perJenis[b] - perJenis[a]).slice(0, 2).map(k => k + ' ' + Math.round(perJenis[k] / (menit || 1) * 100) + '%').join(' · ');
     const delta = prev == null || !prev ? '' : (rows.length >= prev ? '+' : '') + Math.round((rows.length - prev) / prev * 100) + '% vs periode sebelumnya';
-    const kpi = (icn, bg, col, lab, val, sub) => '<article class="card kpi"><span class="ic" style="background:' + bg + ';color:' + col + '">' + ic(icn) + '</span><div><p class="over" style="margin:0">' + lab + '</p><p class="v" style="margin:2px 0">' + val + '</p><p class="cap" style="margin:0">' + sub + '</p></div></article>';
+    // Deret harian (mingguan bila > 120 hari) untuk sparkline
+    const dayList = []; for (let t = DF.dari; t <= DF.sampai && dayList.length < 400; t = new Date(new Date(t + 'T00:00:00Z').getTime() + 86400e3).toISOString().slice(0, 10)) dayList.push(t);
+    const step = dayList.length > 120 ? 7 : 1, nb = Math.ceil(dayList.length / step);
+    const bi = t => Math.floor(dayList.indexOf(t) / step);
+    const sCount = new Array(nb).fill(0), sMenit = new Array(nb).fill(0), kmSeen = new Array(nb).fill(null).map(() => new Set());
+    rows.forEach(r => { const i = bi(r[DS.tgl]); if (i < 0) return; sCount[i]++; sMenit[i] += r[DS.menit]; kmList(r[DS.min], r[DS.max]).forEach(k => kmSeen[i].add(k)); });
+    const cum = new Set(), sKm = kmSeen.map(st => { st.forEach(k => cum.add(k)); return cum.size; });
+    const prevMenit = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).reduce((t, r) => t + r[DS.menit], 0) : null;
+    const pct = (a, b) => b ? Math.round((a - b) / b * 100) : null;
+    const dTot = prev ? pct(rows.length, prev) : null, dMen = prevMenit ? pct(menit, prevMenit) : null;
+    const foot = (d, goodUp, sub) => d == null ? '<span>' + sub + '</span>' : '<b class="' + ((d >= 0) === goodUp ? 'up-good' : 'up-bad') + '">' + (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '%</b><span>' + sub + '</span>';
+    const kpi = (icn, color, lab, val, sp, spc, ft, id) => '<article class="card kpi2"' + (id ? ' id="' + id + '"' : '') + '><div class="top">' + tile(icn, color, 'solid', 'lg') + '<div style="min-width:0"><div class="lab">' + lab + '</div><div class="v">' + val + '</div></div></div>' + spark(sp, spc) + '<div class="foot">' + ft + '</div></article>';
     if (!rows.length && !D.rows.length) { body.innerHTML = '<div class="card"><div class="empty">' + ic('dash') + '<h3>Belum ada data</h3><p class="b-md">Laporan dari Group Leader akan tampil di sini.</p></div></div>'; return; }
+    setDeskSub('Pemeliharaan jalan tambang Km 0–78 · ' + fTgl(DF.dari) + ' – ' + fTgl(DF.sampai));
+    { const ps0 = $('#pSub'); if (ps0) ps0.classList.add('desk-hide'); }
+    // kategori
+    const cats = M('KATEGORI', true).map(k => k.k); rows.forEach(r => { if (cats.indexOf(r[DS.kat]) < 0) cats.push(r[DS.kat]); });
+    const cc = cats.map(c => rows.filter(r => r[DS.kat] === c).length), cmax = Math.max.apply(null, cc.concat([1]));
+    // laporan terbaru
+    const AVC = ['#1E6FD9', '#7A4FB5', '#2E8B3E', '#C26A00', '#1B365D'];
+    const avc = u => AVC[Array.from(String(u)).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % AVC.length];
+    const ago = ms => { const m = Math.max(0, Math.round((Date.now() + (window.CLOCK_OFF || 0) - ms) / 60000)); return m < 60 ? m + ' mnt' : m < 1440 ? Math.round(m / 60) + ' jam' : Math.round(m / 1440) + ' hari'; };
+    const latest = D.rows.slice().sort((a, b) => b[DS.u] - a[DS.u]).slice(0, 6);
     body.innerHTML =
       '<section class="kpis">' +
-      kpi('file', 'var(--info-c)', 'var(--on-info-c)', 'Total laporan', fNum(rows.length), delta || (days + ' hari')) +
-      kpi('clock', 'var(--accent-c)', 'var(--on-accent-c)', 'Jam kendala', fNum(menit / 60, 1), topJ || 'Tidak ada kendala') +
-      kpi('route', 'var(--success-c)', 'var(--on-success-c)', 'Km tercakup', covered + ' / 79', 'Segmen Km 0–78') +
-      kpi('truck', 'var(--locked-c)', 'var(--on-locked-c)', 'Unit dialokasikan', fNum(units.size), tipeSet.size + ' tipe alat berat') +
-      kpi('image', 'var(--info-c)', 'var(--on-info-c)', 'Laporan berfoto', rows.length ? Math.round(foto / rows.length * 100) + '%' : '0%', fNum(foto) + ' dari ' + fNum(rows.length) + ' laporan') +
+      kpi('file', 'blue', 'Total laporan', fNum(rows.length), sCount, '#1E6FD9', foot(dTot, true, dTot == null ? days + ' hari' : 'vs periode sebelumnya')) +
+      kpi('clock', 'orange', 'Jam kendala', fNum(menit / 60, 1), sMenit, '#C26A00', foot(dMen, false, topJ || 'Tidak ada kendala')) +
+      kpi('wrench', 'red', 'Unit masih BD', '…', [0, 0], '#C62828', '<span>Memuat data breakdown…</span>', 'kBd') +
+      kpi('pin', 'green', 'Km tercakup', covered + ' / 79', sKm, '#2E8B3E', '<b class="up-good">' + Math.round(covered / 79 * 100) + '%</b><span>segmen terlayani · ' + fNum(units.size) + ' unit · ' + (rows.length ? Math.round(foto / rows.length * 100) : 0) + '% berfoto</span>') +
       '</section>' +
-      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Jumlah aktivitas per Km (Km 0–78)</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka Historical Maintenance Km itu.</p></article>' +
-      '<article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori</h2></div><div id="cDonut"></div></article></section>' +
+      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Aktivitas per segmen Km</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka Historical Maintenance Km itu.</p></article>' +
+      '<article class="card"><div class="card-h"><h2 class="t-md">Kategori aktivitas</h2><span class="cap">' + fNum(rows.length) + ' laporan</span></div><div class="stack">' +
+      cats.map((c, i) => '<div class="catbar">' + catTile(c, 'soft', 'md') + '<div class="tx"><div class="row1"><span>' + esc(mLabel('KATEGORI', c)) + '</span><span class="num">' + fNum(cc[i]) + ' · ' + (rows.length ? Math.round(cc[i] / rows.length * 100) : 0) + '%</span></div><div class="track"><div class="fill" style="width:' + (cc[i] / cmax * 100) + '%;background:' + (CAT_COLORS[i] || '#8A97A6') + '"></div></div></div></div>').join('') + '</div></article></section>' +
       '<section class="charts2"><article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori per periode</h2><span class="cap" id="perLbl"></span></div><div class="chart" id="cPer"></div><div class="legend" id="perLeg" style="margin-top:8px"></div></article>' +
-      '<article class="card"><div class="card-h"><h2 class="t-md">Total jam kendala per jenis</h2></div><div id="cKend"></div></article></section>';
-    chartKm(kms); chartDonut(rows); chartPeriode(rows); chartKendala(perJenis, menit);
+      '<article class="card"><div class="card-h"><h2 class="t-md">Total jam kendala per jenis</h2></div><div id="cKend"></div></article></section>' +
+      '<section class="charts2 eq"><article class="card"><div class="card-h"><h2 class="t-md">Unit masih breakdown</h2><a href="#/bd" class="l-md">Lihat Historical BD</a></div><div class="ilist" id="bdList"><div class="sk" style="height:120px"></div></div></article>' +
+      '<article class="card"><div class="card-h"><h2 class="t-md">Laporan masuk terbaru</h2><span class="live">Langsung</span></div><div class="ilist">' +
+      (latest.length ? latest.map(r => '<button class="it" data-lap="' + esc(r[DS.id]) + '"><span class="av" style="background:' + avc(r[DS.gl]) + '">' + esc(initials(nameOf(r[DS.gl]))) + '</span><span class="tx"><b>' + esc(nameOf(r[DS.gl])) + '</b> ' + (r[DS.st] !== 'Aktif' ? 'membatalkan' : r[DS.u] > r[DS.ts] + 60000 ? 'memperbarui' : 'mengirim') + ' ' + esc(r[DS.kat]) + '<br><span class="m mono" style="font-size:12px">STA ' + staR(r[DS.min], r[DS.max]) + '</span></span><span class="cap">' + ago(r[DS.u]) + '</span></button>').join('') : '<p class="cap">Belum ada laporan.</p>') +
+      '</div></article></section>';
+    chartKm(kms); chartPeriode(rows); chartKendala(perJenis, menit);
+    body.onclick = e => { const b = e.target.closest('[data-lap]'); if (b) { const r = D.rows[D.idx.get(b.dataset.lap)]; if (r) showDetail(r); } const u = e.target.closest('[data-bdunit]'); if (u) { BdView.unit = u.dataset.bdunit; BdView.tipe = ''; BdView.st = ''; go('bd'); } };
+    // Breakdown: data dari Historical BD pada rentang yang sama
+    try {
+      const bd = await bdRange(DF.dari, DF.sampai);
+      if (!body.isConnected) return;
+      const masih = masihBd(bd.rows);
+      const sBd = new Array(nb).fill(0); bd.rows.forEach(r => { const i = bi(r[BD.tgl]); if (i >= 0) sBd[i]++; });
+      const el = $('#kBd');
+      el.outerHTML = kpi('wrench', 'red', 'Unit masih BD', fNum(masih.length), sBd, '#C62828', masih.length ? '<b class="up-bad">' + esc(masih.slice(0, 3).map(m => m.unit).join(', ')) + (masih.length > 3 ? ', …' : '') + '</b>' : '<b class="up-good">Semua unit normal</b><span>' + fNum(bd.rows.length) + ' catatan BD</span>');
+      $('#bdList').innerHTML = masih.length ? masih.slice(0, 5).map(m => '<button class="it" data-bdunit="' + esc(m.unit) + '">' + tile('wrench', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(m.unit) + '</b> <span class="m">' + esc(tipeUnit(m.unit)) + '</span><br><span class="m">' + esc(m.last[BD.komp] || '—') + (m.last[BD.uraian] ? ' · ' + esc((String(m.last[BD.uraian]).length > 64 ? String(m.last[BD.uraian]).slice(0, 62).replace(/\s+\S*$/, '') + '…' : String(m.last[BD.uraian]))) : '') + '</span></span><span class="pill p-err">BD ' + fMenit(m.menit) + '</span></button>').join('')
+        : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD</b><br><span class="m">Pada ' + fTgl(DF.dari) + ' – ' + fTgl(DF.sampai) + '</span></span></div>';
+    } catch (e) { const el = $('#bdList'); if (el) el.innerHTML = '<p class="cap">Data breakdown belum bisa dimuat: ' + esc(e.message) + '</p>'; }
   }
   function kmHeadline(kms) {
     let best = -1, bi = 0;
@@ -169,11 +207,12 @@ const Review = (() => {
   function chartKm(kms) {
     const W = 760, H = 240, L = 36, B = 24, T = 8, n = 79, bw = (W - L) / n;
     const max = niceMax(Math.max.apply(null, kms) || 1);
+    let band = 0, bestB = -1; for (let i = 0; i <= 70; i += 10) { const t = kms.slice(i, i + 10).reduce((a, b) => a + b, 0); if (t > bestB) { bestB = t; band = i; } }
     let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik batang jumlah aktivitas per Km">';
     for (let g = 0, nt = ticksOf(max); g <= nt; g++) { const v = max * g / nt, y = T + (H - B - T) * (1 - g / nt); s += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + fNum(v) + '</text>'; }
     kms.forEach((v, k) => {
       const h = (H - B - T) * v / max, x = L + k * bw + 1, y = H - B - h;
-      if (v) s += '<path d="M' + x + ',' + (H - B) + 'v-' + Math.max(0, h - 3) + 'q0,-3 3,-3h' + Math.max(0, bw - 8) + 'q3,0 3,3v' + Math.max(0, h - 3) + 'z" fill="var(--primary)"/>';
+      if (v) s += '<path d="M' + x + ',' + (H - B) + 'v-' + Math.max(0, h - 3) + 'q0,-3 3,-3h' + Math.max(0, bw - 8) + 'q3,0 3,3v' + Math.max(0, h - 3) + 'z" fill="' + (k >= band && k <= band + 9 ? '#1B365D' : '#5A8BD0') + '"/>';
       s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
       if (k % 10 === 0 || k === 78) s += '<text class="ax" x="' + (L + k * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + k + '</text>';
     });
@@ -377,7 +416,7 @@ const Review = (() => {
   const Cache = { users: null, audit: null, tab: 'users' };
   function admin() {
     const tabs = [['users', 'Pengguna'], ['master', 'Master'], ['guide', 'Panduan'], ['settings', 'Sistem'], ['audit', 'Audit Log'], ['migrasi', 'Migrasi']];
-    const page = shell('admin', '<div class="page-head"><div><h1 class="h-lg">Pengaturan</h1><p class="b-md muted">Kelola pengguna, data master, panduan, pengaturan sistem, dan audit log</p></div></div>' +
+    const page = shell('admin',
       '<div class="tabs" role="tablist">' + tabs.map(t => '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (Cache.tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div><div id="aBody" class="stack"></div>');
     page.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; Cache.tab = b.dataset.tab; $$('.tabs [data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); renderTab(); };
     renderTab();
@@ -509,6 +548,6 @@ const Review = (() => {
     };
   }
 
-  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, dash, rekap, admin, ensure };
+  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, dash, rekap, admin, ensure, rows: () => (D ? D.rows : []) };
 })();
 window.Review = Review;

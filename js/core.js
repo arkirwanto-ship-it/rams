@@ -69,9 +69,32 @@ const ICONS = {
   smartphone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
+  bell: '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
+  grade: '<path d="M2 20h20"/><path d="M5 20V9l7-5 7 5v11"/>',
+  trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  waves: '<path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+  plusc: '<circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
 };
 function ic(name, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+// Ikon ubin (V1.0): warna navy|blue|orange|red|green|purple, varian solid|soft, ukuran sm(32)|md(40)|lg(48)|xl(56)
+function tile(name, color, variant, size) { return '<span class="tile t-' + (color || 'navy') + ' ' + (variant || 'solid') + ' sz-' + (size || 'md') + '" aria-hidden="true">' + ic(name) + '</span>'; }
+// Ikon & warna per kategori aktivitas (sama urutannya dengan warna grafik)
+const CAT_STYLE = { 'Grading & Compacting': ['grade', 'blue'], 'Resheeting Gravel': ['trend', 'orange'], 'Drainase & Bundwall': ['waves', 'purple'], 'General': ['plusc', 'green'] };
+function catTile(kat, variant, size) { const c = CAT_STYLE[kat] || ['clipboard', 'navy']; return tile(c[0], c[1], variant || 'soft', size || 'md'); }
+// Grafik garis kecil (sparkline) — satu seri, tanpa sumbu
+function spark(vals, color) {
+  if (!vals || vals.length < 2) return '<svg class="spark" viewBox="0 0 200 40" aria-hidden="true"></svg>';
+  const max = Math.max.apply(null, vals), min = Math.min.apply(null, vals), r = max - min || 1;
+  const pts = vals.map((v, i) => (i * 200 / (vals.length - 1)).toFixed(1) + ',' + (36 - (v - min) / r * 32).toFixed(1)).join(' ');
+  return '<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
+}
+// Catatan waktu respons server (untuk kartu Status sinkron)
+const Perf = {
+  list() { return LS.get('perf', []); },
+  push(ms) { const l = this.list(); l.push(Math.round(ms)); LS.set('perf', l.slice(-20)); if (window.onPerf) window.onPerf(); }
+};
 
 // ---------------------------------------------------------------- penyimpanan lokal
 const LS = {
@@ -121,6 +144,7 @@ async function api(action, data, opt) {
   const p = (async () => {
     if (!window.GAS_URL || /XXXX/.test(window.GAS_URL)) throw Object.assign(new Error('GAS_URL belum diisi di js/config.js'), { code: 'CONFIG' });
     const s = Session.get();
+    const t0 = performance.now();
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), opt.timeout || 30000);
     let res;
@@ -140,6 +164,7 @@ async function api(action, data, opt) {
       throw err;
     }
     if (j.data && j.data.serverNow) window.CLOCK_OFF = j.data.serverNow - Date.now();
+    if (action !== 'foto.upload' && action !== 'foto.get') Perf.push(performance.now() - t0);
     return j.data;
   })();
   if (key) { _inflight[key] = p; p.then(() => delete _inflight[key], () => delete _inflight[key]); }
