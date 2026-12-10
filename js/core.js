@@ -2,13 +2,13 @@
 'use strict';
 
 // Indeks kolom baris dataset (sama dengan backend Laporan.gs)
-const DS = { id: 0, tgl: 1, shift: 2, gl: 3, kat: 4, min: 5, max: 6, unit: 7, menit: 8, foto: 9, st: 10, ts: 11, u: 12, ket: 13, kj: 14 };
+const DS = { id: 0, tgl: 1, shift: 2, gl: 3, kat: 4, min: 5, max: 6, unit: 7, menit: 8, foto: 9, st: 10, ts: 11, u: 12, ket: 13, kj: 14, lok: 15 }; // lok: lokasi lain (V1.1)
 const KM_MAX = 78;
 // Breakdown unit (Historical BD) — sama dengan backend Config.gs
 const BD_JENIS = 'Unit Breakdown';
 const BD_STATUS = { RFU: 'Sudah normal (RFU)', BD: 'Masih BD' };
 // Indeks kolom baris Historical BD (sama dengan backend Bd.gs)
-const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15 };
+const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15, a: 16, b: 17, lok: 18, tsel: 19 }; // a/b: mulai/selesai (ms, b=0 → masih berjalan)
 
 // ---------------------------------------------------------------- utilitas
 const $ = (s, el) => (el || document).querySelector(s);
@@ -316,7 +316,7 @@ const FieldUX = {
   wrap(el) {
     if (el.dataset.fx || !el.classList.contains('in')) return;
     el.dataset.fx = '1';
-    if (el.type === 'date' || el.type === 'time' || el.type === 'search') {
+    if (el.type === 'date' || el.type === 'time') {
       const w = document.createElement('span'); w.className = 'in-wrap ' + (el.type === 'search' ? 'is-search' : 'is-picker');
       el.parentNode.insertBefore(w, el); w.appendChild(el);
       w.insertAdjacentHTML('afterbegin', ic(el.type === 'date' ? 'calendar' : el.type === 'time' ? 'clock' : 'search', 'in-ic'));
@@ -363,3 +363,28 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { const box = e.target.closest && e.target.closest('.filters'); if (box) FieldUX.presets(box); }, true);
 if (window.MutationObserver) new MutationObserver(debounce(() => FieldUX.scan(), 0)).observe(document.documentElement, { childList: true, subtree: true });
+
+
+// ---------------------------------------------------------------- V1.1: BD berjalan, lokasi lain, isian jam
+/** BD masih berjalan: jam selesai kosong (ditutup lewat "Unit ready"). */
+function bdLive(r) { return !r[BD.selesai] && r[BD.st] === 'BD' && r[BD.a] > 0 && !r[BD.b]; }
+/** Durasi BD dalam menit; untuk BD berjalan dihitung sampai sekarang. */
+function bdMenit(r) { return bdLive(r) ? Math.max(0, Math.round((Date.now() + (window.CLOCK_OFF || 0) - r[BD.a]) / 60000)) : r[BD.menit]; }
+function fJamTgl(ms) { const d = new Date(ms + 7 * 3600e3); return d.getUTCDate() + ' ' + BULAN[d.getUTCMonth()] + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+/** Teks lokasi laporan: lokasi lain (bila diisi) atau STA. */
+function lokasiLap(r) { return r[DS.lok] ? r[DS.lok] : 'STA ' + staR(r[DS.min], r[DS.max]); }
+function lokasiBd(r) { return r[BD.lok] ? r[BD.lok] : 'STA ' + staR(r[BD.min], r[BD.max]); }
+const LOKASI_SARAN = ['Workshop', 'Camp Haju', 'Port Tuhup', 'CHPP', 'Pit', 'Area parkir unit'];
+/** Isian jam ketik manual: "0730" → "07:30", keypad angka di HP. */
+function jamIn(attrs, val) { return '<input class="in num jam" type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="JJ:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" ' + attrs + ' value="' + esc(val || '') + '">'; }
+function fmtJam(v, final) {
+  let d = String(v || '').replace(/\D/g, '').slice(0, 4);
+  if (d.length === 1 && +d > 2) d = '0' + d;               // "7" → "07"
+  if (d.length >= 2 && +d.slice(0, 2) > 23) d = '0' + d.slice(0, 3); // "730" diketik → 07:30
+  if (final) { if (d.length === 1) d = '0' + d + '00'; else if (d.length === 2) d += '00'; else if (d.length === 3) d = '0' + d; }
+  const out = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+  return final && !/^([01]\d|2[0-3]):[0-5]\d$/.test(out) ? (d ? out : '') : out;
+}
+document.addEventListener('input', e => { const t = e.target; if (!t.classList || !t.classList.contains('jam')) return; const v = fmtJam(t.value); if (v !== t.value) t.value = v; }, true);
+document.addEventListener('blur', e => { const t = e.target; if (!t.classList || !t.classList.contains('jam')) return; const v = fmtJam(t.value, true); if (v !== t.value) { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); } }, true);
+function jamValid(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(v || ''); }
