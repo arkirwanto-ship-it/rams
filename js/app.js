@@ -20,14 +20,14 @@ function shiftShort(s) { return s; }
 // [rute, label, ikon, label pendek navigasi bawah HP, true = hanya di sidebar laptop]
 // [rute, label, ikon, label pendek nav HP, true = hanya sidebar laptop, warna ubin]
 const NAV = {
-  GL: [['input', 'Input', 'pencil', '', false, 'navy'], ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['panduan', 'Panduan', 'book', '', false, 'navy']],
+  GL: [['input', 'Input', 'pencil', '', false, 'navy'], ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
   // n[4] = true: tidak tampil di navigasi bawah HP (tetap ada di sidebar laptop & menu Akun)
-  UH: [['input', 'Input', 'pencil', '', false, 'navy'], ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy'], ['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', true, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
-  SH: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['panduan', 'Panduan', 'book', '', false, 'navy']],
-  ADM: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['admin', 'Pengaturan', 'shield', '', false, 'navy'], ['panduan', 'Panduan', 'book', '', true, 'navy']]
+  UH: [['input', 'Input', 'pencil', '', false, 'navy'], ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy'], ['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', true, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', true, 'blue'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
+  SH: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
+  ADM: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', true, 'blue'], ['admin', 'Pengaturan', 'shield', '', false, 'navy'], ['panduan', 'Panduan', 'book', '', true, 'navy']]
 };
-const SHORT = { input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap' };
-const TITLES = { input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', panduan: 'Panduan', dash: 'Dashboard', rekap: 'Rekap Aktivitas', admin: 'Pengaturan' };
+const SHORT = { air: 'Hist. Air', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap' };
+const TITLES = { input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', panduan: 'Panduan', dash: 'Dashboard', rekap: 'Rekap Aktivitas', admin: 'Pengaturan' };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -63,8 +63,9 @@ function shell(name, inner) {
     : (name !== 'rekap' ? '<a class="btn btn-grad" href="#/rekap">' + ic('download') + ' Rekap &amp; Unduh</a>' : '');
   const deskbar = '<div class="deskbar"><div><h1>' + esc(TITLES[name] || 'RAMS') + '</h1><p class="b-md muted" id="deskSub" style="margin:4px 0 0"></p></div>' +
     '<div class="acts"><button class="search-trigger" data-act="search">' + ic('search') + '<span>Cari laporan, unit, STA…</span><kbd>Ctrl K</kbd></button>' + bellBtn() + primary + '</div></div>';
-  $('#app').innerHTML = '<div class="layout has-side">' + side + top + '<main class="page" id="page">' + deskbar + inner + '</main>' + bottom + '</div>';
+  $('#app').innerHTML = '<div class="layout has-side">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + inner + '</main>' + bottom + '</div>';
   setDeskSub(SUBS[name]);
+  offBanner();
   updateSyncPill();
   Alerts.render();
   return $('#page');
@@ -108,39 +109,56 @@ function masihBd(rows) {
   });
   return out;
 }
+// V1.2: unit yang AKTUAL masih BD sekarang (status terakhir per unit = BD), tanpa melihat kapan BD dimulai
+const BdAktif = {
+  t: 0, p: null,
+  key() { const s = Session.get(); return 'bdAktif:' + (s ? s.user.username : ''); },
+  rows() { const c = LS.get(this.key()); if (c && c.rows) return c.rows; return (App.boot && App.boot.bdAktif) || []; },
+  set(rows) { LS.set(this.key(), { rows: rows || [], t: Date.now() }); },
+  masih() { return this.rows().map(r => ({ unit: r[BD.unit], last: r, menit: bdMenit(r) })).sort((a, b) => b.menit - a.menit); },
+  refresh(force) {
+    if (!force && this.p) return this.p;
+    if (!force && Date.now() - this.t < 60000) return Promise.resolve(this.rows());
+    this.p = api('bd.aktif', {}).then(d => { this.t = Date.now(); this.set(d.rows); return d.rows; }).catch(() => this.rows()).finally(() => { this.p = null; });
+    return this.p;
+  }
+};
 const Alerts = {
   masih: [], t: 0, pend: 0,
   async refresh(force) {
     if (!Session.get() || !App.boot) return;
     if (force || Date.now() - this.t > 300000) {
       this.t = Date.now();
-      try { const d = await bdRange(todayWIB(-29), todayWIB(), force); this.masih = masihBd(d.rows); } catch (e) { /* offline: pakai data terakhir */ }
+      await BdAktif.refresh(force);
     }
+    this.masih = BdAktif.masih();
     this.render();
   },
   async render() {
-    this.pend = (await Outbox.list()).length;
+    this.pend = (await Outbox.list()).length + (window.AirBox ? (await AirBox.list()).length : 0);
     const n = this.pend + this.masih.length;
     $$('.bell .badge').forEach(b => { b.textContent = n > 9 ? '9+' : String(n); b.classList.toggle('hidden', !n); });
     $$('.bell').forEach(b => b.setAttribute('aria-label', 'Notifikasi: ' + (n ? n + ' perlu perhatian' : 'tidak ada')));
   }
 };
 async function bellSheet() {
-  const l = await Outbox.list();
+  const l = await Outbox.list(), la = window.AirBox ? await AirBox.list() : [], laErr = la.filter(x => x.status === 'error').length;
   const err = l.filter(x => x.status === 'error').length;
   const it = (t, title, sub, attr) => '<button class="it" ' + attr + '>' + t + '<span class="tx"><b>' + title + '</b><br><span class="m">' + sub + '</span></span>' + ic('chevr', 's16') + '</button>';
   const html = '<div class="row between" style="margin-bottom:8px"><h2 class="h-sm">Perlu perhatian</h2><button class="icon-btn" data-b="close" aria-label="Tutup">' + ic('x') + '</button></div>' +
     '<p class="sr-group">Antrean kirim di perangkat ini</p><div class="ilist">' +
     (l.length ? it(tile('upload', err ? 'red' : 'orange', 'soft', 'md'), (err ? err + ' laporan gagal kirim' : '') + (err && l.length - err ? ' · ' : '') + (l.length - err ? (l.length - err) + ' menunggu kirim' : ''), 'Ketuk untuk melihat & mengirim ulang', 'data-b="queue"')
-      : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Semua laporan terkirim</b></span></div>') + '</div>' +
-    '<p class="sr-group">Unit masih breakdown · 30 hari terakhir</p><div class="ilist">' +
-    (Alerts.masih.length ? Alerts.masih.map(m => it(tile('wrench', 'red', 'soft', 'md'), esc(m.unit) + ' <span class="m" style="font-weight:500">' + esc(tipeUnit(m.unit)) + '</span>', esc(m.last[BD.komp] || 'Komponen belum diisi') + ' · sejak ' + fTgl(m.last[BD.tgl]) + ' · ' + fMenit(m.menit) + ' tercatat', 'data-unit="' + esc(m.unit) + '"')).join('')
+      : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Semua laporan terkirim</b></span></div>') +
+    (la.length ? it(tile('drop', laErr ? 'red' : 'blue', 'soft', 'md'), 'Penggunaan air: ' + (laErr ? laErr + ' gagal kirim' : '') + (laErr && la.length - laErr ? ' · ' : '') + (la.length - laErr ? (la.length - laErr) + ' menunggu kirim' : ''), 'Ketuk untuk melihat antrean air', 'data-b="airq"') : '') + '</div>' +
+    '<p class="sr-group">Unit masih breakdown · aktual saat ini</p><div class="ilist">' +
+    (Alerts.masih.length ? Alerts.masih.map(m => it(tile('wrench', 'red', 'soft', 'md'), esc(m.unit) + ' <span class="m" style="font-weight:500">' + esc(tipeUnit(m.unit)) + '</span>', esc(m.last[BD.komp] || 'Komponen belum diisi') + ' · sejak ' + (m.last[BD.a] ? fJamTgl(m.last[BD.a]) : fTgl(m.last[BD.tmul] || m.last[BD.tgl])) + ' · ' + fMenit(m.menit), 'data-unit="' + esc(m.unit) + '"')).join('')
       : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD</b></span></div>') + '</div>';
   const el = openSheet(html, { label: 'Notifikasi' });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-b],[data-unit]'); if (!b) return;
     if (b.dataset.b === 'close') return closeSheet();
     if (b.dataset.b === 'queue') { closeSheet(); syncSheet(); }
+    if (b.dataset.b === 'airq') { closeSheet(); AirUI.queue(); }
     if (b.dataset.unit) { closeSheet(); BdView.unit = b.dataset.unit; BdView.tipe = ''; BdView.st = ''; go('bd'); }
   });
   Alerts.refresh();
@@ -196,7 +214,7 @@ async function router() {
   App.route = r;
   window.scrollTo(0, 0);
   if (['dash', 'rekap', 'admin'].indexOf(r) >= 0 || (r === 'km' && CAN.ds(App.rc))) await loadReview();
-  const views = { input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
+  const views = { input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, air: () => AirUI.hist(), panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
   try { views[r](params); }
   catch (e) { console.error(e); shell(r, '<div class="banner err">' + ic('alert') + '<span>Gagal menampilkan halaman: ' + esc(e.message) + '</span></div>'); }
 }
@@ -218,7 +236,7 @@ function renderSkeleton() {
 
 // ================================================================ start & boot
 async function start() {
-  onSessionExpired = () => { Session.clear(); App.boot = null; renderLogin('Sesi berakhir. Silakan masuk kembali.'); };
+  onSessionExpired = e => { Session.clear(); App.boot = null; renderLogin((e && e.message && /tersimpan/.test(e.message)) ? e.message : 'Sesi berakhir. Silakan masuk kembali.'); };
   const s = Session.get();
   if (s && !s.mustChange) {
     const cached = LS.get('boot:' + s.user.username);
@@ -227,6 +245,7 @@ async function start() {
     refreshBoot();
   } else router();
   Outbox.kick();
+  if (navigator.onLine) cekSesiOnline();
 }
 
 async function refreshBoot() {
@@ -243,6 +262,7 @@ async function refreshBoot() {
     App.boot = b; App.rc = b.user.rc;
     LS.set('boot:' + s.user.username, b);
     if (b.settings && b.settings.SESI_JAM) LS.set('sesiJam', b.settings.SESI_JAM);
+    if (b.bdAktif) { BdAktif.set(b.bdAktif); BdAktif.t = Date.now(); }
     if (mine) LS.set('mine:' + s.user.username, mine);
     if (ds && window.Review) await Review.dsApply(ds);
     Alerts.refresh(true);
@@ -282,13 +302,21 @@ function renderLogin(msg) {
   // Cek server sekaligus "membangunkan" Apps Script agar login pertama lebih cepat
   (async () => {
     const el = $('#srv'), tx = $('#srvTx'); if (!el) return;
-    if (!navigator.onLine) { el.className = 'srv off'; tx.textContent = 'Offline — masuk butuh koneksi'; return; }
+    if (!navigator.onLine) { el.className = 'srv off'; tx.textContent = 'Offline — masuk pertama kali butuh koneksi'; return; }
     try {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
       const r = await fetch(window.GAS_URL + '?action=ping', { signal: ctl.signal }); clearTimeout(t);
       const j = await r.json(); if (!$('#srv')) return;
       el.className = 'srv ' + (j.ok ? 'ok' : 'off'); tx.textContent = j.ok ? 'Server operasional aktif' : 'Server membalas tidak normal';
     } catch (e) { if ($('#srv')) { el.className = 'srv off'; tx.textContent = 'Server belum terjangkau — coba lagi sebentar'; } }
+  })();
+  (async () => { // antrean yang menunggu pengguna masuk
+    const l = (await Outbox.list()).concat(window.AirBox ? await AirBox.list() : []);
+    if (!l.length || !$('#fLogin')) return;
+    const by = {}; l.forEach(x => { const u = x.user || '?'; by[u] = (by[u] || 0) + 1; });
+    const b = document.createElement('div'); b.className = 'banner info'; b.style.marginBottom = '12px';
+    b.innerHTML = ic('upload') + '<span>' + Object.keys(by).map(u => '<b>' + by[u] + '</b> data milik <b>' + esc(u) + '</b>').join(', ') + ' tersimpan di perangkat ini dan dikirim otomatis setelah pemiliknya masuk.</span>';
+    $('#fLogin').prepend(b);
   })();
   const last = LS.get('lastUser'); if (last) $('#lUser').value = last;
   ($('#lUser').value ? $('#lPin') : $('#lUser')).focus();
@@ -306,7 +334,7 @@ function renderLogin(msg) {
       App.boot = LS.get('boot:' + r.user.username) || null; App.rc = roleOf(r.user.peran);
       if (r.mustChange) { router(); return; }
       location.hash = '#/';
-      router(); refreshBoot();
+      router(); refreshBoot(); Outbox.kick(); if (window.AirBox) AirBox.kick();
     } catch (ex) {
       err.classList.remove('hidden'); err.lastChild.textContent = ex.message;
       b.disabled = false; b.textContent = 'Masuk';
@@ -380,24 +408,25 @@ const Outbox = {
   busy: false, timer: null, lastOk: 0,
   async list() { return (await IDB.get('outbox')) || []; },
   async save(items) { await IDB.set('outbox', items); updateSyncPill(); },
-  async add(item) { const l = await this.list(); l.push(item); await this.save(l); this.kick(); },
+  async add(item) { const s = Session.get(); if (s && !item.user) item.user = s.user.username; const l = await this.list(); l.push(item); await this.save(l); this.kick(); },
   async remove(k) { await this.save((await this.list()).filter(x => x.k !== k)); },
   kick() { clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), 50); },
   async run() {
-    if (this.busy || !Session.get() || Session.get().mustChange) return;
+    const ss = Session.get();
+    if (this.busy || !ss || ss.stale || ss.mustChange) return;
     this.busy = true; updateSyncPill();
     let again = false;
     try {
       let items = await this.list();
       for (const it of items) {
-        if (it.status === 'error') continue;
+        if (it.status === 'error' || (it.user && it.user !== ss.user.username)) continue; // milik pengguna lain: dikirim saat ia masuk
         try {
           if (!it.id) {
             const r = it.type === 'update' ? await api('lap.update', it.payload, { timeout: 45000 }) : await api('lap.save', it.payload, { timeout: 45000 });
             it.id = r.id; it.row = r.row;
             mineUpsert(r.row);
             if (window.Review) Review.dsUpsert(r.row);
-            BdView.cache = {}; _kmCacheClear(); Alerts.t = 0;
+            BdView.cache = {}; _kmCacheClear(); Alerts.t = 0; BdAktif.t = 0;
             await this.patch(it);
             toast((it.type === 'update' ? 'Perubahan ' : 'Laporan ') + r.id + ' tersimpan.' + (it.photos.length ? ' Mengunggah foto...' : ''));
           }
@@ -431,7 +460,22 @@ const Outbox = {
   },
   async patch(it) { const l = await this.list(); const i = l.findIndex(x => x.k === it.k); if (i >= 0) { l[i] = it; await this.save(l); } }
 };
-window.addEventListener('online', () => Outbox.kick());
+window.addEventListener('online', () => { cekSesiOnline(); Outbox.kick(); offBanner(); });
+window.addEventListener('offline', () => offBanner());
+/** V1.2: sesi kedaluwarsa saat offline tetap dipakai; begitu online, minta masuk ulang agar antrean bisa terkirim. */
+async function cekSesiOnline() {
+  const raw = Session.raw();
+  if (!raw || raw.exp > Date.now() || !App.boot) return;
+  const n = (await Outbox.list()).length + (window.AirBox ? (await AirBox.list()).length : 0);
+  if (!n) { router(); return; } // tidak ada antrean: halaman masuk tampil lewat router seperti biasa
+  onSessionExpired({ message: 'Sesi berakhir. Masuk lagi untuk mengirim ' + n + ' data yang tersimpan di perangkat.' });
+}
+function offBanner() {
+  const el = $('#offBan'); if (!el) return;
+  const s = Session.get();
+  el.hidden = navigator.onLine !== false;
+  el.querySelector('span').textContent = s && s.stale ? 'Offline · sesi sudah berakhir — input tetap tersimpan di perangkat; masuk lagi saat online untuk mengirim.' : 'Offline · input tersimpan di perangkat dan terkirim otomatis saat online.';
+}
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Outbox.kick(); });
 
 async function updateSyncPill() {
@@ -510,15 +554,23 @@ function katChips(sel) {
     return '<button type="button" class="chip cat" role="radio" aria-pressed="' + on + '" aria-checked="' + on + '" data-kat="' + esc(k.k) + '">' + catTile(k.k, on ? 'solid' : 'soft', 'md') + '<span>' + esc(k.l) + '</span>' + (on ? ic('check', 's16') : '') + '</button>'; }).join('');
 }
 function blankBd() { return { jenis: BD_JENIS, mulai: '', selesai: '', no: '', komponen: '', ket: '', tindakan: '', status: '' }; }
+// Tab jenis input: Laporan Harian · Laporan BD · Penggunaan Air (V1.2)
+function inputTabs(aktif, edit) {
+  const T = [['HARIAN', 'clipboard', 'navy', 'Laporan Harian', 'Aktivitas maintenance + kendala'], ['BD', 'wrench', 'red', 'Laporan BD', 'Unit breakdown saja, tanpa aktivitas']];
+  if (!edit) T.push(['AIR', 'drop', 'blue', 'Penggunaan Air', 'HM meter waterfill harian']);
+  return '<div class="lap-tabs" role="group" aria-label="Jenis input">' + T.map(t =>
+    '<button type="button" class="' + (t[0] === 'BD' ? 'bd' : t[0] === 'AIR' ? 'air' : '') + '" data-jenis="' + t[0] + '" aria-pressed="' + (aktif === t[0]) + '"' + (edit && aktif !== t[0] ? ' disabled' : '') + '>' + tile(t[1], t[2], aktif === t[0] ? 'solid' : 'soft', 'md') + '<span><b>' + t[3] + '</b><small>' + t[4] + '</small></span></button>').join('') + '</div>';
+}
 async function viewInput(params) {
   if (!Form.F) await Form.load();
+  if (LS.get('inTab') === 'AIR' && !params.edit && window.AirUI) { AirUI.input(); return; }
   if (params.edit && Form.F.editId !== params.edit) {
     if (Form.dirty && !Form.F.editId && !(await confirmSheet('Ganti dengan laporan yang diedit?', 'Draf laporan baru yang belum disimpan akan diganti.', 'Lanjutkan'))) { go('input'); return; }
     shell('input', '<div class="card"><div class="sk" style="height:24px;width:60%"></div><div class="sk" style="height:200px;margin-top:12px"></div></div>');
     try {
       const d = await api('lap.detail', { id: params.edit });
       const r = d.row;
-      const kk = d.kendala.map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: k.ket, komponen: k.komponen, tindakan: k.tindakan, status: k.status }));
+      const kk = d.kendala.map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: k.ket, komponen: k.komponen, tindakan: k.tindakan, status: k.status, tglMulai: k.tglMulai || '', refBd: k.refBd || '', auto: !!k.refBd }));
       const bdSaja = r[DS.kat] === LAP_BD;
       Form.F = Object.assign(Form.blank(), { editId: r[DS.id], jenis: bdSaja ? 'BD' : 'HARIAN', lokMode: d.lokasiLain ? 'LAIN' : 'STA', lokasiLain: d.lokasiLain || '', tanggal: r[DS.tgl], shift: r[DS.shift], kategori: bdSaja ? '' : r[DS.kat], kmAwal: d.kmAwal, mAwal: d.mAwal, kmAkhir: d.kmAkhir, mAkhir: d.mAkhir,
         units: d.units.length ? d.units : [{ tipe: '', no: '' }], kendala: bdSaja ? [] : kk, bd: bdSaja ? kk : [], keterangan: r[DS.ket], fotoLama: d.foto, owner: r[DS.gl] });
@@ -533,9 +585,7 @@ async function viewInput(params) {
     '<label><input name="' + kn + '" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="78" value="' + esc(F[kn]) + '" placeholder="0" aria-label="' + lab + ' — Km"><span class="u">Km</span></label><span class="plus">+</span>' +
     '<label><input name="' + mn + '" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="999" value="' + esc(F[mn]) + '" placeholder="000" aria-label="' + lab + ' — meter"><span class="u">meter</span></label></div>' +
     '<div data-err="' + kn + '"></div><div data-err="' + mn + '"></div></div>';
-  const tabs = '<div class="lap-tabs" role="group" aria-label="Jenis laporan">' +
-    [['HARIAN', 'clipboard', 'navy', 'Laporan Harian', 'Aktivitas maintenance + kendala'], ['BD', 'wrench', 'red', 'Laporan BD', 'Unit breakdown saja, tanpa aktivitas']].map(t =>
-      '<button type="button" class="' + (t[0] === 'BD' ? 'bd' : '') + '" data-jenis="' + t[0] + '" aria-pressed="' + (F.jenis === t[0]) + '"' + (F.editId && F.jenis !== t[0] ? ' disabled' : '') + '>' + tile(t[1], t[2], F.jenis === t[0] ? 'solid' : 'soft', 'md') + '<span><b>' + t[3] + '</b><small>' + t[4] + '</small></span></button>').join('') + '</div>';
+  const tabs = inputTabs(F.jenis, !!F.editId);
   const page = shell('input',
     (F.editId ? '' : heroInput()) +
     (F.editId ? '' : '<div class="card progress-card" id="prog"></div>') +
@@ -582,6 +632,7 @@ async function viewInput(params) {
   $$('[data-lok]', page).forEach(b => b.onclick = () => { if (F.lokMode === b.dataset.lok) return; F.lokMode = b.dataset.lok; Form.errs = {}; Form.persist(); viewInput({}); });
   $$('[data-lsaran]', page).forEach(b => b.onclick = () => { const i = $('[name=lokasiLain]'); F.lokasiLain = b.dataset.lsaran + ' '; i.value = F.lokasiLain; i.focus(); i.setSelectionRange(i.value.length, i.value.length); Form.persist(); renderSum(); });
   $$('[data-jenis]', page).forEach(b => b.onclick = () => {
+    if (b.dataset.jenis === 'AIR') { LS.set('inTab', 'AIR'); viewInput({}); return; }
     if (b.disabled || F.jenis === b.dataset.jenis) return;
     F.jenis = b.dataset.jenis;
     if (F.jenis === 'BD' && !F.bd.length) F.bd.push(blankBd());
@@ -590,7 +641,7 @@ async function viewInput(params) {
   void title; void maxFoto;
   const f = $('#fLap');
   const KL = () => isBd ? F.bd : F.kendala; // daftar kendala aktif (harian) atau unit BD (laporan BD)
-  function bdOk(k) { return !!(k.no && k.komponen && String(k.ket || '').trim().length >= 10 && (k.status || (isBd && !k.selesai))); }
+  function bdOk(k) { return !!(k.no && k.komponen && String(k.ket || '').trim().length > 0 && (k.status || (isBd && !k.selesai))); }
   function renderSum() {
     const el = $('#sum'); if (!el) return;
     const lokLain = isBd && F.lokMode === 'LAIN';
@@ -648,7 +699,7 @@ async function viewInput(params) {
     clearErr(n); upd();
     if (!Object.keys(Form.errs).length) $('#fErrTop').innerHTML = '';
   });
-  f.addEventListener('change', e => { const n = e.target.name; if (n === 'tanggal' || n === 'shift') { F[n] = e.target.value; upd(); } });
+  f.addEventListener('change', e => { const n = e.target.name; if (n === 'tanggal' || n === 'shift') { F[n] = e.target.value; if (n === 'shift' && !isBd) { const j = SHIFT_JAM[F.shift]; if (j) F.kendala.forEach(k => { if (k.auto) { k.mulai = j[0]; k.selesai = j[1]; } }); renderKendala(); } if (n === 'tanggal' && isBd) renderKendala(); upd(); } });
   if ($('#kat')) $('#kat').onclick = e => {
     const b = e.target.closest('[data-kat]'); if (!b) return;
     F.kategori = b.dataset.kat;
@@ -685,15 +736,42 @@ async function viewInput(params) {
     const i = +row.dataset.i, k = e.target.dataset.u;
     F.units[i][k] = e.target.value;
     if (k === 'tipe') F.units[i].no = '';
-    clearErr('units.' + i); clearErr('units'); renderUnits(); renderKendala(); upd();
+    clearErr('units.' + i); clearErr('units'); syncBdOtomatis(true); renderUnits(); renderKendala(); upd();
   });
-  if ($('#units')) $('#units').addEventListener('click', e => { const d = e.target.closest('[data-del]'); if (!d) return; F.units.splice(+d.dataset.del, 1); renderUnits(); renderKendala(); upd(); });
+  if ($('#units')) $('#units').addEventListener('click', e => { const d = e.target.closest('[data-del]'); if (!d) return; F.units.splice(+d.dataset.del, 1); syncBdOtomatis(); renderUnits(); renderKendala(); upd(); });
   if ($('#addUnit')) $('#addUnit').onclick = () => { F.units.push({ tipe: '', no: '' }); renderUnits(); upd(); const last = $$('#units [data-u=tipe]').pop(); if (last) last.focus(); };
 
+  // V1.2: unit yang masih BD (dari Laporan BD / laporan sebelumnya) otomatis masuk kendala laporan harian
+  function syncBdOtomatis(notify) {
+    if (isBd) return;
+    const map = {}; BdAktif.rows().forEach(r => { map[r[BD.unit]] = r; });
+    const pilih = F.units.map(u => u.no).filter(Boolean);
+    F.kendala = F.kendala.filter(k => !k.auto || pilih.indexOf(k.no) >= 0);
+    const jam = SHIFT_JAM[F.shift] || ['', ''], baru = [];
+    pilih.forEach(no => {
+      const r = map[no];
+      if (!r || (F.bdSkip || []).indexOf(no) >= 0 || F.kendala.some(k => k.jenis === BD_JENIS && k.no === no)) return;
+      // BD yang mulai di tengah shift (tanggal sama) → jam mulai kendala = jam mulai BD
+      const mulBd = r[BD.mulai], tglBd = r[BD.tmul] || r[BD.tgl];
+      const tengah = tglBd === F.tanggal && jamValid(mulBd) && (F.shift === 'Shift 1' ? mulBd > jam[0] && mulBd < jam[1] : F.shift === 'Shift 2' && mulBd > jam[0]);
+      F.kendala.push({ jenis: BD_JENIS, no: no, mulai: tengah ? mulBd : jam[0], selesai: jam[1], komponen: r[BD.komp] || '', ket: r[BD.uraian] || '', tindakan: '', status: 'BD',
+        refBd: bdLive(r) ? r[BD.idk] : '', auto: true, sejak: r[BD.a] || 0 });
+      baru.push(no);
+    });
+    if (baru.length && notify) toast(baru.join(', ') + ' masih BD — otomatis masuk kendala.', 'info', 5000);
+  }
   // kendala
-  function durasi(k) { const p = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : -1; }; const a = p(k.mulai), b = p(k.selesai); return a < 0 || b < 0 ? null : (b - a + 1440) % 1440; }
+  function durasi(k) {
+    const p = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : -1; }; const a = p(k.mulai), b = p(k.selesai);
+    if (a < 0 || b < 0) return null;
+    // V1.2: BD yang mulai di tanggal lebih awal → durasi sampai jam selesai di tanggal laporan
+    if (F.jenis === 'BD' && k.tglMulai && F.tanggal && k.tglMulai < F.tanggal) { const hari = Math.round((new Date(F.tanggal) - new Date(k.tglMulai)) / 864e5); let d = hari * 1440 + b - a; if (d <= 0) d += 1440; return d; }
+    return (b - a + 1440) % 1440;
+  }
+  function bdLiveMin(k) { const t = k.tglMulai || F.tanggal; if (!t || !jamValid(k.mulai)) return 0; const p = t.split('-'); return Math.max(0, (Date.now() + (window.CLOCK_OFF || 0) - (Date.UTC(+p[0], p[1] - 1, +p[2], +k.mulai.slice(0, 2), +k.mulai.slice(3)) - 7 * 3600e3)) / 60000); }
+  function sejak(k) { return (F.jenis === 'BD' && k.tglMulai && k.tglMulai !== F.tanggal ? fTgl(k.tglMulai) + ' ' : '') + esc(k.mulai); }
   function kPill(k) { return F.jenis !== 'BD' || !(k.status || !k.selesai) ? '' : '<span class="pill ' + (k.status === 'BD' || !k.selesai ? 'p-err' : 'p-ok') + '">' + esc(!k.selesai ? 'Masih BD' : BD_STATUS[k.status]) + '</span>'; }
-  function kDur(k) { const d = durasi(k); return F.jenis === 'BD' && jamValid(k.mulai) && !k.selesai ? '<b style="color:var(--on-error-c)">Berjalan sejak ' + esc(k.mulai) + '</b>' : d === null ? 'Durasi: —' : 'Durasi: ' + fMenit(d) + (k.selesai < k.mulai ? ' (melewati tengah malam)' : ''); }
+  function kDur(k) { const d = durasi(k); return F.jenis === 'BD' && jamValid(k.mulai) && !k.selesai ? '<b style="color:var(--on-error-c)">Berjalan sejak ' + sejak(k) + ' · ' + fDur(bdLiveMin(k)) + '</b>' : d === null ? 'Durasi: —' : 'Durasi: ' + fMenit(d) + (k.selesai < k.mulai ? ' (melewati tengah malam)' : ''); }
   // perbarui satu baris tanpa merender ulang (fokus tidak pindah saat mengetik jam)
   function updKRow(row) { const k = KL()[+row.dataset.i]; if (!k) return; row.classList.toggle('ongoing', F.jenis === 'BD' && !k.selesai); const dd = row.querySelector('.kdur'); if (dd) dd.innerHTML = kDur(k); const pp = row.querySelector('.kpill'); if (pp) pp.innerHTML = kPill(k);
     const tot = KL().reduce((s, x) => s + (durasi(x) || 0), 0); $('#kendTot').textContent = tot ? 'Total ' + fMenit(tot) : ''; }
@@ -706,7 +784,7 @@ async function viewInput(params) {
         ? '<label class="field sm"><span>No. unit yang breakdown <b class="req">*</b></span><select class="in" data-k="no"><option value="">Pilih unit</option>' +
           M('TIPE_UNIT').map(t => '<optgroup label="' + esc(t.l) + '">' + M('UNIT').filter(u => u.g === t.k).map(u => { const dipakai = u.k !== k.no && F.bd.some(x => x.no === u.k); return '<option value="' + esc(u.k) + '"' + (u.k === k.no ? ' selected' : '') + (dipakai ? ' disabled' : '') + '>' + esc(u.l) + (dipakai ? ' (sudah dicatat)' : '') + '</option>'; }).join('') + '</optgroup>').join('') + '</select></label>'
         : isBd
-        ? '<label class="field sm"><span>No. unit yang breakdown <b class="req">*</b></span><select class="in" data-k="no"><option value="">Pilih unit</option>' +
+        ? '<label class="field sm"><span>No. unit yang breakdown <b class="req">*</b></span><select class="in" data-k="no"' + (k.auto ? ' disabled' : '') + '><option value="">Pilih unit</option>' +
           (unitOpts.length ? '<optgroup label="Unit di laporan ini">' + unitOpts.map(n => '<option' + (n === k.no ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>' : '') +
           '<optgroup label="Unit lain">' + lain.map(n => '<option' + (n === k.no ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup></select></label>'
         : '<label class="field sm"><span>No. unit terkait (opsional)</span><select class="in" data-k="no"><option value="">Semua unit / cuaca</option>' + unitOpts.map(n => '<option' + (n === k.no ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>';
@@ -721,8 +799,10 @@ async function viewInput(params) {
         (k.status === 'BD' && F.jenis !== 'BD' ? '<span class="cap">Isi jam selesai = jam akhir shift. Shift berikutnya mencatat lanjutan BD unit ini.</span>' : '') + '</div>') + '</div>' : '';
       return '<div class="sub' + (isBd ? ' is-bd' : '') + (F.jenis === 'BD' && !k.selesai ? ' ongoing' : '') + '" data-i="' + i + '">' + (F.jenis === 'BD'
         ? '<div class="row between"><b class="l-md">' + tile('wrench', 'red', 'soft', 'sm') + ' Unit BD ' + (i + 1) + (k.no ? ' · ' + esc(k.no) : '') + '</b>' + '<span class="kpill">' + kPill(k) + '</span></div>'
-        : '<label class="field sm"><span>Jenis kendala</span><select class="in" data-k="jenis"><option value="">Pilih jenis</option>' + M('KENDALA').map(j => '<option' + (j.k === k.jenis ? ' selected' : '') + ' value="' + esc(j.k) + '">' + esc(j.l) + '</option>').join('') + '</select></label>') +
+        : (k.auto ? '<div class="auto-note">' + ic('link', 's16') + '<span><b>Otomatis</b> · ' + esc(k.no) + ' masih BD' + (k.sejak ? ' sejak ' + fJamTgl(k.sejak) : '') + (k.refBd ? '. Pilih <b>Sudah normal</b> bila unit ready di shift ini — BD berjalan ditutup otomatis pada jam selesai.' : '.') + '</span></div>' : '') +
+          '<label class="field sm"><span>Jenis kendala</span><select class="in" data-k="jenis"' + (k.auto ? ' disabled' : '') + '><option value="">Pilih jenis</option>' + M('KENDALA').map(j => '<option' + (j.k === k.jenis ? ' selected' : '') + ' value="' + esc(j.k) + '">' + esc(j.l) + '</option>').join('') + '</select></label>') +
         (F.jenis === 'BD' ? unitSel : '') +
+        (F.jenis === 'BD' ? '<label class="field sm"><span>Tanggal mulai BD <small class="muted" style="font-weight:500">(boleh jauh sebelum tanggal laporan)</small></span><input class="in" type="date" data-k="tglMulai" value="' + esc(k.tglMulai || F.tanggal) + '" max="' + esc(F.tanggal || todayWIB()) + '"></label>' : '') +
         '<div class="grid2 tight"><label class="field sm"><span>Jam mulai <b class="req">*</b></span>' + jamIn('data-k="mulai" aria-label="Jam mulai, format JJ:MM"', k.mulai) + '</label><label class="field sm"><span>Jam selesai' + (F.jenis === 'BD' ? ' <small class="muted" style="font-weight:500">(kosong = masih BD)</small>' : ' <b class="req">*</b>') + '</span>' + jamIn('data-k="selesai" aria-label="Jam selesai, format JJ:MM"', k.selesai) + '</label></div>' +
         (F.jenis === 'BD' ? '' : unitSel) + bdBox +
         (isBd ? '' : '<label class="field sm"><span>Keterangan (opsional)</span><input class="in" maxlength="300" data-k="ket" value="' + esc(k.ket || '') + '" placeholder="Contoh: hujan lebat, jalan licin"></label>') +
@@ -736,7 +816,7 @@ async function viewInput(params) {
   $('#kendala').addEventListener('change', e => {
     const row = e.target.closest('[data-i]'); if (!row) return;
     KL()[+row.dataset.i][e.target.dataset.k] = e.target.value;
-    if (e.target.classList.contains('jam')) { clearErr('kendala.' + row.dataset.i); updKRow(row); upd(); return; }
+    if (e.target.classList.contains('jam') || e.target.dataset.k === 'tglMulai') { clearErr('kendala.' + row.dataset.i); updKRow(row); upd(); return; }
     if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') { upd(); return; }
     clearErr('kendala.' + row.dataset.i); renderKendala(); upd();
   });
@@ -749,7 +829,7 @@ async function viewInput(params) {
   $('#kendala').addEventListener('click', e => {
     const st = e.target.closest('[data-st]');
     if (st) { const i = +st.closest('[data-i]').dataset.i; KL()[i].status = st.dataset.st; clearErr('kendala.' + i); renderKendala(); upd(); return; }
-    const d = e.target.closest('[data-del]'); if (!d) return; KL().splice(+d.dataset.del, 1); renderKendala(); upd();
+    const d = e.target.closest('[data-del]'); if (!d) return; const kd = KL()[+d.dataset.del]; if (kd && kd.auto) (F.bdSkip = F.bdSkip || []).push(kd.no); KL().splice(+d.dataset.del, 1); renderKendala(); upd();
   });
   $('#addKend').onclick = () => { KL().push(F.jenis === 'BD' ? blankBd() : { jenis: '', mulai: '', selesai: '', no: '', komponen: '', ket: '', tindakan: '', status: '' }); renderKendala(); upd(); };
 
@@ -813,7 +893,8 @@ async function viewInput(params) {
       else if (k.jenis === BD_JENIS) {
         if (!k.no) e['kendala.' + i] = 'Breakdown: pilih No. unit yang rusak.';
         else if (!k.komponen) e['kendala.' + i] = 'Breakdown: pilih komponen yang rusak.';
-        else if (String(k.ket || '').trim().length < 10) e['kendala.' + i] = 'Breakdown: tuliskan uraian kerusakan (minimal 10 karakter).';
+        else if (!String(k.ket || '').trim()) e['kendala.' + i] = 'Breakdown: tuliskan uraian kerusakan.';
+        else if (isBd && k.tglMulai && k.tglMulai > F.tanggal) e['kendala.' + i] = 'Tanggal mulai BD tidak boleh sesudah tanggal laporan.';
         else if (!k.status && !(isBd && !k.selesai)) e['kendala.' + i] = 'Breakdown: pilih status unit di akhir shift.';
         else if (isBd && !k.selesai && k.status === 'RFU') e['kendala.' + i] = 'Unit sudah normal: isi jam selesai.';
         else if (isBd && F.bd.findIndex(x => x.no === k.no) !== i) e['kendala.' + i] = 'Unit ' + k.no + ' sudah dicatat di atas.';
@@ -835,7 +916,7 @@ async function viewInput(params) {
     }
     $('#fErrTop').innerHTML = '';
     const payload = { idKlien: F.idKlien, tanggal: F.tanggal, shift: F.shift, kategori: isBd ? LAP_BD : F.kategori, kmAwal: +F.kmAwal, mAwal: +F.mAwal, kmAkhir: isBd ? +F.kmAwal : +F.kmAkhir, mAkhir: isBd ? +F.mAwal : +F.mAkhir,
-      units: isBd ? [] : F.units.map(u => ({ tipe: u.tipe, no: u.no })), kendala: KL().map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: String(k.ket || '').trim(), komponen: k.komponen || '', tindakan: String(k.tindakan || '').trim(), status: isBd && !k.selesai ? 'BD' : (k.status || '') })), keterangan: F.keterangan.trim() };
+      units: isBd ? [] : F.units.map(u => ({ tipe: u.tipe, no: u.no })), kendala: KL().map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: String(k.ket || '').trim(), komponen: k.komponen || '', tindakan: String(k.tindakan || '').trim(), status: isBd && !k.selesai ? 'BD' : (k.status || ''), tglMulai: isBd && k.tglMulai && k.tglMulai !== F.tanggal ? k.tglMulai : '', refBd: !isBd && k.refBd ? k.refBd : '' })), keterangan: F.keterangan.trim() };
     if (isBd) { payload.jenisLap = 'BD'; if (F.lokMode === 'LAIN') { payload.lokasiLain = String(F.lokasiLain).trim(); payload.kmAwal = payload.mAwal = payload.kmAkhir = payload.mAkhir = ''; } }
     if (F.editId) payload.id = F.editId;
     const item = { k: F.idKlien, type: F.editId ? 'update' : 'save', payload, photos: F.photos.map(p => ({ k: p.k, data: p.data })), status: 'pending', created: Date.now(), id: null };
@@ -1065,7 +1146,7 @@ async function loadBd(force) {
   const V = BdView, k = V.dari + '|' + V.sampai, c = V.cache[k];
   if (c && !force) drawBd(c);
   if (c && !force && Date.now() - c.t < 60000) return;
-  try { const d = await bdRange(V.dari, V.sampai, true); if (App.route === 'bd') drawBd(d); }
+  try { const r = await Promise.all([bdRange(V.dari, V.sampai, true), BdAktif.refresh(force)]); if (App.route === 'bd') drawBd(r[0]); }
   catch (e) { if (!c && $('#bdBody')) $('#bdBody').innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(e.message) + '</span></div>'; }
 }
 function bdFiltered(d) {
@@ -1092,24 +1173,27 @@ function drawBd(d) {
   });
   const units = Object.values(per).sort((a, b) => b.menit - a.menit);
   const tot = units.reduce((s, u) => s + u.menit, 0);
-  const masih = units.filter(u => u.last[BD.st] === 'BD');
+  // V1.2: "Masih BD" & "Sedang breakdown" = kondisi aktual sekarang, tidak terikat periode filter
+  const cocok = r => (!V.tipe || tipeUnit(r[BD.unit]) === V.tipe) && (!V.unit || r[BD.unit] === V.unit);
+  const aktif = BdAktif.rows().filter(cocok);
+  const masih = aktif.map(r => ({ unit: r[BD.unit], last: r }));
   const note = d.from && V.dari < d.from ? '<div class="banner info">' + ic('clock') + '<span>Data BD tersedia mulai ' + fTgl(d.from) + '. Catatan lebih lama ada di spreadsheet (sheet Kendala).</span></div>' : '';
-  if (!d.rows.length) { body.innerHTML = note + '<div class="card"><div class="empty">' + ic('wrench') + '<h3>Tidak ada breakdown</h3><p class="b-md">Belum ada catatan unit breakdown pada ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai) + '.</p></div></div>'; return; }
+  if (!d.rows.length && !aktif.length) { body.innerHTML = note + '<div class="card"><div class="empty">' + ic('wrench') + '<h3>Tidak ada breakdown</h3><p class="b-md">Belum ada catatan unit breakdown pada ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai) + '.</p></div></div>'; return; }
   const maxM = Math.max.apply(null, units.map(u => u.menit).concat([1]));
   const stat = (lab, val, sub, cls) => '<div class="bd-stat' + (cls ? ' ' + cls : '') + '"><span class="lab">' + lab + '</span><b class="num">' + val + '</b><span class="bd-sub">' + sub + '</span></div>';
   const stPill = r => bdLive(r) ? '<span class="pill p-err"><i class="live-dot"></i>Berjalan</span>' : '<span class="pill ' + (r[BD.st] === 'BD' ? 'p-err' : r[BD.st] ? 'p-ok' : 'p-lock') + '">' + esc(r[BD.st] === 'BD' ? 'Masih BD' : r[BD.st] === 'RFU' ? 'Normal' : '—') + '</span>';
   const jamTxt = r => esc(r[BD.mulai]) + '–' + (bdLive(r) ? 'sekarang' : esc(r[BD.selesai]) + (r[BD.tsel] && r[BD.tsel] !== r[BD.tgl] ? ' (' + fTgl(r[BD.tsel]) + ')' : ''));
-  const live = rows.filter(bdLive);
+  const live = aktif.slice().sort((a, b) => (a[BD.a] || 0) - (b[BD.a] || 0));
   const recs = rows.slice(0, V.lim);
   body.innerHTML = note +
     '<section class="card bd-stats">' +
     stat('Total waktu BD', fNum(tot / 60, 1) + ' j', fNum(rows.length) + ' catatan') +
     stat('Unit terdampak', fNum(units.length), 'dari ' + M('UNIT', true).length + ' unit') +
-    stat('Masih BD', fNum(masih.length), masih.length ? esc(masih.slice(0, 3).map(u => u.unit).join(', ')) + (masih.length > 3 ? ', …' : '') : 'semua normal', masih.length ? 'bad' : 'good') +
+    stat('Masih BD saat ini', fNum(masih.length), masih.length ? esc(masih.slice(0, 3).map(u => u.unit).join(', ')) + (masih.length > 3 ? ', …' : '') : 'semua normal', masih.length ? 'bad' : 'good') +
     stat('Rata-rata', fDur(tot / Math.max(1, rows.length)), 'per catatan') + '</section>' +
-    (live.length ? '<section class="card bd-live"><div class="card-h"><h2 class="t-md"><i class="live-dot"></i> Sedang breakdown</h2><span class="cap">Durasi berjalan</span></div><div class="ilist">' +
+    (live.length ? '<section class="card bd-live"><div class="card-h"><h2 class="t-md"><i class="live-dot"></i> Sedang breakdown</h2><span class="cap">Aktual saat ini · tidak terikat periode</span></div><div class="ilist">' +
       live.map(r => '<div class="it bd-lv">' + tile('wrench', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(r[BD.unit]) + '</b> <span class="m">' + esc(r[BD.komp]) + '</span><br><span class="m">' + esc(lokasiBd(r)) + ' · sejak ' + fJamTgl(r[BD.a]) + '</span></span>' +
-        '<span class="bd-run"><b class="num" data-live="' + r[BD.a] + '">' + fDur(bdMenit(r)) + '</b>' + (bdCanReady() ? '<button type="button" class="btn btn-sm btn-primary" data-ready="' + esc(r[BD.idk]) + '">' + ic('check', 's16') + ' Unit ready</button>' : '') + '</span></div>').join('') + '</div></section>' : '') +
+        '<span class="bd-run">' + (bdLive(r) ? '<b class="num" data-live="' + r[BD.a] + '">' + fDur(bdMenit(r)) + '</b>' : '<span class="pill p-err" title="Status akhir shift terakhir: masih BD">Laporan shift</span>') + (bdLive(r) && bdCanReady() ? '<button type="button" class="btn btn-sm btn-primary" data-ready="' + esc(r[BD.idk]) + '">' + ic('check', 's16') + ' Unit ready</button>' : '') + '</span></div>').join('') + '</div></section>' : '') +
     '<section class="bd-layout"><article class="card"><div class="card-h"><h2 class="t-md">Per unit</h2><span class="cap">Urut total waktu BD</span></div>' +
     '<div class="ilist bd-units">' + units.slice(0, V.ulim || 6).map(u => { const kd = Object.keys(u.komp).sort((a, b) => u.komp[b] - u.komp[a])[0];
       return '<button type="button" class="it" data-unit="' + esc(u.unit) + '"><span class="bd-dot ' + (u.last[BD.st] === 'BD' ? 'bad' : 'good') + '" aria-hidden="true"></span><span class="tx"><b>' + esc(u.unit) + '</b> <span class="m">' + esc(tipeUnit(u.unit) || '') + ' · ' + u.n + '×</span><br>' +
@@ -1129,7 +1213,7 @@ function drawBd(d) {
     (rows.length > V.lim ? '<button class="btn btn-sec btn-block" id="bdMore">Tampilkan ' + Math.min(30, rows.length - V.lim) + ' lagi · ' + (rows.length - V.lim) + ' tersisa</button>' : '') +
     (!rows.length ? '<div class="empty">' + ic('search') + '<p class="b-md">Tidak ada catatan yang cocok dengan filter.</p></div>' : '') + '</div></article></section>';
   body.onclick = e => {
-    const rd = e.target.closest('[data-ready]'); if (rd) { e.preventDefault(); bdReadySheet(rows.find(r => r[BD.idk] === rd.dataset.ready)); return; }
+    const rd = e.target.closest('[data-ready]'); if (rd) { e.preventDefault(); bdReadySheet(rows.concat(BdAktif.rows()).find(r => r[BD.idk] === rd.dataset.ready)); return; }
     const u = e.target.closest('[data-unit]'); if (u) { BdView.unit = u.dataset.unit; BdView.tipe = ''; viewBd({}); return; }
     if (e.target.closest('#bdAll')) { BdView.unit = ''; viewBd({}); return; }
     if (e.target.closest('#bdMore')) { BdView.lim += 30; drawBd(); return; }
@@ -1163,7 +1247,7 @@ function bdReadySheet(r) {
     try {
       const res = await api('bd.close', { id: r[BD.idk], tanggal: f.tanggal.value, selesai: j, tindakan: f.tindakan.value.trim() });
       closeSheet(); toast(r[BD.unit] + ' ready · durasi ' + fDur(res.menit), 'ok');
-      BdView.cache = {}; Alerts.t = 0; Alerts.refresh(true);
+      BdView.cache = {}; Alerts.t = 0; await Alerts.refresh(true);
       loadBd(true);
     } catch (x) {
       b.disabled = false; b.innerHTML = ic('check') + ' Simpan unit ready';
@@ -1201,11 +1285,22 @@ function viewPanduan() {
 // ================================================================ PWA
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); App.installPrompt = e; });
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => { App.swHadCtl = !!navigator.serviceWorker.controller; }, { once: true });
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').then(reg => {
     reg.addEventListener('updatefound', () => {
       const nw = reg.installing;
-      nw && nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Versi baru tersedia — tutup & buka ulang aplikasi untuk memperbarui.', 'info', 8000); });
+      nw && nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) App.swBaru = true; });
     });
+    // V1.2: versi baru dipasang otomatis bila tidak sedang mengisi form; draf tetap aman di perangkat
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (App.swReload || !App.swHadCtl) return; // pemasangan pertama: tidak perlu muat ulang
+      const sibuk = () => (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || $('#sheet');
+      const muat = () => { if (App.swReload) return; App.swReload = true; location.reload(); };
+      if (!sibuk()) { muat(); return; }
+      toast('Versi baru RAMS siap — dipasang setelah Anda selesai mengisi.', 'info', 6000);
+      const t = setInterval(() => { if (!sibuk()) { clearInterval(t); muat(); } }, 15000);
+    });
+    setInterval(() => { if (navigator.onLine) reg.update().catch(() => { }); }, 30 * 60000);
   }).catch(() => { }));
 }
 

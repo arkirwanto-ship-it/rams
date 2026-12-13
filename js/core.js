@@ -8,7 +8,7 @@ const KM_MAX = 78;
 const BD_JENIS = 'Unit Breakdown';
 const BD_STATUS = { RFU: 'Sudah normal (RFU)', BD: 'Masih BD' };
 // Indeks kolom baris Historical BD (sama dengan backend Bd.gs)
-const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15, a: 16, b: 17, lok: 18, tsel: 19 }; // a/b: mulai/selesai (ms, b=0 → masih berjalan)
+const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15, a: 16, b: 17, lok: 18, tsel: 19, tmul: 20 }; // a/b: mulai/selesai (ms, b=0 → masih berjalan)
 
 // ---------------------------------------------------------------- utilitas
 const $ = (s, el) => (el || document).querySelector(s);
@@ -79,6 +79,9 @@ const ICONS = {
   map: '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3Z"/><path d="M9 3v15M15 6v15"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
   server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
+  drop: '<path d="M12 2.7s6 6.6 6 11.3a6 6 0 0 1-12 0c0-4.7 6-11.3 6-11.3Z"/>',
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
 };
 function ic(name, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
@@ -131,7 +134,10 @@ const IDB = (() => {
 
 // ---------------------------------------------------------------- sesi
 const Session = {
-  get() { const s = LS.get('sess'); return s && s.exp > Date.now() ? s : null; },
+  // V1.2: saat offline, sesi yang sudah lewat masa berlakunya tetap dipakai (input masuk antrean);
+  // begitu online, server menolak token lama → layar masuk, lalu antrean dikirim atas nama pengguna yang sama.
+  get() { const s = LS.get('sess'); if (!s) return null; if (s.exp > Date.now()) return s; return navigator.onLine === false ? Object.assign({}, s, { stale: true }) : null; },
+  raw() { return LS.get('sess'); },
   set(s) { LS.set('sess', { token: s.token, exp: s.exp, user: s.user, mustChange: !!s.mustChange }); },
   clear() { LS.del('sess'); }
 };
@@ -388,3 +394,19 @@ function fmtJam(v, final) {
 document.addEventListener('input', e => { const t = e.target; if (!t.classList || !t.classList.contains('jam')) return; const v = fmtJam(t.value); if (v !== t.value) t.value = v; }, true);
 document.addEventListener('blur', e => { const t = e.target; if (!t.classList || !t.classList.contains('jam')) return; const v = fmtJam(t.value, true); if (v !== t.value) { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); } }, true);
 function jamValid(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(v || ''); }
+
+
+// ---------------------------------------------------------------- V1.2
+// Jam shift (keputusan 12 Des 2026) — dipakai untuk mengisi otomatis kendala BD di laporan harian
+const SHIFT_JAM = { 'Shift 1': ['06:00', '18:00'], 'Shift 2': ['18:00', '06:00'] };
+// Status penggunaan air (sama dengan file Excel sumber): OVER PAGU > 100%, WASPADA ≥ ambang, NORMAL; 0 m³ = tanpa pemakaian
+function airStatus(vol, pagu, ambang) {
+  const p = pagu > 0 ? vol / pagu : 0, a = (ambang || 80) / 100;
+  if (!(vol > 0)) return { k: 'NOL', l: 'Tanpa pemakaian', cls: 'p-lock', p: 0 };
+  if (p > 1) return { k: 'OVER', l: 'Over pagu', cls: 'p-err', p: p };
+  if (p >= a) return { k: 'WASPADA', l: 'Waspada', cls: 'p-warn', p: p };
+  return { k: 'NORMAL', l: 'Normal', cls: 'p-ok', p: p };
+}
+const AIR = { id: 0, tgl: 1, wf: 2, hm1: 3, hm2: 4, vol: 5, pagu: 6, user: 7, ts: 8, u: 9, cat: 10 };
+function wfPendek(wf) { return String(wf).replace(/^Waterfill\s*/i, ''); }
+function fM3(v, d) { return fNum(v, d == null ? (Math.abs(v) >= 100 ? 0 : 1) : d) + ' m³'; }

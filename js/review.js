@@ -178,22 +178,25 @@ const Review = (() => {
       cats.map((c, i) => '<div class="catbar">' + catTile(c, 'soft', 'md') + '<div class="tx"><div class="row1"><span>' + esc(mLabel('KATEGORI', c)) + '</span><span class="num">' + fNum(cc[i]) + ' · ' + (rows.length ? Math.round(cc[i] / rows.length * 100) : 0) + '%</span></div><div class="track"><div class="fill" style="width:' + (cc[i] / cmax * 100) + '%;background:' + (CAT_COLORS[i] || '#8A97A6') + '"></div></div></div></div>').join('') + '</div></article></section>' +
       '<section class="charts2"><article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori per periode</h2><span class="cap" id="perLbl"></span></div><div class="chart" id="cPer"></div><div class="legend" id="perLeg" style="margin-top:8px"></div></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Total jam kendala per jenis</h2></div><div id="cKend"></div></article></section>' +
-      '<section class="charts2 eq"><article class="card"><div class="card-h"><h2 class="t-md">Unit masih breakdown</h2><a href="#/bd" class="l-md">Lihat Historical BD</a></div><div class="ilist" id="bdList"><div class="sk" style="height:120px"></div></div></article>' +
+      '<section class="charts2 eq"><article class="card"><div class="card-h"><h2 class="t-md">Unit masih breakdown <span class="cap" style="font-weight:500">· aktual saat ini</span></h2><a href="#/bd" class="l-md">Lihat Historical BD</a></div><div class="ilist" id="bdList"><div class="sk" style="height:120px"></div></div></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Laporan masuk terbaru</h2><span class="live">Langsung</span></div><div class="ilist">' +
       (latest.length ? latest.map(r => '<button class="it" data-lap="' + esc(r[DS.id]) + '"><span class="av" style="background:' + avc(r[DS.gl]) + '">' + esc(initials(nameOf(r[DS.gl]))) + '</span><span class="tx"><b>' + esc(nameOf(r[DS.gl])) + '</b> ' + (r[DS.st] !== 'Aktif' ? 'membatalkan' : r[DS.u] > r[DS.ts] + 60000 ? 'memperbarui' : 'mengirim') + ' ' + esc(r[DS.kat]) + '<br><span class="m mono" style="font-size:12px">STA ' + staR(r[DS.min], r[DS.max]) + '</span></span><span class="cap">' + ago(r[DS.u]) + '</span></button>').join('') : '<p class="cap">Belum ada laporan.</p>') +
-      '</div></article></section>';
+      '</div></article></section>' +
+      '<section class="card"><div class="card-h"><h2 class="t-md">' + tile('drop', 'blue', 'soft', 'sm') + ' Penggunaan air waterfill</h2><a href="#/air" class="l-md">Lihat Historical Air</a></div><div id="dashAir"><div class="sk" style="height:140px"></div></div></section>';
     chartKm(kms); chartPeriode(rows); chartKendala(perJenis, menit);
+    if (window.AirUI) AirUI.dashSection($('#dashAir'), DF.dari, DF.sampai);
     body.onclick = e => { const b = e.target.closest('[data-lap]'); if (b) { const r = D.rows[D.idx.get(b.dataset.lap)]; if (r) showDetail(r); } const u = e.target.closest('[data-bdunit]'); if (u) { BdView.unit = u.dataset.bdunit; BdView.tipe = ''; BdView.st = ''; go('bd'); } };
     // Breakdown: data dari Historical BD pada rentang yang sama
     try {
-      const bd = await bdRange(DF.dari, DF.sampai);
+      const bd = (await Promise.all([bdRange(DF.dari, DF.sampai), BdAktif.refresh()]))[0];
       if (!body.isConnected) return;
-      const masih = masihBd(bd.rows);
+      // V1.2: unit masih BD = kondisi aktual sekarang (tidak dibatasi periode filter)
+      const masih = BdAktif.masih();
       const sBd = new Array(nb).fill(0); bd.rows.forEach(r => { const i = bi(r[BD.tgl]); if (i >= 0) sBd[i]++; });
       const el = $('#kBd');
       el.outerHTML = kpi('wrench', 'red', 'Unit masih BD', fNum(masih.length), sBd, '#C62828', masih.length ? '<b class="up-bad">' + esc(masih.slice(0, 3).map(m => m.unit).join(', ')) + (masih.length > 3 ? ', …' : '') + '</b>' : '<b class="up-good">Semua unit normal</b><span>' + fNum(bd.rows.length) + ' catatan BD</span>');
       $('#bdList').innerHTML = masih.length ? masih.slice(0, 5).map(m => '<button class="it" data-bdunit="' + esc(m.unit) + '">' + tile('wrench', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(m.unit) + '</b> <span class="m">' + esc(tipeUnit(m.unit)) + '</span><br><span class="m">' + esc(m.last[BD.komp] || '—') + (m.last[BD.uraian] ? ' · ' + esc((String(m.last[BD.uraian]).length > 64 ? String(m.last[BD.uraian]).slice(0, 62).replace(/\s+\S*$/, '') + '…' : String(m.last[BD.uraian]))) : '') + '</span></span><span class="pill p-err">BD ' + fMenit(m.menit) + '</span></button>').join('')
-        : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD</b><br><span class="m">Pada ' + fTgl(DF.dari) + ' – ' + fTgl(DF.sampai) + '</span></span></div>';
+        : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD</b><br><span class="m">Kondisi saat ini</span></span></div>';
     } catch (e) { const el = $('#bdList'); if (el) el.innerHTML = '<p class="cap">Data breakdown belum bisa dimuat: ' + esc(e.message) + '</p>'; }
   }
   function kmHeadline(kms) {
@@ -476,20 +479,21 @@ const Review = (() => {
     loadUsers();
   }
   function tMaster() {
-    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift']];
+    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift'], ['WATERFILL', 'Waterfill & pagu harian', 'Nama waterfill']];
     const all = App.boot.master;
     $('#aBody').innerHTML = '<div class="banner info">' + ic('alert') + '<span>Item yang sudah dipakai tidak dihapus, melainkan dinonaktifkan agar laporan lama tetap utuh. Item nonaktif tidak muncul di form input.</span></div>' +
       '<div class="charts2 eq">' + J.map(j => '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">' + j[1] + '</h2>' +
-        '<div class="stack sm">' + all.filter(m => m.j === j[0]).map(m => '<div class="sub" style="flex-direction:row;align-items:center;justify-content:space-between"><span><b>' + esc(m.k) + '</b>' + (m.l !== m.k ? ' · ' + esc(m.l) : '') + (m.g ? ' <span class="cap">(' + esc(m.g) + ')</span>' : '') + '</span>' +
+        '<div class="stack sm">' + all.filter(m => m.j === j[0]).map(m => '<div class="sub" style="flex-direction:row;align-items:center;justify-content:space-between"><span><b>' + esc(m.k) + '</b>' + (m.l !== m.k ? ' · ' + esc(m.l) : '') + (m.g ? ' <span class="cap">(' + (m.j === 'WATERFILL' ? 'pagu ' + fNum(+m.g) + ' m³/hari' : esc(m.g)) + ')</span>' : '') + '</span>' +
           '<button class="btn btn-sm ' + (m.a ? 'btn-sec' : 'btn-ghost') + '" data-tog="' + esc(j[0]) + '|' + esc(m.k) + '">' + (m.a ? '<span class="pill p-ok">Aktif</span> Nonaktifkan' : '<span class="pill p-lock">Nonaktif</span> Aktifkan') + '</button></div>').join('') + '</div>' +
         '<form class="row wrap" data-add="' + j[0] + '" style="margin-top:12px;align-items:flex-end">' +
-        '<label class="field" style="flex:1 1 120px"><span>' + j[2] + '</span><input class="in" name="kode" required maxlength="60"></label>' +
+        '<label class="field" style="flex:1 1 120px"><span>' + j[2] + '</span><input class="in" name="kode" required maxlength="60"' + (j[0] === 'WATERFILL' ? ' list="wfList" placeholder="Waterfill Km 35"><datalist id="wfList">' + all.filter(m => m.j === 'WATERFILL').map(m => '<option value="' + esc(m.k) + '">').join('') + '</datalist' : '') + '></label>' +
+        (j[0] === 'WATERFILL' ? '<label class="field" style="flex:1 1 110px"><span>Pagu (m³/hari)</span><input class="in num" name="grup" type="number" min="1" step="1" required inputmode="numeric"></label>' : '') +
         (j[0] === 'SHIFT' || j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Label</span><input class="in" name="label" placeholder="' + (j[0] === 'SHIFT' ? 'Shift 3 (Malam)' : 'opsional') + '"></label>' : '') +
         (j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Tipe</span><select class="in" name="grup">' + M('TIPE_UNIT', true).map(t => opt(t.k, t.l)).join('') + '</select></label>' : '') +
-        '<button class="btn btn-primary">' + ic('plus', 's16') + ' Tambah</button></form></section>').join('') + '</div>';
+        '<button class="btn btn-primary">' + ic('plus', 's16') + (j[0] === 'WATERFILL' ? ' Simpan' : ' Tambah') + '</button></form>' + (j[0] === 'WATERFILL' ? '<p class="cap" style="margin:8px 0 0">Ketik nama yang sudah ada untuk mengubah pagunya. Pagu baru berlaku untuk input berikutnya; data lama tetap memakai pagu saat diinput.</p>' : '') + '</section>').join('') + '</div>';
     const save = async d => { try { const r = await api('admin.master.save', d); App.boot.master = r.master; LS.set('boot:' + Session.get().user.username, App.boot); toast('Master disimpan.'); tMaster(); } catch (e) { toast(e.message, 'err'); } };
     $('#aBody').onclick = e => { const b = e.target.closest('[data-tog]'); if (!b) return; const [j, k] = b.dataset.tog.split('|'); const m = all.find(x => x.j === j && x.k === k); save({ jenis: j, kode: k, label: m.l, grup: m.g, aktif: !m.a }); };
-    $('#aBody').onsubmit = e => { e.preventDefault(); const f = e.target; save({ jenis: f.dataset.add, kode: f.kode.value.trim(), label: f.label ? f.label.value.trim() : '', grup: f.grup ? f.grup.value : '', aktif: true }); };
+    $('#aBody').onsubmit = e => { e.preventDefault(); const f = e.target; save({ jenis: f.dataset.add, kode: f.kode.value.trim(), label: f.label ? f.label.value.trim() : '', grup: f.grup ? f.grup.value.trim() : '', aktif: true }); };
   }
   function tGuide() {
     let items = (App.boot.panduan || []).map(p => ({ judul: p.judul, isi: p.isi }));
@@ -507,7 +511,7 @@ const Review = (() => {
   }
   async function tSettings() {
     const S = App.boot.settings;
-    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Historical Maintenance', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
+    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang (laporan harian & input air).'], ['AMBANG_AIR', 'Ambang waspada air (% pagu)', 'Penggunaan air harian ≥ nilai ini ditandai WASPADA; di atas 100% = OVER PAGU.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Historical Maintenance', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
     $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">Pengaturan sistem</h2><form id="sF"><div class="filters">' +
       F.map(f => '<label class="field"><span>' + f[1] + '</span><input class="in num" type="number" min="0" name="' + f[0] + '" value="' + esc(S[f[0]]) + '">' + (f[2] ? '<span class="cap" style="font-weight:500">' + f[2] + '</span>' : '') + '</label>').join('') +
       '</div><div class="row" style="margin-top:16px"><button class="btn btn-primary">Simpan pengaturan</button></div></form></section>' +
