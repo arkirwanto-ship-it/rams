@@ -37,10 +37,10 @@ const Review = (() => {
   }
   function hasDs() { return !!(D && D.rows.length); }
   function reset() { D = null; Cache.users = null; Cache.audit = null; }
-  function kmHistory(km, n) {
-    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif' || r[DS.kat] === LAP_BD) return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
+  function kmHistory(km, n, dari, sampai) {
+    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif' || r[DS.kat] === LAP_BD) return false; if ((dari && r[DS.tgl] < dari) || (sampai && r[DS.tgl] > sampai)) return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
     hits.sort((a, b) => a[DS.tgl] < b[DS.tgl] ? 1 : a[DS.tgl] > b[DS.tgl] ? -1 : b[DS.ts] - a[DS.ts]);
-    return { km, total: hits.length, rows: hits.slice(0, n), t: Date.now() };
+    return { km, total: hits.length, dari: dari || '', sampai: sampai || '', rows: hits.slice(0, dari || sampai ? 300 : n), t: Date.now() };
   }
   async function syncNow(manual) {
     try {
@@ -182,9 +182,11 @@ const Review = (() => {
       '<article class="card"><div class="card-h"><h2 class="t-md">Laporan masuk terbaru</h2><span class="live">Langsung</span></div><div class="ilist">' +
       (latest.length ? latest.map(r => '<button class="it" data-lap="' + esc(r[DS.id]) + '"><span class="av" style="background:' + avc(r[DS.gl]) + '">' + esc(initials(nameOf(r[DS.gl]))) + '</span><span class="tx"><b>' + esc(nameOf(r[DS.gl])) + '</b> ' + (r[DS.st] !== 'Aktif' ? 'membatalkan' : r[DS.u] > r[DS.ts] + 60000 ? 'memperbarui' : 'mengirim') + ' ' + esc(r[DS.kat]) + '<br><span class="m mono" style="font-size:12px">STA ' + staR(r[DS.min], r[DS.max]) + '</span></span><span class="cap">' + ago(r[DS.u]) + '</span></button>').join('') : '<p class="cap">Belum ada laporan.</p>') +
       '</div></article></section>' +
-      '<section class="card"><div class="card-h"><h2 class="t-md">' + tile('drop', 'blue', 'soft', 'sm') + ' Penggunaan air waterfill</h2><a href="#/air" class="l-md">Lihat Historical Air</a></div><div id="dashAir"><div class="sk" style="height:140px"></div></div></section>';
+      '<section class="card"><div class="card-h"><h2 class="t-md">' + tile('drop', 'blue', 'soft', 'sm') + ' Penggunaan air waterfill</h2><a href="#/air" class="l-md">Lihat Historical Air</a></div><div id="dashAir"><div class="sk" style="height:140px"></div></div></section>' +
+      '<section class="card"><div class="card-h"><h2 class="t-md">' + tile('gravel', 'orange', 'soft', 'sm') + ' Supply – usage gravel</h2><a href="#/gravel" class="l-md">Lihat Historical Gravel</a></div><div id="dashGrv"><div class="sk" style="height:140px"></div></div></section>';
     chartKm(kms); chartPeriode(rows); chartKendala(perJenis, menit);
     if (window.AirUI) AirUI.dashSection($('#dashAir'), DF.dari, DF.sampai);
+    if (window.GravelUI) GravelUI.dashSection($('#dashGrv'), DF.dari, DF.sampai);
     body.onclick = e => { const b = e.target.closest('[data-lap]'); if (b) { const r = D.rows[D.idx.get(b.dataset.lap)]; if (r) showDetail(r); } const u = e.target.closest('[data-bdunit]'); if (u) { BdView.unit = u.dataset.bdunit; BdView.tipe = ''; BdView.st = ''; go('bd'); } };
     // Breakdown: data dari Historical BD pada rentang yang sama
     try {
@@ -479,7 +481,7 @@ const Review = (() => {
     loadUsers();
   }
   function tMaster() {
-    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift'], ['WATERFILL', 'Waterfill & pagu harian', 'Nama waterfill']];
+    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift'], ['WATERFILL', 'Waterfill & pagu harian', 'Nama waterfill'], ['GRAVEL_AREA', 'Area stock gravel', 'Nama area'], ['GRAVEL_MATERIAL', 'Material gravel', 'Kode material'], ['GRAVEL_TITIK', 'Titik gravel di luar jalan', 'Nama titik']];
     const all = App.boot.master;
     $('#aBody').innerHTML = '<div class="banner info">' + ic('alert') + '<span>Item yang sudah dipakai tidak dihapus, melainkan dinonaktifkan agar laporan lama tetap utuh. Item nonaktif tidak muncul di form input.</span></div>' +
       '<div class="charts2 eq">' + J.map(j => '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">' + j[1] + '</h2>' +
@@ -487,6 +489,7 @@ const Review = (() => {
           '<button class="btn btn-sm ' + (m.a ? 'btn-sec' : 'btn-ghost') + '" data-tog="' + esc(j[0]) + '|' + esc(m.k) + '">' + (m.a ? '<span class="pill p-ok">Aktif</span> Nonaktifkan' : '<span class="pill p-lock">Nonaktif</span> Aktifkan') + '</button></div>').join('') + '</div>' +
         '<form class="row wrap" data-add="' + j[0] + '" style="margin-top:12px;align-items:flex-end">' +
         '<label class="field" style="flex:1 1 120px"><span>' + j[2] + '</span><input class="in" name="kode" required maxlength="60"' + (j[0] === 'WATERFILL' ? ' list="wfList" placeholder="Waterfill Km 35"><datalist id="wfList">' + all.filter(m => m.j === 'WATERFILL').map(m => '<option value="' + esc(m.k) + '">').join('') + '</datalist' : '') + '></label>' +
+        (j[0] === 'GRAVEL_TITIK' ? '<label class="field" style="flex:1 1 130px"><span>Kategori</span><select class="in" name="grup" required>' + ['Camp', 'Workshop', 'CSA', 'Akses ROM', 'Parking Bay', 'Other'].map(k => '<option>' + k + '</option>').join('') + '</select></label>' : '') +
         (j[0] === 'WATERFILL' ? '<label class="field" style="flex:1 1 110px"><span>Pagu (m³/hari)</span><input class="in num" name="grup" type="number" min="1" step="1" required inputmode="numeric"></label>' : '') +
         (j[0] === 'SHIFT' || j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Label</span><input class="in" name="label" placeholder="' + (j[0] === 'SHIFT' ? 'Shift 3 (Malam)' : 'opsional') + '"></label>' : '') +
         (j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Tipe</span><select class="in" name="grup">' + M('TIPE_UNIT', true).map(t => opt(t.k, t.l)).join('') + '</select></label>' : '') +
@@ -511,7 +514,7 @@ const Review = (() => {
   }
   async function tSettings() {
     const S = App.boot.settings;
-    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang (laporan harian & input air).'], ['AMBANG_AIR', 'Ambang waspada air (% pagu)', 'Penggunaan air harian ≥ nilai ini ditandai WASPADA; di atas 100% = OVER PAGU.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Historical Maintenance', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
+    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang (laporan harian & input air).'], ['AMBANG_AIR', 'Ambang waspada air (% pagu)', 'Penggunaan air harian ≥ nilai ini ditandai WASPADA; di atas 100% = OVER PAGU.'], ['GRAVEL_MENIPIS', 'Batas stok gravel menipis (m³)', 'Sisa stock area × material di bawah nilai ini ditandai Menipis.'], ['GRAVEL_MUNDUR_HARI', 'Batas tanggal mundur input gravel (hari)', 'Transaksi gravel boleh diinput untuk tanggal sejauh ini ke belakang.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Historical Maintenance', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
     $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">Pengaturan sistem</h2><form id="sF"><div class="filters">' +
       F.map(f => '<label class="field"><span>' + f[1] + '</span><input class="in num" type="number" min="0" name="' + f[0] + '" value="' + esc(S[f[0]]) + '">' + (f[2] ? '<span class="cap" style="font-weight:500">' + f[2] + '</span>' : '') + '</label>').join('') +
       '</div><div class="row" style="margin-top:16px"><button class="btn btn-primary">Simpan pengaturan</button></div></form></section>' +

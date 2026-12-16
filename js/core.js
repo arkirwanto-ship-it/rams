@@ -8,7 +8,7 @@ const KM_MAX = 78;
 const BD_JENIS = 'Unit Breakdown';
 const BD_STATUS = { RFU: 'Sudah normal (RFU)', BD: 'Masih BD' };
 // Indeks kolom baris Historical BD (sama dengan backend Bd.gs)
-const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15, a: 16, b: 17, lok: 18, tsel: 19, tmul: 20 }; // a/b: mulai/selesai (ms, b=0 → masih berjalan)
+const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15, a: 16, b: 17, lok: 18, tsel: 19, tmul: 20, ready: 21, jamLap: 22, lapBd: 23 }; // a/b: mulai/selesai (ms, b=0 → masih berjalan)
 
 // ---------------------------------------------------------------- utilitas
 const $ = (s, el) => (el || document).querySelector(s);
@@ -80,6 +80,7 @@ const ICONS = {
   layers: '<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
   server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  gravel: '<path d="M2 20h20"/><path d="M4 20 9.5 9l3 5 2-3L20 20"/><circle cx="7" cy="16.5" r=".6"/><circle cx="12" cy="17" r=".6"/><circle cx="16" cy="16.5" r=".6"/>',
   flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
   drop: '<path d="M12 2.7s6 6.6 6 11.3a6 6 0 0 1-12 0c0-4.7 6-11.3 6-11.3Z"/>',
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
@@ -339,35 +340,112 @@ const FieldUX = {
     }
     if (el.tagName === 'SELECT') { const upd = () => el.classList.toggle('is-set', !!el.value && !!el.closest('.filters')); el.addEventListener('change', upd); upd(); }
   },
-  presets(box) {
-    const ds = box.querySelectorAll('input[type=date]'); if (ds.length < 2) return;
-    const a = ds[0].value, b = ds[1].value; let any = false;
-    box.querySelectorAll('[data-preset]').forEach(p => { const on = b === todayWIB() && a === todayWIB(1 - +p.dataset.preset); p.setAttribute('aria-pressed', on); if (on) any = true; });
-    const c = box.querySelector('[data-preset-custom]'); if (c) c.setAttribute('aria-pressed', !any);
-    const sum = box.querySelector('.period-sum'); if (sum) { const n = a && b ? Math.round((new Date(b) - new Date(a)) / 864e5) + 1 : 0; sum.textContent = a && b ? n + ' hari · ' + fTgl(a) + ' – ' + fTgl(b) : ''; }
-  },
-  scan(root) { (root || document).querySelectorAll('.in:not([data-fx])').forEach(FieldUX.wrap); (root || document).querySelectorAll('.filters').forEach(FieldUX.presets); }
+  presets(box) { periodSync(box); },
+  scan(root) { (root || document).querySelectorAll('.in:not([data-fx])').forEach(FieldUX.wrap); (root || document).querySelectorAll('.period').forEach(periodSync); }
 };
-/** Pemilih periode: tombol cepat + tanggal dari/sampai. Nama/ID isian mengikuti pemanggil. */
+// ---------------------------------------------------------------- V1.2 b2: periode Week / Bulan / Kustom
+/**
+ * Week acuan (sama dengan Dashboard Gravel Excel = WEEKNUM(tanggal;2)): Senin–Minggu, Week 1 = minggu yang memuat 1 Jan
+ * (bisa sebagian, mis. 1–4 Jan 2026), week terakhir dipotong 31 Des (mis. Week 53 = 28–31 Des 2026).
+ */
+const Wk = {
+  d(t) { return new Date(t + 'T00:00:00Z'); },
+  s(d) { return d.toISOString().slice(0, 10); },
+  off(y) { return (new Date(Date.UTC(y, 0, 1)).getUTCDay() + 6) % 7; }, // hari 1 Jan dari Senin (0..6)
+  of(t) { const d = this.d(t), y = d.getUTCFullYear(), doy = Math.round((d - Date.UTC(y, 0, 1)) / 864e5); return { y, w: Math.floor((doy + this.off(y)) / 7) + 1 }; },
+  range(y, w) {
+    const mon = Date.UTC(y, 0, 1) - this.off(y) * 864e5 + (w - 1) * 7 * 864e5;
+    return [this.s(new Date(Math.max(mon, Date.UTC(y, 0, 1)))), this.s(new Date(Math.min(mon + 6 * 864e5, Date.UTC(y, 11, 31))))];
+  },
+  key(y, w) { return y + '-W' + String(w).padStart(2, '0'); },
+  parse(k) { const m = /^(\d{4})-W(\d{2})$/.exec(k || ''); return m ? { y: +m[1], w: +m[2] } : null; },
+  label(y, w, tahun) { const r = this.range(y, w), a = this.d(r[0]), b = this.d(r[1]); return 'W' + w + (tahun ? ' ' + y : '') + ' · ' + a.getUTCDate() + (a.getUTCMonth() !== b.getUTCMonth() ? ' ' + BULAN[a.getUTCMonth()] : '') + '–' + b.getUTCDate() + ' ' + BULAN[b.getUTCMonth()]; },
+  /** Daftar week terbaru dulu, sampai n week ke belakang. */
+  list(n) { const out = []; let c = this.of(todayWIB()); for (let i = 0; i < n; i++) { out.push(c); const p = this.of(this.s(new Date(this.d(this.range(c.y, c.w)[0]) - 864e5))); if (p.y < 2025) break; c = p; } return out; }
+};
+function blnRange(ym) { const y = +ym.slice(0, 4), m = +ym.slice(5, 7); const b = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); return [ym + '-01', b > todayWIB() ? todayWIB() : b]; }
+/**
+ * Pemilih periode: tombol cepat (7/30/90 hari), Week (dari–s/d), Bulan, Kustom (tanggal dari/sampai).
+ * Isian tanggal dari/sampai tetap menjadi sumber nilai (nama/ID mengikuti pemanggil); Week/Bulan hanya mengisinya.
+ * opt.terbaru = tambah pilihan "Terbaru" (tanpa batas tanggal; dari & sampai kosong).
+ */
 function periodField(dari, sampai, opt) {
   opt = opt || {};
   const nm = (k, id) => id ? ' id="' + id + '"' : ' name="' + k + '"';
+  const wk = Wk.list(70), thn = Wk.of(todayWIB()).y;
+  const wOpt = wk.map(x => '<option value="' + Wk.key(x.y, x.w) + '">' + Wk.label(x.y, x.w, x.y !== thn) + '</option>').join('');
+  const bl = []; for (let i = 0; i < 24; i++) { const d = new Date(Date.UTC(+todayWIB().slice(0, 4), +todayWIB().slice(5, 7) - 1 - i, 1)); bl.push(d.toISOString().slice(0, 7)); }
   return '<div class="period"><div class="period-h"><span class="l-md">Periode</span><span class="cap period-sum num"></span></div>' +
-    '<div class="seg" role="group" aria-label="Periode cepat">' + [7, 30, 90].map(n => '<button type="button" data-preset="' + n + '">' + n + ' hari</button>').join('') + '<button type="button" data-preset-custom>Kustom</button></div>' +
-    '<div class="grid2 tight"><label class="field sm"><span>Dari</span><input class="in" type="date"' + nm('dari', opt.idDari) + ' value="' + esc(dari) + '" max="' + todayWIB() + '"></label>' +
+    '<div class="seg seg-wrap" role="group" aria-label="Pilih periode">' + (opt.terbaru ? '<button type="button" data-pmode="terbaru">Terbaru</button>' : '') +
+    [7, 30, 90].map(n => '<button type="button" data-preset="' + n + '">' + n + ' hari</button>').join('') +
+    '<button type="button" data-pmode="week">Week</button><button type="button" data-pmode="bulan">Bulan</button><button type="button" data-pmode="custom" data-preset-custom>Kustom</button></div>' +
+    '<div class="p-week grid2 tight" hidden><label class="field sm"><span>Dari week</span><select class="in p-w1">' + wOpt + '</select></label>' +
+    '<label class="field sm"><span>S/d week</span><select class="in p-w2"><option value="">Sama (1 week)</option>' + wOpt + '</select></label></div>' +
+    '<div class="p-bulan" hidden><label class="field sm"><span>Bulan</span><select class="in p-m">' + bl.map(m => '<option value="' + m + '">' + BULAN[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + '</option>').join('') + '</select></label></div>' +
+    '<div class="grid2 tight p-custom"' + (opt.terbaru && !dari ? ' hidden' : '') + '><label class="field sm"><span>Dari</span><input class="in" type="date"' + nm('dari', opt.idDari) + ' value="' + esc(dari) + '" max="' + todayWIB() + '"></label>' +
     '<label class="field sm"><span>Sampai</span><input class="in" type="date"' + nm('sampai', opt.idSampai) + ' value="' + esc(sampai) + '" max="' + todayWIB() + '"></label></div></div>';
 }
+/** Mode periode dari nilai tanggal (dipakai saat render ulang & setelah perubahan). */
+function periodMode(a, b, box) {
+  if (!a && !b) return 'terbaru';
+  if (b === todayWIB()) for (const n of [7, 30, 90]) if (a === todayWIB(1 - n)) return 'p' + n;
+  const p = box && box.dataset.pm; if (p === 'custom') return 'custom';
+  const wa = a && Wk.of(a), wb = b && Wk.of(b);
+  if (wa && wb && Wk.range(wa.y, wa.w)[0] === a && (Wk.range(wb.y, wb.w)[1] === b || (b === todayWIB() && Wk.range(wb.y, wb.w)[1] > b))) return p === 'bulan' && blnMatch(a, b) ? 'bulan' : 'week';
+  if (blnMatch(a, b)) return 'bulan';
+  return 'custom';
+}
+function blnMatch(a, b) { return a && b && a.slice(8) === '01' && a.slice(0, 7) === b.slice(0, 7) && blnRange(a.slice(0, 7))[1] === b; }
+function periodSync(box) {
+  const ds = box.querySelectorAll('.p-custom input[type=date]'); if (ds.length < 2) return;
+  const a = ds[0].value, b = ds[1].value, mode = periodMode(a, b, box);
+  box.querySelectorAll('[data-preset]').forEach(p => p.setAttribute('aria-pressed', mode === 'p' + p.dataset.preset));
+  box.querySelectorAll('[data-pmode]').forEach(p => p.setAttribute('aria-pressed', mode === p.dataset.pmode));
+  const pw = box.querySelector('.p-week'), pb = box.querySelector('.p-bulan'), pc = box.querySelector('.p-custom');
+  if (pw) pw.hidden = mode !== 'week'; if (pb) pb.hidden = mode !== 'bulan'; if (pc) pc.hidden = mode !== 'custom';
+  if (mode === 'week') { const wa = Wk.of(a), wb = Wk.of(b); box.querySelector('.p-w1').value = Wk.key(wa.y, wa.w); box.querySelector('.p-w2').value = wa.y === wb.y && wa.w === wb.w ? '' : Wk.key(wb.y, wb.w); }
+  if (mode === 'bulan') box.querySelector('.p-m').value = a.slice(0, 7);
+  const sum = box.querySelector('.period-sum');
+  if (sum) {
+    if (mode === 'terbaru') sum.textContent = 'aktivitas terbaru';
+    else if (a && b) {
+      const n = Math.round((new Date(b) - new Date(a)) / 864e5) + 1, wa = Wk.of(a), wb = Wk.of(b);
+      sum.textContent = (mode === 'week' ? 'W' + wa.w + (wa.w !== wb.w || wa.y !== wb.y ? '–W' + wb.w : '') + ' · ' : mode === 'bulan' ? BULAN[+a.slice(5, 7) - 1] + ' ' + a.slice(0, 4) + ' · ' : n + ' hari · ') + fTgl(a) + ' – ' + fTgl(b);
+    } else sum.textContent = '';
+  }
+}
+/** Isi tanggal dari/sampai lalu kirim event change (sampai dulu agar data dimuat sekali). */
+function periodSet(box, a, b) {
+  const ds = box.querySelectorAll('.p-custom input[type=date]');
+  [[1, b], [0, a]].forEach(x => { const el = ds[x[0]]; if (el.value !== x[1]) { el.value = x[1]; el.dispatchEvent(new Event('change', { bubbles: true })); } });
+  periodSync(box);
+}
 document.addEventListener('click', e => {
-  const p = e.target.closest('[data-preset],[data-preset-custom]'); if (!p) return;
-  const box = p.closest('.filters'); if (!box) return;
-  const ds = box.querySelectorAll('input[type=date]'); if (ds.length < 2) return;
-  if (p.hasAttribute('data-preset-custom')) { try { ds[0].showPicker(); } catch (x) { ds[0].focus(); } return; }
-  const nv = [todayWIB(1 - +p.dataset.preset), todayWIB()];
-  // ubah "sampai" dulu agar pemuatan data hanya terjadi sekali bila "dari" juga berubah
-  [1, 0].forEach(i => { if (ds[i].value !== nv[i]) { ds[i].value = nv[i]; ds[i].dispatchEvent(new Event('change', { bubbles: true })); } });
-  FieldUX.presets(box);
+  const p = e.target.closest('[data-preset],[data-pmode]'); if (!p) return;
+  const box = p.closest('.period'); if (!box) return;
+  const ds = box.querySelectorAll('.p-custom input[type=date]'); if (ds.length < 2) return;
+  if (p.dataset.preset) { box.dataset.pm = ''; periodSet(box, todayWIB(1 - +p.dataset.preset), todayWIB()); return; }
+  const m = p.dataset.pmode;
+  if (m !== 'custom' && periodMode(ds[0].value, ds[1].value, box) === m) return; // sudah di mode ini: pertahankan pilihan
+  box.dataset.pm = m;
+  if (m === 'terbaru') { periodSet(box, '', ''); return; }
+  if (m === 'week') { const c = Wk.of(todayWIB()), r = Wk.range(c.y, c.w); periodSet(box, r[0], r[1] > todayWIB() ? todayWIB() : r[1]); return; }
+  if (m === 'bulan') { const r = blnRange(todayWIB().slice(0, 7)); periodSet(box, r[0], r[1]); return; }
+  if (m === 'custom') { if (!ds[0].value) periodSet(box, todayWIB(-29), todayWIB()); periodSync(box); try { ds[0].showPicker(); } catch (x) { ds[0].focus(); } }
 });
-document.addEventListener('change', e => { const box = e.target.closest && e.target.closest('.filters'); if (box) FieldUX.presets(box); }, true);
+// pilihan week/bulan: ditangani di fase capture lalu dihentikan agar handler halaman hanya melihat perubahan tanggal
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.classList || !(t.classList.contains('p-w1') || t.classList.contains('p-w2') || t.classList.contains('p-m'))) return;
+  e.stopPropagation();
+  const box = t.closest('.period');
+  if (t.classList.contains('p-m')) { box.dataset.pm = 'bulan'; const r = blnRange(t.value); periodSet(box, r[0], r[1]); return; }
+  box.dataset.pm = 'week';
+  let a = Wk.parse(box.querySelector('.p-w1').value), b = Wk.parse(box.querySelector('.p-w2').value) || a;
+  if (Wk.key(b.y, b.w) < Wk.key(a.y, a.w)) { const x = a; a = b; b = x; }
+  const ra = Wk.range(a.y, a.w), rb = Wk.range(b.y, b.w);
+  periodSet(box, ra[0], rb[1] > todayWIB() ? todayWIB() : rb[1]);
+}, true);
+document.addEventListener('change', e => { const box = e.target.closest && e.target.closest('.period'); if (box) setTimeout(() => periodSync(box), 0); });
 if (window.MutationObserver) new MutationObserver(debounce(() => FieldUX.scan(), 0)).observe(document.documentElement, { childList: true, subtree: true });
 
 
@@ -399,6 +477,10 @@ function jamValid(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(v || ''); }
 // ---------------------------------------------------------------- V1.2
 // Jam shift (keputusan 12 Des 2026) — dipakai untuk mengisi otomatis kendala BD di laporan harian
 const SHIFT_JAM = { 'Shift 1': ['06:00', '18:00'], 'Shift 2': ['18:00', '06:00'] };
+// V1.2 b2: laporan shift yang melewati tengah malam bertanggal SHIFT MULAI → jam sebelum akhir shift = hari berikutnya
+function tglPlus(t, n) { const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function tglJamShift(tgl, shift, jam) { const j = SHIFT_JAM[shift]; return j && j[1] < j[0] && jamValid(jam) && jam < j[1] ? tglPlus(tgl, 1) : tgl; }
+function shiftMalamNow() { const h = new Date(Date.now() + 7 * 3600e3).getUTCHours(); return h < 6; }
 // Status penggunaan air (sama dengan file Excel sumber): OVER PAGU > 100%, WASPADA ≥ ambang, NORMAL; 0 m³ = tanpa pemakaian
 function airStatus(vol, pagu, ambang) {
   const p = pagu > 0 ? vol / pagu : 0, a = (ambang || 80) / 100;

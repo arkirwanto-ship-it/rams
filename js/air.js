@@ -196,7 +196,7 @@
     }
     f.addEventListener('change', e => { if (e.target.name === 'tanggal') { const nd = { tanggal: e.target.value || todayWIB(), v: {} }; LS.set(draftKey(), nd); input.errs = {}; input(); } });
     $('#aReset').onclick = () => { LS.set(draftKey(), { tanggal: D.tanggal, v: {} }); input.errs = {}; input(); };
-    $$('[data-jenis]', page).forEach(b => b.onclick = () => { if (b.dataset.jenis === 'AIR') return; LS.set('inTab', 'LAP'); Form.F.jenis = b.dataset.jenis; if (b.dataset.jenis === 'BD' && !Form.F.bd.length) Form.F.bd.push(blankBd()); Form.persist(); viewInput({}); });
+    $$('[data-jenis]', page).forEach(b => b.onclick = () => { if (b.dataset.jenis !== 'AIR') keLaporan(b.dataset.jenis); });
     f.onsubmit = async e => {
       e.preventDefault();
       const l = filled(), items = [], er = {};
@@ -301,10 +301,9 @@
     if (!V.dari) { V.sampai = todayWIB(); V.dari = V.sampai.slice(0, 8) + '01'; }
     const wfsAll = Air.wfAll();
     const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
-    const bulan = []; for (let i = 0; i < 12; i++) { const d = new Date(Date.UTC(+todayWIB().slice(0, 4), +todayWIB().slice(5, 7) - 1 - i, 1)); const a = d.toISOString().slice(0, 10), b = addDay(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10), -1); bulan.push([a + '|' + (b > todayWIB() ? todayWIB() : b), BULAN[d.getUTCMonth()] + ' ' + d.getUTCFullYear()]); }
     shell('air',
       '<section class="card"><div class="filters" id="airF">' + periodField(V.dari, V.sampai) +
-      '<label class="field"><span>Bulan</span><select class="in" name="bulan">' + opt('', 'Pilih bulan…', true) + bulan.map(b => opt(b[0], b[1], false)).join('') + '</select></label>' +
+
       '<label class="field"><span>Waterfill</span><select class="in" name="wf">' + opt('', 'Semua waterfill', !V.wf) + wfsAll.map(w => opt(w.k, w.k, V.wf === w.k)).join('') + '</select></label>' +
       '<div class="field"><span>&nbsp;</span><button type="button" class="btn btn-sec" id="airX">' + ic('download', 's16') + ' Unduh Excel</button></div>' +
       '</div></section><div id="airBody" class="stack"><div class="card"><div class="sk" style="height:180px"></div></div></div>');
@@ -312,9 +311,8 @@
     const f = $('#airF');
     f.addEventListener('change', e => {
       const n = e.target.name; if (!n) return;
-      if (n === 'bulan') { if (!e.target.value) return; const p = e.target.value.split('|'); V.dari = p[0]; V.sampai = p[1]; hist(); return; }
       V[n] = e.target.value; V.lim = 30;
-      if (n === 'wf') draw(); else load();
+      if (n === 'wf') draw(); else { clearTimeout(V.lt); V.lt = setTimeout(load, 0); } // dari & sampai berubah bersamaan → muat sekali
     });
     $('#airX').onclick = ekspor;
     load();
@@ -353,7 +351,7 @@
       kpi('alert', H.over ? 'red' : 'green', 'Over pagu', fNum(H.over) + '×', (H.waspada ? H.waspada + '× waspada · ' : '') + H.nol + '× tanpa pemakaian') +
       '</section>' +
       '<section class="card"><div class="card-h"><h2 class="t-md">Tren volume vs pagu</h2><div class="seg sm" role="group" aria-label="Mode tren">' + ['harian', 'kumulatif'].map(m => '<button type="button" data-mode="' + m + '" aria-pressed="' + (V.mode === m) + '">' + (m === 'harian' ? 'Harian' : 'Kumulatif') + '</button>').join('') + '</div></div>' +
-      '<div class="air-leg">' + (V.mode === 'harian' ? '<span><i style="background:' + NAVY + '"></i>Volume harian</span><span><i style="background:' + RED + '"></i>Melebihi pagu</span>' : '<span><i class="ln" style="background:' + NAVY + '"></i>Volume kumulatif</span>') + '<span><i class="ln dash"></i>Pagu' + (V.mode === 'kumulatif' ? ' kumulatif' : '') + '</span></div>' +
+      '<div class="air-leg">' + (V.mode === 'harian' ? '<span><i style="background:' + NAVY + '"></i>Volume harian</span><span><i style="background:' + RED + '"></i>Melebihi pagu</span>' : '<span><i class="ln" style="background:' + NAVY + '"></i>Volume kumulatif</span>') + '<span><i class="ln dash"></i>Batas pagu' + (V.mode === 'kumulatif' ? ' kumulatif' : '') + '</span></div>' +
       '<div class="air-chart">' + chartTrend(H, V.mode) + '</div></section>' +
       '<section class="charts2 eq"><article class="card"><div class="card-h"><h2 class="t-md">Per waterfill</h2><span class="cap">Urut volume</span></div>' +
       '<div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Waterfill</th><th class="r">Volume</th><th class="r">Pagu</th><th>Serapan</th><th class="r">Rata²/hari</th><th class="r">Over</th></tr></thead><tbody>' +
@@ -440,9 +438,10 @@
       '<div class="kpi-air"><span class="lab">Serapan pagu</span><b class="num"' + (sr > 1 ? ' style="color:' + RED + '"' : '') + '>' + pct(sr) + '</b><span class="cap">dari ' + fM3(H.pagu) + '</span></div>' +
       '<div class="kpi-air"><span class="lab">Rata-rata harian</span><b class="num">' + fM3(H.hariData.length ? H.tot / H.hariData.length : 0) + '</b><span class="cap">puncak ' + fM3(H.puncak.v) + '</span></div>' +
       '<div class="kpi-air"><span class="lab">Over pagu</span><b class="num"' + (H.over ? ' style="color:' + RED + '"' : '') + '>' + H.over + '×</b><span class="cap">' + H.nol + '× tanpa pemakaian</span></div></div>' +
+      '<div class="air-leg"><span><i style="background:' + NAVY + '"></i>Volume harian</span><span><i style="background:' + RED + '"></i>Melebihi pagu</span><span><i class="ln dash"></i>Batas pagu</span></div>' +
       '<div class="air-chart sm">' + chartTrend(H, 'harian') + '</div>' +
       '<div class="hbars wf">' + H.per.map(p => { const s = p.pagu ? p.vol / p.pagu : 0; return '<div class="hb" data-tip="<b>' + esc(p.wf) + '</b><br>' + fM3(rnd(p.vol), 1) + ' dari pagu ' + fM3(p.pagu) + ' (' + pct(s) + ')"><span class="hb-l">' + esc(wfPendek(p.wf)) + '</span><span class="hb-t"><i style="width:' + Math.max(1, p.vol / max * 100) + '%;background:' + (s > 1 ? RED : NAVY) + '"></i><u style="left:' + Math.min(100, p.pagu / max * 100) + '%"></u></span><b class="num">' + pct(s) + '</b></div>'; }).join('') + '</div>' +
-      '<p class="cap" style="margin:8px 0 0">Garis tipis pada batang = pagu periode. Persentase = serapan pagu.</p>';
+      '<p class="cap" style="margin:8px 0 0"><span style="display:inline-block;width:3px;height:12px;background:#0EA5E9;vertical-align:-2px;margin-right:6px"></span>Garis biru = batas pagu periode. Persentase = serapan pagu.</p>';
   }
 
   async function queue() {
