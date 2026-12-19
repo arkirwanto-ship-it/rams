@@ -37,11 +37,15 @@ const Review = (() => {
   }
   function hasDs() { return !!(D && D.rows.length); }
   function reset() { D = null; Cache.users = null; Cache.audit = null; }
-  function kmHistory(km, n, dari, sampai) {
-    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif' || r[DS.kat] === LAP_BD) return false; if ((dari && r[DS.tgl] < dari) || (sampai && r[DS.tgl] > sampai)) return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
+  // V1.3: area = mode "Area di luar jalan" (laporan tanpa STA); mode Km tidak memuat laporan area
+  function kmHistory(km, n, dari, sampai, area) {
+    const na = normArea(area);
+    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif' || r[DS.kat] === LAP_BD) return false; if ((dari && r[DS.tgl] < dari) || (sampai && r[DS.tgl] > sampai)) return false; if (na) return normArea(r[DS.lok]) === na; if (r[DS.lok]) return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
     hits.sort((a, b) => a[DS.tgl] < b[DS.tgl] ? 1 : a[DS.tgl] > b[DS.tgl] ? -1 : b[DS.ts] - a[DS.ts]);
-    return { km, total: hits.length, dari: dari || '', sampai: sampai || '', rows: hits.slice(0, dari || sampai ? 300 : n), t: Date.now() };
+    return { km: na ? null : km, area: na, total: hits.length, dari: dari || '', sampai: sampai || '', rows: hits.slice(0, dari || sampai ? 300 : n), t: Date.now() };
   }
+  /** Area di luar jalan yang pernah dipakai laporan harian (untuk pilihan di Historical Maintenance). */
+  function areaList() { const o = {}; (D ? D.rows : []).forEach(r => { if (r[DS.lok] && r[DS.kat] !== LAP_BD && r[DS.st] === 'Aktif') o[String(r[DS.lok]).replace(/\s+/g, ' ').trim()] = 1; }); return Object.keys(o).sort(); }
   async function syncNow(manual) {
     try {
       const res = await api('ds.sync', await dsMeta());
@@ -107,7 +111,7 @@ const Review = (() => {
     await ensure();
     if (!DF.dari) { DF.dari = todayWIB(-29); DF.sampai = todayWIB(); }
     const page = shell('dash', head('Dashboard Road Maintenance', '') +
-      '<section class="card no-print"><div class="filters">' +
+      '<section class="card fbar no-print" aria-label="Filter Dashboard"><div class="filters">' +
       periodField(DF.dari, DF.sampai, { idDari: 'dDari', idSampai: 'dSampai' }) +
       '<label class="field"><span>Shift</span><select class="in" id="dShift">' + opt('', 'Semua shift', !DF.shift) + M('SHIFT', true).map(s => opt(s.k, s.l, DF.shift === s.k)).join('') + '</select></label>' +
       '<label class="field"><span>Kategori</span><select class="in" id="dKat">' + opt('', 'Semua kategori', !DF.kat) + M('KATEGORI', true).map(s => opt(s.k, s.l, DF.kat === s.k)).join('') + '</select></label>' +
@@ -135,7 +139,9 @@ const Review = (() => {
     const perJenis = {};
     rows.forEach(r => { const o = kjParse(r[DS.kj]); Object.keys(o).forEach(k => { perJenis[k] = (perJenis[k] || 0) + o[k]; }); });
     const kms = new Array(79).fill(0);
-    rows.forEach(r => kmList(r[DS.min], r[DS.max]).forEach(k => kms[k]++));
+    rows.forEach(r => { if (!r[DS.lok]) kmList(r[DS.min], r[DS.max]).forEach(k => kms[k]++); }); // V1.3: laporan area tidak punya Km
+    const luar = {}; rows.forEach(r => { if (r[DS.lok]) { const a = String(r[DS.lok]).replace(/\s+/g, ' ').trim(); luar[a] = (luar[a] || 0) + 1; } });
+    const luarK = Object.keys(luar).sort((a, b) => luar[b] - luar[a]);
     const covered = kms.filter(x => x).length;
     const units = new Set(); rows.forEach(r => String(r[DS.unit]).split(',').map(x => x.trim()).filter(Boolean).forEach(u => units.add(u)));
     const tipeOf = {}; M('UNIT', true).forEach(u => { tipeOf[u.k] = u.g; });
@@ -148,7 +154,7 @@ const Review = (() => {
     const step = dayList.length > 120 ? 7 : 1, nb = Math.ceil(dayList.length / step);
     const bi = t => Math.floor(dayList.indexOf(t) / step);
     const sCount = new Array(nb).fill(0), sMenit = new Array(nb).fill(0), kmSeen = new Array(nb).fill(null).map(() => new Set());
-    rows.forEach(r => { const i = bi(r[DS.tgl]); if (i < 0) return; sCount[i]++; sMenit[i] += r[DS.menit]; kmList(r[DS.min], r[DS.max]).forEach(k => kmSeen[i].add(k)); });
+    rows.forEach(r => { const i = bi(r[DS.tgl]); if (i < 0) return; sCount[i]++; sMenit[i] += r[DS.menit]; if (!r[DS.lok]) kmList(r[DS.min], r[DS.max]).forEach(k => kmSeen[i].add(k)); });
     const cum = new Set(), sKm = kmSeen.map(st => { st.forEach(k => cum.add(k)); return cum.size; });
     const prevMenit = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.kat] !== LAP_BD && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).reduce((t, r) => t + r[DS.menit], 0) : null;
     const pct = (a, b) => b ? Math.round((a - b) / b * 100) : null;
@@ -173,7 +179,8 @@ const Review = (() => {
       kpi('wrench', 'red', 'Unit masih BD', '…', [0, 0], '#C62828', '<span>Memuat data breakdown…</span>', 'kBd') +
       kpi('pin', 'green', 'Km tercakup', covered + ' / 79', sKm, '#2E8B3E', '<b class="up-good">' + Math.round(covered / 79 * 100) + '%</b><span>segmen terlayani · ' + fNum(units.size) + ' unit · ' + (rows.length ? Math.round(foto / rows.length * 100) : 0) + '% berfoto</span>') +
       '</section>' +
-      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Aktivitas per segmen Km</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Latar biru muda = segmen UHR. Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka Historical Maintenance Km itu.</p></article>' +
+      '<section class="charts2"><article class="card"><div class="card-h"><div><h2 class="t-md">Aktivitas per segmen Km</h2><p class="cap" style="margin:4px 0 0">' + kmHeadline(kms) + '</p></div></div><div class="chart" id="cKm"></div><p class="cap" style="margin:8px 0 0">Latar biru muda = segmen UHR (versi segmen per ' + fTgl(DF.sampai) + '). Satu aktivitas dihitung di setiap Km yang dilewati. Klik batang untuk membuka Historical Maintenance Km itu.</p>' +
+      '<div class="luar"><span class="l-sm">' + ic('pin', 's16') + ' Di luar jalan hauling</span>' + (luarK.length ? luarK.slice(0, 8).map(a => '<a class="chip sm" href="#/km?area=' + encodeURIComponent(a) + '">' + esc(a) + ' <b class="num">' + luar[a] + '</b></a>').join('') + (luarK.length > 8 ? '<span class="cap">+' + (luarK.length - 8) + ' area lain</span>' : '') : '<span class="cap">Belum ada laporan di area luar jalan pada periode ini</span>') + '</div></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Kategori aktivitas</h2><span class="cap">' + fNum(rows.length) + ' laporan</span></div><div class="stack">' +
       cats.map((c, i) => '<div class="catbar">' + catTile(c, 'soft', 'md') + '<div class="tx"><div class="row1"><span>' + esc(mLabel('KATEGORI', c)) + '</span><span class="num">' + fNum(cc[i]) + ' · ' + (rows.length ? Math.round(cc[i] / rows.length * 100) : 0) + '%</span></div><div class="track"><div class="fill" style="width:' + (cc[i] / cmax * 100) + '%;background:' + (CAT_COLORS[i] || '#8A97A6') + '"></div></div></div></div>').join('') + '</div></article></section>' +
       '<section class="charts2"><article class="card"><div class="card-h"><h2 class="t-md">Aktivitas per kategori per periode</h2><span class="cap" id="perLbl"></span></div><div class="chart" id="cPer"></div><div class="legend" id="perLeg" style="margin-top:8px"></div></article>' +
@@ -211,18 +218,18 @@ const Review = (() => {
     const max = niceMax(Math.max.apply(null, kms) || 1);
     let band = 0, bestB = -1; for (let i = 0; i <= 70; i += 10) { const t = kms.slice(i, i + 10).reduce((a, b) => a + b, 0); if (t > bestB) { bestB = t; band = i; } }
     let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik batang jumlah aktivitas per Km, segmen UHR diberi latar">';
-    // Sorot segmen UHR (Km 0+700–27 dan Km 36–48) sebagai latar
+    // Sorot segmen UHR sebagai latar — V1.3: versi segmen yang berlaku di akhir periode
     const xm = m => L + (m / 1000) * bw;
-    ZONES.filter(z => z.k === 'UHR').forEach(z => {
+    zonesMerged(DF.sampai).filter(z => z.k === 'UHR').forEach(z => {
       s += '<rect x="' + xm(z.a).toFixed(1) + '" y="' + T + '" width="' + (xm(z.b) - xm(z.a)).toFixed(1) + '" height="' + (H - B - T) + '" fill="#E4EBF5"/>' +
         '<rect x="' + xm(z.a).toFixed(1) + '" y="' + (H - B + 1) + '" width="' + (xm(z.b) - xm(z.a)).toFixed(1) + '" height="4" fill="#1B365D"/>' +
-        '<text x="' + (xm(z.a) + 4).toFixed(1) + '" y="' + (T + 12) + '" font-size="11" font-weight="700" fill="#1B365D">UHR ' + (z.a === 700 ? '0+700' : z.a / 1000) + '–' + z.b / 1000 + '</text>';
+        '<text x="' + (xm(z.a) + 4).toFixed(1) + '" y="' + (T + 12) + '" font-size="11" font-weight="700" fill="#1B365D">UHR ' + (z.a % 1000 ? sta(z.a) : z.a / 1000) + '–' + (z.b % 1000 ? sta(z.b) : z.b / 1000) + '</text>';
     });
     for (let g = 0, nt = ticksOf(max); g <= nt; g++) { const v = max * g / nt, y = T + (H - B - T) * (1 - g / nt); s += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + fNum(v) + '</text>'; }
     kms.forEach((v, k) => {
       const h = (H - B - T) * v / max, x = L + k * bw + 1, y = H - B - h;
       if (v) s += '<path d="M' + x + ',' + (H - B) + 'v-' + Math.max(0, h - 3) + 'q0,-3 3,-3h' + Math.max(0, bw - 8) + 'q3,0 3,3v' + Math.max(0, h - 3) + 'z" fill="' + (k >= band && k <= band + 9 ? '#1B365D' : '#5A8BD0') + '"/>';
-      s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + ' · ' + zoneOf(k * 1000 + 999) + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
+      s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + ' · ' + zoneOf(k * 1000 + 999, DF.sampai) + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
       if (k % 10 === 0 || k === 78) s += '<text class="ax" x="' + (L + k * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + k + '</text>';
     });
     s += '<line x1="' + L + '" x2="' + W + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="var(--input-border)"/></svg>';
@@ -296,12 +303,12 @@ const Review = (() => {
     if (!RF.dari) { RF.dari = todayWIB(-6); RF.sampai = todayWIB(); }
     const gls = Object.keys(App.boot.names || {}).sort();
     const page = shell('rekap', head('Rekap Aktivitas', 'Filter, telusuri, dan ekspor data pemeliharaan jalan tambang') +
-      '<section class="card no-print"><div class="filters" id="rf">' +
+      '<section class="card fbar no-print" aria-label="Filter Rekap"><div class="filters" id="rf">' +
       periodField(RF.dari, RF.sampai) +
       '<label class="field"><span>Shift</span><select class="in" name="shift">' + opt('', 'Semua shift', !RF.shift) + M('SHIFT', true).map(s => opt(s.k, s.l, RF.shift === s.k)).join('') + '</select></label>' +
       '<label class="field"><span>Kategori</span><select class="in" name="kat">' + opt('', 'Semua kategori', !RF.kat) + M('KATEGORI', true).map(s => opt(s.k, s.l, RF.kat === s.k)).join('') + opt(LAP_BD, 'Laporan BD (tanpa aktivitas)', RF.kat === LAP_BD) + '</select></label>' +
-      '<label class="field"><span>Km dari</span><input class="in num" type="number" min="0" max="78" name="kmD" value="' + RF.kmD + '"></label>' +
-      '<label class="field"><span>Km sampai</span><input class="in num" type="number" min="0" max="78" name="kmS" value="' + RF.kmS + '"></label>' +
+      '<label class="field fb-km"><span>Km dari</span><input class="in num" type="number" min="0" max="78" name="kmD" value="' + RF.kmD + '" placeholder="Km dari" aria-label="Km dari"></label>' +
+      '<label class="field fb-km"><span>Km sampai</span><input class="in num" type="number" min="0" max="78" name="kmS" value="' + RF.kmS + '" placeholder="Km s/d" aria-label="Km sampai"></label>' +
       '<label class="field"><span>Pelapor</span><select class="in" name="gl">' + opt('', 'Semua pelapor', !RF.gl) + gls.map(u => opt(u, u + ' (' + App.boot.names[u] + ')', RF.gl === u)).join('') + '</select></label>' +
       '<label class="field"><span>Tipe / No. unit</span><select class="in" name="unit">' + opt('', 'Semua unit', !RF.unit) + M('TIPE_UNIT', true).map(t => '<optgroup label="' + esc(t.l) + '">' + opt('T:' + t.k, 'Semua ' + t.l, RF.unit === 'T:' + t.k) + M('UNIT', true).filter(u => u.g === t.k).map(u => opt(u.k, u.l, RF.unit === u.k)).join('') + '</optgroup>').join('') + '</select></label>' +
       '<label class="field"><span>Kendala</span><select class="in" name="kend">' + opt('', 'Semua', !RF.kend) + opt('ada', 'Ada kendala', RF.kend === 'ada') + opt('tidak', 'Tanpa kendala', RF.kend === 'tidak') + M('KENDALA', true).map(k => opt('J:' + k.k, 'Jenis: ' + k.l, RF.kend === 'J:' + k.k)).join('') + '</select></label>' +
@@ -368,7 +375,7 @@ const Review = (() => {
     $('#syncInfo').textContent = D.from ? 'Data cepat sejak ' + fTgl(D.from) : '';
     if (!rows.length) { box.innerHTML = '<div class="empty">' + ic('search') + '<h3>Tidak ada laporan</h3><p class="b-md">Ubah atau reset filter untuk melihat data.</p></div>'; return; }
     box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + COLS.map(c => '<th scope="col" class="sortable ' + (c[2] || '') + '" data-sort="' + c[0] + '" aria-sort="' + (RF.sort === c[0] ? (RF.dir > 0 ? 'ascending' : 'descending') : 'none') + '">' + c[1] + (RF.sort === c[0] ? (RF.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>').join('') + '<th scope="col">Keterangan</th></tr></thead><tbody>' +
-      slice.map(r => '<tr class="clk" data-id="' + esc(r[DS.id]) + '" tabindex="0"><td>' + fTgl(r[DS.tgl]) + '</td><td>' + esc(r[DS.shift]) + '</td><td>' + esc(nameOf(r[DS.gl])) + '</td><td>' + esc(r[DS.kat]) + '</td><td>' + sta(r[DS.min]) + '</td><td>' + sta(r[DS.max]) + '</td><td>' + esc(r[DS.unit]) + '</td><td>' + (esc(kjNames(r[DS.kj])) || '—') + '</td><td class="r">' + r[DS.menit] + '</td><td class="r">' + r[DS.foto] + '</td><td><span class="pill ' + (r[DS.st] === 'Aktif' ? 'p-ok' : 'p-err') + '">' + esc(r[DS.st]) + '</span></td><td class="idtag">' + esc(r[DS.id]) + '</td><td class="wrap">' + esc(String(r[DS.ket]).slice(0, 120)) + '</td></tr>').join('') +
+      slice.map(r => '<tr class="clk" data-id="' + esc(r[DS.id]) + '" tabindex="0"><td>' + fTgl(r[DS.tgl]) + '</td><td>' + esc(r[DS.shift]) + '</td><td>' + esc(nameOf(r[DS.gl])) + '</td><td>' + esc(r[DS.kat]) + '</td><td>' + (r[DS.lok] ? esc(r[DS.lok]) : sta(r[DS.min])) + '</td><td>' + (r[DS.lok] ? '—' : sta(r[DS.max])) + '</td><td>' + esc(r[DS.unit]) + '</td><td>' + (esc(kjNames(r[DS.kj])) || '—') + '</td><td class="r">' + r[DS.menit] + '</td><td class="r">' + r[DS.foto] + '</td><td><span class="pill ' + (r[DS.st] === 'Aktif' ? 'p-ok' : 'p-err') + '">' + esc(r[DS.st]) + '</span></td><td class="idtag">' + esc(r[DS.id]) + '</td><td class="wrap">' + esc(String(r[DS.ket]).slice(0, 120)) + '</td></tr>').join('') +
       '</tbody></table></div>' +
       (RF._print ? '' : '<div class="pager no-print"><span class="cap">' + (rows.length > setNum('BATAS_EKSPOR', 5000) ? 'Ekspor dibatasi ' + fNum(setNum('BATAS_EKSPOR', 5000)) + ' baris pertama — persempit filter untuk sisanya.' : 'Halaman ' + RF.page + ' dari ' + pages) + '</span><div class="row">' +
         '<button class="btn btn-sm btn-sec" data-pg="-1"' + (RF.page <= 1 ? ' disabled' : '') + ' aria-label="Halaman sebelumnya">' + ic('chevl', 's16') + '</button><span class="l-md num">' + RF.page + ' / ' + pages + '</span><button class="btn btn-sm btn-sec" data-pg="1"' + (RF.page >= pages ? ' disabled' : '') + ' aria-label="Halaman berikutnya">' + ic('chevr', 's16') + '</button></div></div>');
@@ -395,7 +402,8 @@ const Review = (() => {
     const lim = setNum('BATAS_EKSPOR', 5000);
     return lastRows.slice(0, lim).map(r => ({
       'ID Laporan': r[DS.id], 'Tanggal': r[DS.tgl], 'Shift': r[DS.shift], 'Username GL': r[DS.gl], 'Nama GL': nameOf(r[DS.gl]), 'Kategori': r[DS.kat],
-      'STA Awal': sta(r[DS.min]), 'STA Akhir': sta(r[DS.max]), 'STA Min (m)': r[DS.min], 'STA Max (m)': r[DS.max], 'Km Dilewati': kmList(r[DS.min], r[DS.max]).join(', '),
+      'STA Awal': r[DS.lok] ? '' : sta(r[DS.min]), 'STA Akhir': r[DS.lok] ? '' : sta(r[DS.max]), 'STA Min (m)': r[DS.lok] ? '' : r[DS.min], 'STA Max (m)': r[DS.lok] ? '' : r[DS.max], 'Km Dilewati': r[DS.lok] ? '' : kmList(r[DS.min], r[DS.max]).join(', '),
+      'Lokasi di luar jalan': r[DS.lok] || '', 'Zona': r[DS.lok] ? '' : zonesIn(r[DS.min], r[DS.max], r[DS.tgl]).join(', '),
       'Unit': r[DS.unit], 'Jenis Kendala': kjNames(r[DS.kj]), 'Menit Kendala': r[DS.menit], 'Jumlah Foto': r[DS.foto], 'Status': r[DS.st], 'Keterangan': r[DS.ket], 'Waktu Input': fWaktu(r[DS.ts])
     }));
   }
@@ -423,13 +431,13 @@ const Review = (() => {
   // ============================================================ ADMINISTRASI
   const Cache = { users: null, audit: null, tab: 'users' };
   function admin() {
-    const tabs = [['users', 'Pengguna'], ['master', 'Master'], ['guide', 'Panduan'], ['settings', 'Sistem'], ['audit', 'Audit Log'], ['migrasi', 'Migrasi']];
+    const tabs = [['users', 'Pengguna'], ['master', 'Master'], ['segmen', 'Segmen jalan'], ['guide', 'Panduan'], ['settings', 'Sistem'], ['audit', 'Audit Log'], ['migrasi', 'Migrasi']];
     const page = shell('admin',
       '<div class="tabs" role="tablist">' + tabs.map(t => '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (Cache.tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div><div id="aBody" class="stack"></div>');
     page.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; Cache.tab = b.dataset.tab; $$('.tabs [data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); renderTab(); };
     renderTab();
   }
-  function renderTab() { ({ users: tUsers, master: tMaster, guide: tGuide, settings: tSettings, audit: tAudit, migrasi: tMigrasi })[Cache.tab](); }
+  function renderTab() { ({ users: tUsers, master: tMaster, segmen: tSegmen, guide: tGuide, settings: tSettings, audit: tAudit, migrasi: tMigrasi })[Cache.tab](); }
   function pinSheet(username, pin, isNew) {
     const el = openSheet('<h2 class="h-sm">PIN sementara</h2><p class="b-md muted">' + (isNew ? 'Akun <b>' + esc(username) + '</b> dibuat.' : 'PIN <b>' + esc(username) + '</b> direset; semua sesinya dicabut.') + ' Berikan PIN ini langsung ke pemilik akun. Pengguna wajib menggantinya saat login.</p>' +
       '<div class="pinbox" style="margin:12px 0">' + esc(pin.slice(0, 3) + '-' + pin.slice(3)) + '</div><p class="cap">Catat sekarang. PIN ini tidak akan ditampilkan lagi.</p><button class="btn btn-primary btn-block" data-ok autofocus>Saya sudah mencatat</button>', { sticky: true, label: 'PIN sementara' });
@@ -444,16 +452,20 @@ const Review = (() => {
       '<label class="field"><span>Zona / Shift</span><input class="in" name="zona" placeholder="Shift 1 · Km 0–40"></label>' +
       '<label class="field"><span>Email (opsional)</span><input class="in" type="email" name="email" placeholder="nama@perusahaan.co.id"></label>' +
       '<label class="check"><input type="checkbox" name="aktif" checked> Aktif</label>' +
+      '<label class="check" id="uDashW" title="Izin tambahan per akun — peran tidak berubah"><input type="checkbox" name="dash"> Boleh membuka Dashboard &amp; Rekap</label>' +
       '<div class="row"><button class="btn btn-primary" id="uSave">Simpan pengguna</button><button type="button" class="btn btn-ghost hidden" id="uCancel">Batal</button></div></form><div id="uErr"></div></section>' +
       '<section class="card"><div class="row between" style="margin-bottom:12px"><h2 class="t-md c-primary">Daftar pengguna</h2><button class="btn btn-sm btn-ghost" id="uRef">' + ic('refresh', 's16') + ' Muat ulang</button></div><div id="uList"><div class="sk" style="height:160px"></div></div></section>';
     const f = $('#uF'); let mode = 'baru';
-    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
+    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = !!(u && (u.akses || []).indexOf('DASH') >= 0); dashVis(); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
+    // V1.3: izin Dashboard & Rekap per akun hanya relevan untuk Group Leader (peran lain sudah punya / tidak perlu)
+    const dashVis = () => { const gl = f.peran.value === 'Group Leader'; $('#uDashW').hidden = !gl; if (!gl) f.dash.checked = false; };
+    f.peran.addEventListener('change', dashVis); dashVis();
     $('#uCancel').onclick = () => fill(null);
     f.onsubmit = async e => {
       e.preventDefault();
       const b = $('#uSave'); b.disabled = true;
       try {
-        const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked });
+        const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked, akses: f.dash.checked ? ['DASH'] : [] });
         if (r.pin) pinSheet(r.username, r.pin, true); else toast('Pengguna disimpan.');
         Cache.users = null; fill(null); loadUsers();
         App.boot.names[r.username] = f.nama.value.trim() || App.boot.names[r.username];
@@ -466,7 +478,7 @@ const Review = (() => {
       if (!$('#uList')) return;
       const us = Cache.users;
       $('#uList').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Zona / Shift</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
-        us.map(u => '<tr data-u="' + esc(u.username) + '"><td class="idtag">' + esc(u.username) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(u.peran) + '</td><td>' + esc(u.zona || '—') + '</td><td>' +
+        us.map(u => '<tr data-u="' + esc(u.username) + '"><td class="idtag">' + esc(u.username) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(u.peran) + ((u.akses || []).indexOf('DASH') >= 0 ? ' <span class="pill p-info" title="Izin tambahan">+ Dashboard</span>' : '') + '</td><td>' + esc(u.zona || '—') + '</td><td>' +
           (u.aktif ? (u.terkunci ? '<span class="pill p-warn">' + ic('lock', 's16') + ' Terkunci</span>' : u.wajibGanti ? '<span class="pill p-info">Menunggu ganti PIN</span>' : '<span class="pill p-ok">Aktif</span>') : '<span class="pill p-lock">Nonaktif</span>') +
           '</td><td><div class="row"><button class="btn btn-sm btn-sec" data-ua="edit">Ubah</button><button class="btn btn-sm btn-sec" data-ua="pin">' + ic('key', 's16') + ' Reset PIN</button></div></td></tr>').join('') + '</tbody></table></div>';
       $('#uList').onclick = async e => {
@@ -481,7 +493,7 @@ const Review = (() => {
     loadUsers();
   }
   function tMaster() {
-    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift'], ['WATERFILL', 'Waterfill & pagu harian', 'Nama waterfill'], ['GRAVEL_AREA', 'Area stock gravel', 'Nama area'], ['GRAVEL_MATERIAL', 'Material gravel', 'Kode material'], ['GRAVEL_TITIK', 'Titik gravel di luar jalan', 'Nama titik']];
+    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift'], ['WATERFILL', 'Waterfill & pagu harian', 'Nama waterfill'], ['GRAVEL_AREA', 'Area stock gravel', 'Nama area'], ['GRAVEL_MATERIAL', 'Material gravel', 'Kode material'], ['GRAVEL_TITIK', 'Area di luar jalan (laporan harian, Laporan BD, gravel)', 'Nama area']];
     const all = App.boot.master;
     $('#aBody').innerHTML = '<div class="banner info">' + ic('alert') + '<span>Item yang sudah dipakai tidak dihapus, melainkan dinonaktifkan agar laporan lama tetap utuh. Item nonaktif tidak muncul di form input.</span></div>' +
       '<div class="charts2 eq">' + J.map(j => '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">' + j[1] + '</h2>' +
@@ -489,7 +501,7 @@ const Review = (() => {
           '<button class="btn btn-sm ' + (m.a ? 'btn-sec' : 'btn-ghost') + '" data-tog="' + esc(j[0]) + '|' + esc(m.k) + '">' + (m.a ? '<span class="pill p-ok">Aktif</span> Nonaktifkan' : '<span class="pill p-lock">Nonaktif</span> Aktifkan') + '</button></div>').join('') + '</div>' +
         '<form class="row wrap" data-add="' + j[0] + '" style="margin-top:12px;align-items:flex-end">' +
         '<label class="field" style="flex:1 1 120px"><span>' + j[2] + '</span><input class="in" name="kode" required maxlength="60"' + (j[0] === 'WATERFILL' ? ' list="wfList" placeholder="Waterfill Km 35"><datalist id="wfList">' + all.filter(m => m.j === 'WATERFILL').map(m => '<option value="' + esc(m.k) + '">').join('') + '</datalist' : '') + '></label>' +
-        (j[0] === 'GRAVEL_TITIK' ? '<label class="field" style="flex:1 1 130px"><span>Kategori</span><select class="in" name="grup" required>' + ['Camp', 'Workshop', 'CSA', 'Akses ROM', 'Parking Bay', 'Other'].map(k => '<option>' + k + '</option>').join('') + '</select></label>' : '') +
+        (j[0] === 'GRAVEL_TITIK' ? '<label class="field" style="flex:1 1 130px"><span>Kategori</span><select class="in" name="grup" required>' + ['Camp', 'Workshop', 'CSA', 'Waterfill', 'Akses ROM', 'Parking Bay', 'Other'].map(k => '<option>' + k + '</option>').join('') + '</select></label>' : '') +
         (j[0] === 'WATERFILL' ? '<label class="field" style="flex:1 1 110px"><span>Pagu (m³/hari)</span><input class="in num" name="grup" type="number" min="1" step="1" required inputmode="numeric"></label>' : '') +
         (j[0] === 'SHIFT' || j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Label</span><input class="in" name="label" placeholder="' + (j[0] === 'SHIFT' ? 'Shift 3 (Malam)' : 'opsional') + '"></label>' : '') +
         (j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Tipe</span><select class="in" name="grup">' + M('TIPE_UNIT', true).map(t => opt(t.k, t.l)).join('') + '</select></label>' : '') +
@@ -497,6 +509,79 @@ const Review = (() => {
     const save = async d => { try { const r = await api('admin.master.save', d); App.boot.master = r.master; LS.set('boot:' + Session.get().user.username, App.boot); toast('Master disimpan.'); tMaster(); } catch (e) { toast(e.message, 'err'); } };
     $('#aBody').onclick = e => { const b = e.target.closest('[data-tog]'); if (!b) return; const [j, k] = b.dataset.tog.split('|'); const m = all.find(x => x.j === j && x.k === k); save({ jenis: j, kode: k, label: m.l, grup: m.g, aktif: !m.a }); };
     $('#aBody').onsubmit = e => { e.preventDefault(); const f = e.target; save({ jenis: f.dataset.add, kode: f.kode.value.trim(), label: f.label ? f.label.value.trim() : '', grup: f.grup ? f.grup.value.trim() : '', aktif: true }); };
+  }
+  // ---------------------------------------------------------------- V1.3: segmen jalan berversi
+  function tSegmen(editMulai) {
+    const vers = segVersi(), now = segAt();
+    const staTx = m => m % 1000 ? sta(m) : String(m / 1000);
+    const verCard = v => {
+      const st = v === now ? '<span class="pill p-ok">Berlaku sekarang</span>' : v.mulai > todayWIB() ? '<span class="pill p-info">Terjadwal</span>' : '<span class="pill p-lock">Riwayat</span>';
+      return '<section class="card seg-ver" data-v="' + esc(v.mulai) + '"><div class="row between wrap" style="gap:8px"><h3 class="t-md c-primary" style="margin:0">' + (v.mulai === '2000-01-01' ? 'Versi awal (semua data lama)' : 'Berlaku mulai ' + fTgl(v.mulai)) + '</h3>' + st + '</div>' +
+        '<div class="rm-scroll compact" style="margin:10px 0 6px">' + routeMap({ compact: true, zones: v.seg.map(x => ({ a: x[0], b: x[1], k: x[2] })) }) + '</div>' +
+        '<div class="seg-list">' + v.seg.map(x => '<span class="zp"><i style="background:' + (ZONE_STYLE[x[2]] || ZONE_STYLE.SHR).bg + '"></i><b>' + esc(x[2]) + '</b> <span class="num">' + staTx(x[0]) + ' – ' + staTx(x[1]) + '</span></span>').join('') + '</div>' +
+        '<div class="row wrap" style="margin-top:10px"><button class="btn btn-sm btn-sec" data-sv="edit">' + ic('pencil', 's16') + ' Ubah</button><button class="btn btn-sm btn-sec" data-sv="copy">' + ic('plus', 's16') + ' Jadikan dasar versi baru</button>' +
+        (v.mulai === '2000-01-01' ? '' : '<button class="btn btn-sm btn-danger" data-sv="del">Hapus versi</button>') + '</div></section>';
+    };
+    $('#aBody').innerHTML = '<div class="banner info">' + ic('alert') + '<span><b>Segmen berversi:</b> buat versi baru dengan tanggal berlaku setiap kali batas UHR/SHR/LNR berubah. Laporan & penggunaan gravel memakai versi yang berlaku pada tanggalnya, jadi rekap bulan lalu tidak ikut berubah.</span></div>' +
+      '<section class="card" id="segEd"></section>' +
+      '<h2 class="t-md c-primary" style="margin:8px 0 0">Daftar versi</h2>' + vers.slice().reverse().map(verCard).join('');
+    const ed = $('#segEd');
+    const open = (base, mulaiLama) => {
+      let rows = base.seg.map(x => [x[0], x[1], x[2]]);
+      const draw = () => {
+        const valid = segCek(rows);
+        ed.innerHTML = '<h2 class="t-md c-primary" style="margin-bottom:4px">' + (mulaiLama ? 'Ubah versi ' + (mulaiLama === '2000-01-01' ? 'awal' : fTgl(mulaiLama)) : 'Versi segmen baru') + '</h2>' +
+          '<p class="b-md muted" style="margin:0 0 12px">Isi STA akhir tiap segmen (Km+meter). STA awal otomatis = akhir segmen sebelumnya; segmen terakhir selalu sampai 78+000.</p>' +
+          '<div class="grid2" style="max-width:520px"><label class="field"><span>Berlaku mulai</span><input class="in" type="date" id="sgMulai" value="' + esc(mulaiLama || base.next || todayWIB()) + '"' + (mulaiLama === '2000-01-01' ? ' disabled' : '') + '></label></div>' +
+          '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl seg-tbl"><thead><tr><th>#</th><th>STA awal</th><th>STA akhir</th><th>Zona</th><th></th></tr></thead><tbody>' +
+          rows.map((x, i) => '<tr data-i="' + i + '"><td class="num">' + (i + 1) + '</td><td class="num">' + sta(x[0]) + '</td><td>' + (i === rows.length - 1 ? '<span class="num">78+000</span>' :
+            '<span class="sta-in"><input class="in num" data-sk="km" inputmode="numeric" maxlength="2" value="' + Math.floor(x[1] / 1000) + '" aria-label="Km akhir segmen ' + (i + 1) + '"><b>+</b><input class="in num" data-sk="m" inputmode="numeric" maxlength="3" value="' + String(x[1] % 1000).padStart(3, '0') + '" aria-label="Meter akhir segmen ' + (i + 1) + '"></span>') + '</td>' +
+            '<td><select class="in" data-sk="z" aria-label="Zona segmen ' + (i + 1) + '">' + ['SHR', 'UHR', 'LNR'].map(z => '<option' + (z === x[2] ? ' selected' : '') + '>' + z + '</option>').join('') + '</select></td>' +
+            '<td><div class="row" style="gap:4px"><button type="button" class="btn btn-sm btn-sec" data-sr="split" title="Bagi segmen ini menjadi dua" aria-label="Bagi segmen ' + (i + 1) + '">' + ic('plus', 's16') + '</button>' + (rows.length > 1 ? '<button type="button" class="btn btn-sm btn-ghost" data-sr="del" title="Gabung ke segmen sebelumnya" aria-label="Hapus segmen ' + (i + 1) + '">' + ic('trash', 's16') + '</button>' : '') + '</div></td></tr>').join('') +
+          '</tbody></table></div>' +
+          '<div class="rm-scroll compact" style="margin:12px 0 4px">' + routeMap({ compact: true, zones: rows.map(x => ({ a: x[0], b: x[1], k: x[2] })) }) + '</div>' +
+          '<div id="sgErr">' + (valid ? '<div class="ferr">' + esc(valid) + '</div>' : '') + '</div>' +
+          '<div class="row" style="margin-top:12px"><button class="btn btn-primary" id="sgSave"' + (valid ? ' disabled' : '') + '>Simpan versi</button><button class="btn btn-ghost" id="sgBatal">Batal</button></div>';
+      };
+      const fix = () => { for (let i = 0; i < rows.length; i++) { rows[i][0] = i ? rows[i - 1][1] : 0; if (i === rows.length - 1) rows[i][1] = 78000; } };
+      ed.oninput = e => { const tr = e.target.closest('tr[data-i]'); if (!tr || !e.target.dataset.sk || e.target.dataset.sk === 'z') return; const i = +tr.dataset.i, km = tr.querySelector('[data-sk=km]'), m = tr.querySelector('[data-sk=m]'); rows[i][1] = (+km.value.replace(/\D/g, '') || 0) * 1000 + (+m.value.replace(/\D/g, '') || 0); };
+      ed.onchange = e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; if (e.target.dataset.sk === 'z') rows[+tr.dataset.i][2] = e.target.value; fix(); draw(); };
+      ed.onclick = async e => {
+        const b = e.target.closest('[data-sr]');
+        if (b) { const i = +b.closest('tr').dataset.i; if (b.dataset.sr === 'split') { const x = rows[i], mid = Math.round((x[0] + x[1]) / 2000) * 1000 || x[0] + 500; rows.splice(i + 1, 0, [mid, x[1], x[2]]); rows[i][1] = mid; } else { rows.splice(i, 1); } fix(); draw(); return; }
+        if (e.target.closest('#sgBatal')) { ed.innerHTML = ''; ed.hidden = true; return; }
+        if (e.target.closest('#sgSave')) {
+          const mulai = $('#sgMulai').value; const err = segCek(rows); if (err) return;
+          if (!mulai) { $('#sgErr').innerHTML = '<div class="ferr">Isi tanggal berlaku.</div>'; return; }
+          try {
+            const r = await api('seg.save', { mulai, mulaiLama: mulaiLama || '', seg: rows });
+            App.boot.segmen = r.segmen; LS.set('boot:' + Session.get().user.username, App.boot); toast('Segmen jalan disimpan.'); tSegmen();
+          } catch (ex) { $('#sgErr').innerHTML = '<div class="ferr">' + esc(ex.message) + '</div>'; }
+        }
+      };
+      ed.hidden = false; fix(); draw(); ed.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    ed.hidden = true;
+    $('#aBody').onclick = async e => {
+      const b = e.target.closest('[data-sv]'); if (!b) return;
+      const v = vers.find(x => x.mulai === b.closest('[data-v]').dataset.v); if (!v) return;
+      if (b.dataset.sv === 'edit') open(v, v.mulai);
+      if (b.dataset.sv === 'copy') open({ seg: v.seg, next: todayWIB() > v.mulai ? todayWIB() : tglPlus(v.mulai, 1) }, '');
+      if (b.dataset.sv === 'del' && await confirmSheet('Hapus versi ' + fTgl(v.mulai) + '?', 'Data pada tanggal tersebut akan memakai versi sebelumnya. Tercatat di Audit Log.', 'Hapus versi', true)) {
+        try { const r = await api('seg.delete', { mulai: v.mulai }); App.boot.segmen = r.segmen; LS.set('boot:' + Session.get().user.username, App.boot); toast('Versi dihapus.'); tSegmen(); } catch (ex) { toast(ex.message, 'err'); }
+      }
+    };
+    if (editMulai) { const v = vers.find(x => x.mulai === editMulai); if (v) open(v, v.mulai); }
+  }
+  /** Validasi versi segmen di perangkat (sama dengan server). '' = valid. */
+  function segCek(rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const x = rows[i];
+      if (!(x[1] > x[0])) return 'Segmen ke-' + (i + 1) + ': STA akhir (' + sta(x[1]) + ') harus lebih besar dari STA awal (' + sta(x[0]) + ').';
+      if (x[1] > 78000) return 'Segmen ke-' + (i + 1) + ': STA akhir maksimal 78+000.';
+      if (i < rows.length - 1 && x[1] % 1000 > 999) return 'Meter 0–999.';
+    }
+    return '';
   }
   function tGuide() {
     let items = (App.boot.panduan || []).map(p => ({ judul: p.judul, isi: p.isi }));
@@ -558,6 +643,6 @@ const Review = (() => {
     };
   }
 
-  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, dash, rekap, admin, ensure, rows: () => (D ? D.rows : []) };
+  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, areaList, dash, rekap, admin, ensure, rows: () => (D ? D.rows : []) };
 })();
 window.Review = Review;

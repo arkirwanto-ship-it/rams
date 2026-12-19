@@ -83,7 +83,10 @@ const ICONS = {
   gravel: '<path d="M2 20h20"/><path d="M4 20 9.5 9l3 5 2-3L20 20"/><circle cx="7" cy="16.5" r=".6"/><circle cx="12" cy="17" r=".6"/><circle cx="16" cy="16.5" r=".6"/>',
   flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
   drop: '<path d="M12 2.7s6 6.6 6 11.3a6 6 0 0 1-12 0c0-4.7 6-11.3 6-11.3Z"/>',
-  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/>',
+  sidebaro: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13 10l2 2-2 2"/>',
+  segmen: '<path d="M3 17h4l3-10h4l3 10h4"/><path d="M12 7V4M7 21v-4M17 21v-4"/>'
 };
 function ic(name, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
 // Ikon ubin (V1.0): warna navy|blue|orange|red|green|purple, varian solid|soft, ukuran sm(32)|md(40)|lg(48)|xl(56)
@@ -257,38 +260,55 @@ async function fotoCached(idFoto) {
 const LAP_BD = 'Laporan BD'; // laporan breakdown tanpa aktivitas maintenance (sama dengan backend Config.gs)
 const CAN = {
   input: rc => rc === 'GL' || rc === 'UH',
-  ds: rc => rc === 'UH' || rc === 'SH' || rc === 'ADM'
+  // V1.3: izin tambahan per akun 'DASH' (Dashboard & Rekap) untuk peran lain, diatur Admin
+  ds: rc => rc === 'UH' || rc === 'SH' || rc === 'ADM' || aksesDash()
 };
+function aksesDash() { return typeof App !== 'undefined' && !!App.boot && !!App.boot.user && (App.boot.user.akses || []).indexOf('DASH') >= 0; }
 function isLapBd(r) { return r && r[DS.kat] === LAP_BD; }
 
 // ---------------------------------------------------------------- zona jalan & denah rute
-// Zona sesuai keputusan pemilik proyek (10 Des 2026). STA dalam meter.
-const ZONES = [
-  { a: 0, b: 700, k: 'SHR' }, { a: 700, b: 27000, k: 'UHR' }, { a: 27000, b: 36000, k: 'SHR' },
-  { a: 36000, b: 48000, k: 'UHR' }, { a: 48000, b: 78000, k: 'LNR' }
-];
+// V1.3: segmen berversi dari server (boot.segmen = [{ mulai, seg: [[staAwal, staAkhir, zona]] }], diatur Admin di Pengaturan).
+// Data memakai versi yang berlaku pada tanggalnya; ZONES = versi yang berlaku hari ini. Cadangan = zona V1.0 (10 Des 2026).
+const SEG_DEFAULT = [{ mulai: '2000-01-01', seg: [[0, 700, 'SHR'], [700, 27000, 'UHR'], [27000, 36000, 'SHR'], [36000, 48000, 'UHR'], [48000, 78000, 'LNR']] }];
+function segVersi() { const s = typeof App !== 'undefined' && App.boot && App.boot.segmen; return s && s.length ? s : SEG_DEFAULT; }
+/** Versi segmen yang berlaku pada tanggal 'yyyy-MM-dd' (default hari ini). */
+function segAt(tgl) { const v = segVersi(), t = tgl || todayWIB(); let cur = v[0]; for (const x of v) if (x.mulai <= t) cur = x; return cur; }
+const _zMemo = new Map();
+function zonesAt(tgl) {
+  const v = segAt(tgl); let z = _zMemo.get(v);
+  if (!z) { z = v.seg.map(s => ({ a: +s[0], b: +s[1], k: s[2] })); _zMemo.set(v, z); }
+  return z;
+}
+Object.defineProperty(window, 'ZONES', { configurable: true, get: () => zonesAt() });
 const ZONE_STYLE = { UHR: { bg: '#1B365D', fg: '#FFFFFF' }, SHR: { bg: '#4F84CC', fg: '#FFFFFF' }, LNR: { bg: '#A9C4EA', fg: '#13263F' } };
 // Titik acuan dari peta Tuhup–CHPP Hauling Road (posisi STA perkiraan, dibaca dari label patok peta)
 const LANDMARKS = [
   { m: 0, l: 'Tuhup Port' }, { m: 36000, l: 'AKT' }, { m: 46000, l: 'Haju Junction' }, { m: 53500, l: 'Beriwit Bridge' },
   { m: 61500, l: 'River A Bridge' }, { m: 65500, l: 'Babao Bridge' }, { m: 75000, l: 'Lampunut Bridge' }, { m: 78000, l: 'CHPP' }
 ];
-function zoneOf(m) { m = +m; for (const z of ZONES) if (m >= z.a && m < z.b) return z.k; return m >= 78000 ? 'LNR' : ''; }
-function zonesIn(a, b) { b = b == null ? a : b; const lo = Math.min(a, b), hi = Math.max(a, b); return Array.from(new Set(ZONES.filter(z => z.a <= hi && z.b > lo).map(z => z.k))); }
-function zonePill(a, b) { return zonesIn(+a, b == null ? +a : +b).map(z => { const c = ZONE_STYLE[z]; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join(' '); }
+function zoneOf(m, tgl) { m = +m; const zs = zonesAt(tgl); for (const z of zs) if (m >= z.a && m < z.b) return z.k; return m >= 78000 ? zs[zs.length - 1].k : ''; }
+function zonesIn(a, b, tgl) { b = b == null ? a : b; const lo = Math.min(a, b), hi = Math.max(a, b); return Array.from(new Set(zonesAt(tgl).filter(z => z.a <= hi && z.b > lo).map(z => z.k))); }
+function zonePill(a, b, tgl) { return zonesIn(+a, b == null ? +a : +b, tgl).map(z => { const c = ZONE_STYLE[z] || ZONE_STYLE.SHR; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join(' '); }
+/** Teks rentang tiap zona pada satu versi, mis. { UHR: '0+700–27, 36–48', … } */
+function zoneRanges(tgl) { const o = {}; const f = m => m % 1000 ? sta(m) : m / 1000; zonesAt(tgl).forEach(z => { (o[z.k] = o[z.k] || []).push(f(z.a) + '–' + f(z.b)); }); Object.keys(o).forEach(k => { o[k] = o[k].join(', '); }); return o; }
+/** Segmen yang digabung bila zona bersebelahan sama (untuk denah & label batas). */
+function zonesMerged(tgl) { const out = []; zonesAt(tgl).forEach(z => { const l = out[out.length - 1]; if (l && l.k === z.k && l.b === z.a) l.b = z.b; else out.push({ a: z.a, b: z.b, k: z.k }); }); return out; }
 /** Denah rute skematis Km 0–78. opt: { mark: [staMin, staMax], counts: [79], onKm: true } */
 function routeMap(opt) {
   opt = opt || {};
   const W = opt.compact ? 520 : 1000, H = opt.compact ? 62 : 118, X = m => 12 + (W - 24) * m / 78000, y0 = opt.compact ? 22 : 46, th = opt.compact ? 22 : 18, fs = opt.compact ? 12 : 10;
   let s = '<svg class="routemap" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Denah rute Km 0 sampai 78 dengan zona SHR, UHR, LNR">';
-  ZONES.forEach(z => {
-    const c = ZONE_STYLE[z.k], x1 = X(z.a), x2 = X(z.b), w = x2 - x1;
+  const zs = opt.zones || zonesMerged(opt.tgl);
+  zs.forEach(z => {
+    const c = ZONE_STYLE[z.k] || ZONE_STYLE.SHR, x1 = X(z.a), x2 = X(z.b), w = x2 - x1;
     s += '<rect x="' + x1.toFixed(1) + '" y="' + y0 + '" width="' + Math.max(1, w - 2).toFixed(1) + '" height="' + th + '" rx="3" fill="' + c.bg + '"><title>' + z.k + ' · STA ' + sta(z.a) + ' – ' + sta(z.b) + '</title></rect>';
     if (w > 30) s += '<text x="' + (x1 + w / 2).toFixed(1) + '" y="' + (y0 + th / 2 + 4) + '" text-anchor="middle" font-size="11" font-weight="700" fill="' + c.fg + '">' + z.k + '</text>';
   });
   // batas zona
   // label batas zona (0+700 terlalu dekat Km 0, cukup di denah penuh)
-  (opt.compact ? [27000, 36000, 48000] : [700, 27000, 36000, 48000]).forEach(m => { s += '<text x="' + X(m).toFixed(1) + '" y="' + (y0 - 6) + '" text-anchor="' + (m === 700 ? 'start' : 'middle') + '" font-size="' + fs + '" fill="#4A5866" class="num">' + (m === 700 ? '0+700' : opt.compact ? m / 1000 : 'Km ' + m / 1000) + '</text>'; });
+  // V1.3: label batas mengikuti versi segmen (batas < Km 3 terlalu dekat Km 0 → hanya di denah penuh, rata kiri)
+  const lbl = m => m % 1000 ? sta(m) : (opt.compact ? m / 1000 : 'Km ' + m / 1000);
+  zs.slice(1).map(z => z.a).filter(m => m < 75000 && (!opt.compact || m >= 3000)).forEach(m => { s += '<text x="' + X(m).toFixed(1) + '" y="' + (y0 - 6) + '" text-anchor="' + (m < 3000 ? 'start' : 'middle') + '" font-size="' + fs + '" fill="#4A5866" class="num">' + lbl(m) + '</text>'; });
   if (!opt.compact) s += '<text x="' + X(0) + '" y="' + (y0 - 18) + '" font-size="10" fill="#4A5866">Km 0</text>';
   else s += '<text x="' + X(0) + '" y="' + (y0 - 6) + '" font-size="' + fs + '" fill="#4A5866">Km 0</text>';
   s += '<text x="' + X(78000) + '" y="' + (y0 - 6) + '" text-anchor="end" font-size="' + fs + '" fill="#4A5866">' + (opt.compact ? '78' : 'Km 78') + '</text>';
@@ -338,10 +358,149 @@ const FieldUX = {
         upd();
       }
     }
-    if (el.tagName === 'SELECT') { const upd = () => el.classList.toggle('is-set', !!el.value && !!el.closest('.filters')); el.addEventListener('change', upd); upd(); }
+    if (el.tagName === 'SELECT') {
+      const upd = () => el.classList.toggle('is-set', !!el.value && !!el.closest('.filters')); el.addEventListener('change', upd); upd();
+      if (el.closest('.fbar') || el.hasAttribute('data-combo')) Combo.make(el); // V1.3: dropdown bisa diketik
+    }
+    if (el.type === 'search' && el.closest('.fbar') && !el.parentNode.classList.contains('fb-search')) {
+      const w = document.createElement('span'); w.className = 'fb-search'; el.parentNode.insertBefore(w, el); w.appendChild(el); w.insertAdjacentHTML('afterbegin', ic('search', 's16'));
+    }
   },
   presets(box) { periodSync(box); },
-  scan(root) { (root || document).querySelectorAll('.in:not([data-fx])').forEach(FieldUX.wrap); (root || document).querySelectorAll('.period').forEach(periodSync); }
+  scan(root) {
+    (root || document).querySelectorAll('.in:not([data-fx])').forEach(FieldUX.wrap);
+    (root || document).querySelectorAll('.period').forEach(periodSync);
+    (root || document).querySelectorAll('.fbar:not([data-fb])').forEach(FBar.init);
+  }
+};
+
+// ---------------------------------------------------------------- V1.3: dropdown yang bisa diketik (Combo)
+/**
+ * Meningkatkan <select> menjadi tombol + daftar yang bisa dicari. <select> tetap menjadi sumber nilai (disembunyikan),
+ * sehingga handler 'change' halaman tidak berubah. Laptop: popover di bawah tombol; HP (≤ 640 px): lembar dari bawah.
+ * Keyboard: ketik huruf pada tombol untuk mulai mencari, ↑↓ memilih, Enter memakai, Esc menutup.
+ * data-combo-free = boleh memakai teks yang diketik walau tidak ada di daftar (mis. area di luar jalan).
+ */
+const Combo = {
+  n: 0, cur: null,
+  norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); },
+  make(sel) {
+    if (sel.dataset.cb) return;
+    sel.dataset.cb = '1'; sel.classList.add('cb-src'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cb-btn'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+    sel.insertAdjacentElement('afterend', btn);
+    const lab = sel.closest('label'), labTx = sel.getAttribute('aria-label') || (lab && lab.firstElementChild && lab.firstElementChild !== sel ? lab.firstElementChild.textContent.trim() : '');
+    const upd = () => {
+      const o = sel.options[sel.selectedIndex], t = o ? o.text : '';
+      btn.innerHTML = '<span class="cb-t"></span>' + ic('chevd', 's16');
+      btn.firstChild.textContent = t || sel.dataset.ph || 'Pilih…';
+      btn.classList.toggle('is-set', !!sel.value && !sel.closest('.period'));
+      btn.classList.toggle('ph', !t);
+      btn.setAttribute('aria-label', (labTx ? labTx + ': ' : '') + (t || 'belum dipilih'));
+      btn.disabled = sel.disabled;
+    };
+    const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); upd(); } });
+    sel.addEventListener('change', upd);
+    new MutationObserver(upd).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    btn.addEventListener('click', () => Combo.show(sel, btn, ''));
+    btn.addEventListener('keydown', e => {
+      if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); Combo.show(sel, btn, e.key); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); Combo.show(sel, btn, ''); }
+    });
+    sel._cbUpd = upd; upd();
+  },
+  close(back) {
+    const c = Combo.cur; if (!c) return;
+    Combo.cur = null; c.pop.remove(); if (c.bd) c.bd.remove();
+    c.btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('mousedown', Combo._out, true);
+    window.removeEventListener('resize', Combo._rs); window.removeEventListener('scroll', Combo._sc, true);
+    if (back) c.btn.focus();
+  },
+  _out(e) { const c = Combo.cur; if (c && !c.pop.contains(e.target) && e.target !== c.btn && !c.btn.contains(e.target)) Combo.close(false); },
+  _rs() { Combo.close(false); },
+  _sc(e) { const c = Combo.cur; if (c && !c.mob && !c.pop.contains(e.target)) Combo.close(false); },
+  show(sel, btn, q) {
+    if (sel.disabled) return;
+    if (Combo.cur && Combo.cur.sel === sel) { Combo.close(true); return; }
+    Combo.close(false);
+    const mob = window.matchMedia('(max-width: 640px)').matches, free = sel.hasAttribute('data-combo-free'), id = 'cbl' + (++Combo.n);
+    const pop = document.createElement('div'); pop.className = 'cb-pop' + (mob ? ' sheet' : '');
+    pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', btn.getAttribute('aria-label') || 'Pilih');
+    pop.innerHTML = (mob ? '<div class="cb-h"><b></b><button type="button" class="icon-btn cb-x" aria-label="Tutup">' + ic('x') + '</button></div>' : '') +
+      '<label class="cb-s">' + ic('search', 's16') + '<input type="text" class="cb-q" role="combobox" aria-expanded="true" aria-controls="' + id + '" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="' + (free ? 'Ketik nama area atau pilih…' : 'Ketik untuk mencari…') + '"></label>' +
+      '<ul class="cb-list" id="' + id + '" role="listbox"></ul>';
+    if (mob) pop.querySelector('.cb-h b').textContent = (btn.getAttribute('aria-label') || '').split(':')[0];
+    let bd = null;
+    if (mob) { bd = document.createElement('div'); bd.className = 'cb-bd'; bd.onclick = () => Combo.close(true); document.body.appendChild(bd); }
+    document.body.appendChild(pop);
+    const inp = pop.querySelector('.cb-q'), list = pop.querySelector('.cb-list');
+    const opts = Array.from(sel.options).map((o, i) => ({ v: o.value, t: o.text, i }));
+    let items = [], act = 0;
+    const mark = (t, nq) => { if (!nq) return esc(t); const i = Combo.norm(t).indexOf(nq); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + nq.length)) + '</mark>' + esc(t.slice(i + nq.length)); };
+    const draw = () => {
+      const raw = inp.value, nq = Combo.norm(raw), nq0 = nq.replace(/ /g, '');
+      items = nq ? opts.filter(o => { const t = Combo.norm(o.t); return t.indexOf(nq) >= 0 || t.replace(/ /g, '').indexOf(nq0) >= 0; }) : opts.slice();
+      if (free && raw.trim() && !opts.some(o => Combo.norm(o.t) === nq)) items.push({ v: raw.trim().replace(/\s+/g, ' '), t: raw.trim(), free: true });
+      act = Math.max(0, items.findIndex(o => !o.free && o.v === sel.value && !nq)); if (nq && items.length) act = 0;
+      list.innerHTML = items.length ? items.map((o, i) => '<li role="option" id="' + id + '-' + i + '" data-i="' + i + '" aria-selected="' + (!o.free && o.v === sel.value) + '"' + (i === act ? ' class="act"' : '') + '>' +
+        (o.free ? ic('plus', 's16') + '<span>Pakai “' + esc(o.t) + '”</span>' : '<span>' + mark(o.t, nq) + '</span>' + (o.v === sel.value ? ic('check', 's16') : '')) + '</li>').join('')
+        : '<li class="cb-none" role="presentation">Tidak ada yang cocok dengan “' + esc(raw) + '”</li>';
+      upAct();
+    };
+    const upAct = () => { list.querySelectorAll('[data-i]').forEach(li => li.classList.toggle('act', +li.dataset.i === act)); const a = list.querySelector('.act'); inp.setAttribute('aria-activedescendant', a ? a.id : ''); if (a) a.scrollIntoView({ block: 'nearest' }); };
+    const pick = i => {
+      const o = items[i]; if (!o) return;
+      if (o.free && !Array.from(sel.options).some(x => x.value === o.v)) sel.add(new Option(o.v, o.v));
+      Combo.close(true);
+      if (sel.value !== o.v) { sel.value = o.v; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    };
+    inp.addEventListener('input', draw);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); act = Math.min(items.length - 1, act + 1); upAct(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); act = Math.max(0, act - 1); upAct(); }
+      else if (e.key === 'Enter') { e.preventDefault(); pick(act); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); Combo.close(true); }
+      else if (e.key === 'Tab') Combo.close(false);
+    });
+    list.addEventListener('mousedown', e => e.preventDefault());
+    list.addEventListener('click', e => { const li = e.target.closest('[data-i]'); if (li) pick(+li.dataset.i); });
+    const x = pop.querySelector('.cb-x'); if (x) x.onclick = () => Combo.close(true);
+    if (!mob) {
+      const r = btn.getBoundingClientRect(), w = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
+      pop.style.width = w + 'px'; pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+      const below = window.innerHeight - r.bottom;
+      if (below < 260 && r.top > below) { pop.style.bottom = (window.innerHeight - r.top + 6) + 'px'; pop.classList.add('up'); } else pop.style.top = (r.bottom + 6) + 'px';
+    }
+    Combo.cur = { sel, btn, pop, bd, mob };
+    btn.setAttribute('aria-expanded', 'true');
+    inp.value = q || ''; draw();
+    if (!mob || q) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    setTimeout(() => { document.addEventListener('mousedown', Combo._out, true); window.addEventListener('resize', Combo._rs); window.addEventListener('scroll', Combo._sc, true); }, 0);
+  }
+};
+window.addEventListener('hashchange', () => Combo.close(false));
+
+// ---------------------------------------------------------------- V1.3: bilah filter navy (.fbar)
+// Kartu filter tiap modul. HP: periode tetap terlihat, isian lain dilipat di tombol "Filter (n)".
+const FBar = {
+  init(sec) {
+    sec.dataset.fb = '1';
+    const f = sec.querySelector('.filters'); if (!f) return;
+    const extra = Array.from(f.children).filter(c => !c.classList.contains('period') && !c.classList.contains('fb-keep'));
+    if (!extra.length) return;
+    extra.forEach(c => c.classList.add('fb-x'));
+    const t = document.createElement('button'); t.type = 'button'; t.className = 'fbar-tog'; t.setAttribute('aria-expanded', 'false');
+    t.innerHTML = ic('filter', 's16') + '<span>Filter</span><b class="fb-n" hidden></b>';
+    const per = f.querySelector('.period'); if (per) per.insertAdjacentElement('afterend', t); else f.prepend(t);
+    t.onclick = () => { const o = sec.dataset.open !== 'true'; sec.dataset.open = o; t.setAttribute('aria-expanded', o); };
+    const count = () => {
+      const n = extra.reduce((s, c) => s + Array.from(c.querySelectorAll('select, input[type=search], input[type=text]')).filter(x => x.value && !x.closest('.period')).length, 0);
+      const b = t.querySelector('.fb-n'); b.hidden = !n; b.textContent = n; t.classList.toggle('is-set', !!n);
+    };
+    f.addEventListener('change', () => setTimeout(count, 0)); f.addEventListener('input', debounce(count, 150)); count();
+  }
 };
 // ---------------------------------------------------------------- V1.2 b2: periode Week / Bulan / Kustom
 /**
@@ -457,6 +616,9 @@ function bdMenit(r) { return bdLive(r) ? Math.max(0, Math.round((Date.now() + (w
 function fJamTgl(ms) { const d = new Date(ms + 7 * 3600e3); return d.getUTCDate() + ' ' + BULAN[d.getUTCMonth()] + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
 /** Teks lokasi laporan: lokasi lain (bila diisi) atau STA. */
 function lokasiLap(r) { return r[DS.lok] ? r[DS.lok] : 'STA ' + staR(r[DS.min], r[DS.max]); }
+function normArea(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+/** V1.3: tanggal mulai BD (WIB) — dasar periode Historical BD. */
+function bdTglMulai(r) { return r[BD.a] ? new Date(r[BD.a] + 7 * 3600e3).toISOString().slice(0, 10) : r[BD.tgl]; }
 function lokasiBd(r) { return r[BD.lok] ? r[BD.lok] : 'STA ' + staR(r[BD.min], r[BD.max]); }
 const LOKASI_SARAN = ['Workshop', 'Camp Haju', 'Port Tuhup', 'CHPP', 'Pit', 'Area parkir unit'];
 /** Isian jam ketik manual: "0730" → "07:30", keypad angka di HP. */

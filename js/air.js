@@ -7,7 +7,8 @@
 (function () {
   'use strict';
   const A = AIR;
-  const NAVY = '#1B365D', RED = '#C62828', GRAY = '#8A94A6';
+  // V1.3: volume air = biru air (#0891D1, kontras 3,4:1 pada putih); batas pagu = garis navy putus-putus agar tetap beda dari batang
+  const NAVY = '#1B365D', WATER = '#0891D1', RED = '#C62828', GRAY = '#8A94A6';
   // Tangga warna % pagu (satu hue, terang → gelap); >100% memakai warna status kritis
   const HM_BINS = [[0, '#EEF1F5', '0'], [25, '#D6E2F0', '< 25%'], [50, '#9DB8D8', '25–50%'], [80, '#4F7CB0', '50–80%'], [100, '#1B365D', '80–100%'], [Infinity, RED, '> 100%']];
   const me = () => (Session.get() || { user: {} }).user.username;
@@ -116,7 +117,7 @@
   function canInput() { return CAN.input(App.rc); }
 
   async function input() {
-    if (!canInput()) { LS.set('inTab', 'LAP'); go(NAV[App.rc][0][0]); return; }
+    if (!canInput()) { LS.set('inTab', 'LAP'); go(navList()[0][0]); return; }
     const D = draft(), wfs = Air.wf(), pend = await AirBox.list();
     const amb = ambang(), mundur = setNum('MUNDUR_HARI', 2);
     const sudah = {}; // wf → baris/antrean yang sudah ada untuk tanggal ini
@@ -145,7 +146,7 @@
         '<label class="field sm"><span>HM akhir <b class="req">*</b></span><input class="in num" data-f="b" inputmode="decimal" autocomplete="off" value="' + esc(v.b || '') + '" placeholder="' + (isFinite(a) ? esc(String(a)) : '0') + '"></label></div>' +
         '<p class="cap wf-prev" style="margin:0">' + (v.prev ? 'HM akhir ' + fTgl(v.prev.tgl) + ': <b class="num">' + fNum(v.prev.hm, 2) + '</b>' + (v.prev.pend ? ' (antrean)' : '') + (v.aEdit && Math.abs(+v.prev.hm - a) > 0.009 ? ' · <span style="color:var(--on-warn-c,#7A4A00)">HM awal tidak menyambung</span>' : '') : 'Belum ada HM sebelumnya — isi HM awal manual.') + '</p>' +
         '<div class="wf-live">' + (ok ? '<span class="num"><b>' + fM3(vol, 2) + '</b> · ' + pct(w.pagu ? vol / w.pagu : 0) + '</span><span class="pill ' + st.cls + '">' + st.l + '</span>' : '<span class="cap">' + (isFinite(a) && isFinite(b) && b < a ? '<b style="color:#C62828">HM akhir lebih kecil dari HM awal</b>' : 'Volume = HM akhir − HM awal') + '</span>') + '</div>' +
-        '<div class="wf-bar" aria-hidden="true"><i style="width:' + (ok && w.pagu ? Math.min(100, vol / w.pagu * 100) : 0) + '%;background:' + (st && st.k === 'OVER' ? RED : st && st.k === 'WASPADA' ? '#C26A00' : NAVY) + '"></i></div>' +
+        '<div class="wf-bar" aria-hidden="true"><i style="width:' + (ok && w.pagu ? Math.min(100, vol / w.pagu * 100) : 0) + '%;background:' + (st && st.k === 'OVER' ? RED : st && st.k === 'WASPADA' ? '#C26A00' : WATER) + '"></i></div>' +
         '<input class="in" data-f="cat" maxlength="200" value="' + esc(v.cat || '') + '" placeholder="Catatan (opsional), mis. meter diganti">' +
         '<div data-err="items.' + i + '">' + (errs['items.' + i] ? '<div class="ferr">' + esc(errs['items.' + i]) + '</div>' : '') + '</div></article>';
     };
@@ -258,7 +259,7 @@
     const step = Math.max(1, Math.ceil(n / 10));
     pts.forEach((p, i) => {
       const over = mode === 'harian' && p.has && p.v > p.p;
-      if (mode === 'harian' && p.has) s += '<rect x="' + (X(i) - bw / 2) + '" y="' + Y(p.v) + '" width="' + bw + '" height="' + Math.max(0, Y(0) - Y(p.v)) + '" rx="' + Math.min(4, bw / 2) + '" fill="' + (over ? RED : NAVY) + '"/>';
+      if (mode === 'harian' && p.has) s += '<rect x="' + (X(i) - bw / 2) + '" y="' + Y(p.v) + '" width="' + bw + '" height="' + Math.max(0, Y(0) - Y(p.v)) + '" rx="' + Math.min(4, bw / 2) + '" fill="' + (over ? RED : WATER) + '"/>';
       if (i % step === 0) s += '<text x="' + X(i) + '" y="' + (Hh - 8) + '" class="ax" text-anchor="middle">' + (+p.t.slice(8)) + (p.t.slice(8) === '01' || i === 0 ? ' ' + BULAN[+p.t.slice(5, 7) - 1] : '') + '</text>';
     });
     const line = (key, cls) => { const xs = pts.map((p, i) => p.has || mode === 'kumulatif' ? X(i) + ',' + Y(p[key]) : null); let d = '', on = false; xs.forEach(x => { if (!x) { on = false; return; } d += (on ? 'L' : 'M') + x; on = true; }); return '<path d="' + d + '" class="' + cls + '"/>'; };
@@ -270,7 +271,7 @@
   function chartWeeks(weeks) {
     if (!weeks.length) return '<p class="cap">Belum ada data.</p>';
     const max = Math.max.apply(null, weeks.map(w => w.v).concat([1]));
-    return '<div class="hbars">' + weeks.map(w => '<div class="hb" data-tip="<b>Minggu ' + fTgl(w.t) + '</b><br>' + fM3(rnd(w.v), 1) + '"><span class="hb-l">' + fTgl(w.t).replace(/ \d{4}$/, '') + '</span><span class="hb-t"><i style="width:' + Math.max(2, w.v / max * 100) + '%"></i></span><b class="num">' + fNum(w.v) + '</b></div>').join('') + '</div>';
+    return '<div class="hbars">' + weeks.map(w => '<div class="hb" data-tip="<b>Minggu ' + fTgl(w.t) + '</b><br>' + fM3(rnd(w.v), 1) + '"><span class="hb-l">' + fTgl(w.t).replace(/ \d{4}$/, '') + '</span><span class="hb-t"><i style="width:' + Math.max(2, w.v / max * 100) + '%;background:' + WATER + '"></i></span><b class="num">' + fNum(w.v) + '</b></div>').join('') + '</div>';
   }
   function heatmap(rows, H, wfs) {
     const map = {}; rows.forEach(r => { map[r[A.wf] + '|' + r[A.tgl]] = r; });
@@ -302,10 +303,10 @@
     const wfsAll = Air.wfAll();
     const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
     shell('air',
-      '<section class="card"><div class="filters" id="airF">' + periodField(V.dari, V.sampai) +
+      '<section class="card fbar" aria-label="Filter Historical Air"><div class="filters" id="airF">' + periodField(V.dari, V.sampai) +
 
       '<label class="field"><span>Waterfill</span><select class="in" name="wf">' + opt('', 'Semua waterfill', !V.wf) + wfsAll.map(w => opt(w.k, w.k, V.wf === w.k)).join('') + '</select></label>' +
-      '<div class="field"><span>&nbsp;</span><button type="button" class="btn btn-sec" id="airX">' + ic('download', 's16') + ' Unduh Excel</button></div>' +
+      '<div class="field fb-keep"><span>&nbsp;</span><button type="button" class="btn btn-sec" id="airX">' + ic('download', 's16') + ' Unduh Excel</button></div>' +
       '</div></section><div id="airBody" class="stack"><div class="card"><div class="sk" style="height:180px"></div></div></div>');
     setDeskSub('Pemakaian air waterfill harian dibanding pagu · data sejak ' + fTgl('2026-08-01'));
     const f = $('#airF');
@@ -351,17 +352,17 @@
       kpi('alert', H.over ? 'red' : 'green', 'Over pagu', fNum(H.over) + '×', (H.waspada ? H.waspada + '× waspada · ' : '') + H.nol + '× tanpa pemakaian') +
       '</section>' +
       '<section class="card"><div class="card-h"><h2 class="t-md">Tren volume vs pagu</h2><div class="seg sm" role="group" aria-label="Mode tren">' + ['harian', 'kumulatif'].map(m => '<button type="button" data-mode="' + m + '" aria-pressed="' + (V.mode === m) + '">' + (m === 'harian' ? 'Harian' : 'Kumulatif') + '</button>').join('') + '</div></div>' +
-      '<div class="air-leg">' + (V.mode === 'harian' ? '<span><i style="background:' + NAVY + '"></i>Volume harian</span><span><i style="background:' + RED + '"></i>Melebihi pagu</span>' : '<span><i class="ln" style="background:' + NAVY + '"></i>Volume kumulatif</span>') + '<span><i class="ln dash"></i>Batas pagu' + (V.mode === 'kumulatif' ? ' kumulatif' : '') + '</span></div>' +
+      '<div class="air-leg">' + (V.mode === 'harian' ? '<span><i style="background:' + WATER + '"></i>Volume harian</span><span><i style="background:' + RED + '"></i>Melebihi pagu</span>' : '<span><i class="ln" style="background:' + WATER + '"></i>Volume kumulatif</span>') + '<span><i class="ln dash"></i>Batas pagu' + (V.mode === 'kumulatif' ? ' kumulatif' : '') + '</span></div>' +
       '<div class="air-chart">' + chartTrend(H, V.mode) + '</div></section>' +
       '<section class="charts2 eq"><article class="card"><div class="card-h"><h2 class="t-md">Per waterfill</h2><span class="cap">Urut volume</span></div>' +
       '<div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Waterfill</th><th class="r">Volume</th><th class="r">Pagu</th><th>Serapan</th><th class="r">Rata²/hari</th><th class="r">Over</th></tr></thead><tbody>' +
-      H.per.map(p => { const s = p.pagu ? p.vol / p.pagu : 0, st = airStatus(p.vol, p.pagu, ambang()); return '<tr><td><b>' + esc(p.wf) + '</b>' + (p.nol ? '<br><span class="cap">' + p.nol + '× 0 m³</span>' : '') + '</td><td class="r num">' + fNum(p.vol, 1) + '</td><td class="r num">' + fNum(p.pagu) + '</td><td><div class="sr-bar"><i style="width:' + Math.min(100, s * 100) + '%;background:' + (st.k === 'OVER' ? RED : st.k === 'WASPADA' ? '#C26A00' : NAVY) + '"></i></div><span class="num cap">' + pct(s) + '</span></td><td class="r num">' + fNum(p.n ? p.vol / p.n : 0, 1) + '</td><td class="r num">' + (p.over ? '<span class="pill p-err">' + p.over + '</span>' : '0') + '</td></tr>'; }).join('') +
+      H.per.map(p => { const s = p.pagu ? p.vol / p.pagu : 0, st = airStatus(p.vol, p.pagu, ambang()); return '<tr><td><b>' + esc(p.wf) + '</b>' + (p.nol ? '<br><span class="cap">' + p.nol + '× 0 m³</span>' : '') + '</td><td class="r num">' + fNum(p.vol, 1) + '</td><td class="r num">' + fNum(p.pagu) + '</td><td><div class="sr-bar"><i style="width:' + Math.min(100, s * 100) + '%;background:' + (st.k === 'OVER' ? RED : st.k === 'WASPADA' ? '#C26A00' : WATER) + '"></i></div><span class="num cap">' + pct(s) + '</span></td><td class="r num">' + fNum(p.n ? p.vol / p.n : 0, 1) + '</td><td class="r num">' + (p.over ? '<span class="pill p-err">' + p.over + '</span>' : '0') + '</td></tr>'; }).join('') +
       '<tr class="tot"><td><b>Total</b></td><td class="r num"><b>' + fNum(H.tot, 1) + '</b></td><td class="r num"><b>' + fNum(H.pagu) + '</b></td><td><span class="num cap"><b>' + pct(sr) + '</b></span></td><td class="r num">' + fNum(avg, 1) + '</td><td class="r num">' + H.over + '</td></tr>' +
       '</tbody></table></div></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Sorotan</h2><span class="cap">Otomatis dari data</span></div><div class="ilist">' +
       sorotan(H).map(x => '<div class="it" style="cursor:default">' + tile(x[0], x[1], 'soft', 'md') + '<span class="tx b-md">' + x[2] + '</span></div>').join('') + '</div>' +
       '<h3 class="l-md" style="margin:16px 0 8px">Volume mingguan (m³)</h3>' + chartWeeks(H.weeks) + '</article></section>' +
-      '<section class="card"><div class="card-h"><h2 class="t-md">Peta panas % pagu harian</h2><span class="cap">Baris = waterfill · kolom = tanggal</span></div>' + heatmap(rows, H, wfs) + '</section>' +
+      '<section class="card"><div class="card-h"><h2 class="t-md">Heat Map % pagu harian</h2><span class="cap">Baris = waterfill · kolom = tanggal</span></div>' + heatmap(rows, H, wfs) + '</section>' +
       '<section class="card"><div class="card-h"><h2 class="t-md">Data penggunaan air</h2><span class="cap">' + recs.length + ' catatan</span></div><div class="stack sm" id="airRecs">' +
       recs.slice(0, V.lim).map(r => { const st = airStatus(r[A.vol], r[A.pagu], ambang()); return '<div class="air-rec"><div class="ar-m"><b>' + fTgl(r[A.tgl]) + ' · ' + esc(r[A.wf]) + '</b><span class="cap num">HM ' + fNum(r[A.hm1], 2) + ' → ' + fNum(r[A.hm2], 2) + ' · ' + (String(r[A.user]).indexOf('impor') === 0 ? 'impor Excel' : esc(nameOf(r[A.user]))) + (r[A.u] && r[A.u] > (r[A.ts] || 0) + 60000 ? ' · diubah' : '') + '</span>' + (r[A.cat] ? '<span class="cap ar-cat">' + esc(r[A.cat]) + '</span>' : '') + '</div>' +
         '<div class="ar-v"><b class="num">' + fM3(r[A.vol], 2) + '</b><span class="pill ' + st.cls + '">' + (st.k === 'NOL' ? '0 m³' : pct(st.p)) + '</span></div>' +
@@ -438,10 +439,10 @@
       '<div class="kpi-air"><span class="lab">Serapan pagu</span><b class="num"' + (sr > 1 ? ' style="color:' + RED + '"' : '') + '>' + pct(sr) + '</b><span class="cap">dari ' + fM3(H.pagu) + '</span></div>' +
       '<div class="kpi-air"><span class="lab">Rata-rata harian</span><b class="num">' + fM3(H.hariData.length ? H.tot / H.hariData.length : 0) + '</b><span class="cap">puncak ' + fM3(H.puncak.v) + '</span></div>' +
       '<div class="kpi-air"><span class="lab">Over pagu</span><b class="num"' + (H.over ? ' style="color:' + RED + '"' : '') + '>' + H.over + '×</b><span class="cap">' + H.nol + '× tanpa pemakaian</span></div></div>' +
-      '<div class="air-leg"><span><i style="background:' + NAVY + '"></i>Volume harian</span><span><i style="background:' + RED + '"></i>Melebihi pagu</span><span><i class="ln dash"></i>Batas pagu</span></div>' +
+      '<div class="air-leg"><span><i style="background:' + WATER + '"></i>Volume</span><span><i style="background:' + RED + '"></i>Melebihi pagu</span><span><i class="ln dash"></i>Batas pagu</span></div>' +
       '<div class="air-chart sm">' + chartTrend(H, 'harian') + '</div>' +
-      '<div class="hbars wf">' + H.per.map(p => { const s = p.pagu ? p.vol / p.pagu : 0; return '<div class="hb" data-tip="<b>' + esc(p.wf) + '</b><br>' + fM3(rnd(p.vol), 1) + ' dari pagu ' + fM3(p.pagu) + ' (' + pct(s) + ')"><span class="hb-l">' + esc(wfPendek(p.wf)) + '</span><span class="hb-t"><i style="width:' + Math.max(1, p.vol / max * 100) + '%;background:' + (s > 1 ? RED : NAVY) + '"></i><u style="left:' + Math.min(100, p.pagu / max * 100) + '%"></u></span><b class="num">' + pct(s) + '</b></div>'; }).join('') + '</div>' +
-      '<p class="cap" style="margin:8px 0 0"><span style="display:inline-block;width:3px;height:12px;background:#0EA5E9;vertical-align:-2px;margin-right:6px"></span>Garis biru = batas pagu periode. Persentase = serapan pagu.</p>';
+      '<div class="hbars wf">' + H.per.map(p => { const s = p.pagu ? p.vol / p.pagu : 0; return '<div class="hb" data-tip="<b>' + esc(p.wf) + '</b><br>' + fM3(rnd(p.vol), 1) + ' dari pagu ' + fM3(p.pagu) + ' (' + pct(s) + ')"><span class="hb-l">' + esc(wfPendek(p.wf)) + '</span><span class="hb-t"><i style="width:' + Math.max(1, p.vol / max * 100) + '%;background:' + (s > 1 ? RED : WATER) + '"></i><u style="left:' + Math.min(100, p.pagu / max * 100) + '%"></u></span><b class="num">' + pct(s) + '</b></div>'; }).join('') + '</div>' +
+      '<p class="cap" style="margin:8px 0 0"><span style="display:inline-block;width:3px;height:12px;background:' + NAVY + ';vertical-align:-2px;margin-right:6px"></span>Garis navy = batas pagu periode. Persentase = serapan pagu.</p>';
   }
 
   async function queue() {

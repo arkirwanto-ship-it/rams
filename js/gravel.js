@@ -1,7 +1,7 @@
 /* RAMS V1.2 build 2 — Modul Gravel (Supply – Usage)
  * - Input transaksi gravel (tab ke-4 di menu Input; GL & Unit Head), bisa offline lewat antrean sendiri
  * - Historical Supply–Usage Gravel (semua peran): KPI, tren mingguan, sisa stock, rekap kategori, stock per area,
- *   peta panas area × week, top Km & titik luar jalan, daftar transaksi, unduh Excel
+ *   Heat Map area × week, top Km & titik luar jalan, daftar transaksi, unduh Excel
  * - Ringkasan untuk Dashboard
  * Aturan hitung sama dengan "Dashboard_Gravel_Interaktif_v3.xlsx"; segmen jalan memakai zona RAMS (keputusan 16 Des 2026).
  * Baris dari server: [id, tgl, area, material, jenis, volume, lokasi K/T/'', km, titik, tujuan/asal langsir, pasangan, catatan, user, ts, tsUbah]
@@ -21,8 +21,8 @@
   }
   const NAVY = '#1B365D', ORANGE = '#C26A00', RED = '#C62828', GREEN = '#2E7D32';
   const MASUK = { 'Stock Awal': 1, 'Supply': 1, 'Langsir Masuk': 1 }, KELUAR = { 'Penggunaan': 1, 'Langsir Keluar': 1 };
-  const KAT = ['SHR', 'UHR', 'LNR', 'Camp', 'Workshop', 'CSA', 'Akses ROM', 'Parking Bay', 'Other', 'Tanpa Keterangan'];
-  const KAT_IC = { SHR: 'map', UHR: 'map', LNR: 'map', Camp: 'flag', Workshop: 'wrench', CSA: 'layers', 'Akses ROM': 'truck', 'Parking Bay': 'pin', Other: 'flag', 'Tanpa Keterangan': 'alert' };
+  const KAT = ['SHR', 'UHR', 'LNR', 'Camp', 'Workshop', 'CSA', 'Waterfill', 'Akses ROM', 'Parking Bay', 'Other', 'Tanpa Keterangan']; // V1.3: + Waterfill
+  const KAT_IC = { SHR: 'map', UHR: 'map', LNR: 'map', Camp: 'flag', Workshop: 'wrench', CSA: 'layers', Waterfill: 'drop', 'Akses ROM': 'truck', 'Parking Bay': 'pin', Other: 'flag', 'Tanpa Keterangan': 'alert' };
   const me = () => (Session.get() || { user: {} }).user.username;
   const f0 = n => fNum(Math.round(n), 0), fm3 = n => f0(n) + ' m³';
   const net = r => MASUK[r[G.jenis]] ? r[G.vol] : KELUAR[r[G.jenis]] ? -r[G.vol] : r[G.jenis] === 'Adjust' ? r[G.vol] : 0;
@@ -48,7 +48,7 @@
       return this.p;
     },
     kat(r) {
-      if (r[G.lok] === 'K') return zoneOf(Math.round(+r[G.km] * 1000)) || 'Tanpa Keterangan';
+      if (r[G.lok] === 'K') return zoneOf(Math.round(+r[G.km] * 1000), r[G.tgl]) || 'Tanpa Keterangan'; // V1.3: segmen versi tanggal transaksi
       if (r[G.lok] === 'T') { const k = this.meta().titik[r[G.titik]]; return KAT.indexOf(k) >= 0 ? k : 'Other'; }
       return 'Tanpa Keterangan';
     },
@@ -103,7 +103,7 @@
   function itemVol(D, x) { const v = parseFloat(String(x.vol || '').replace(',', '.')); return isFinite(v) ? (D.jenis === 'Adjust' && x.tanda === '-' ? -v : v) : NaN; }
 
   async function input() {
-    if (!CAN.input(App.rc)) { LS.set('inTab', 'LAP'); go(NAV[App.rc][0][0]); return; }
+    if (!CAN.input(App.rc)) { LS.set('inTab', 'LAP'); go(navList()[0][0]); return; }
     await Grv.cache();
     const D = draft(), M0 = Grv.meta(), errs = (input.errs = input.errs || {});
     if (!D.area && M0.area.length) D.area = M0.area[0];
@@ -138,7 +138,7 @@
       '<button type="button" class="btn btn-ghost btn-block" id="gReset">' + ic('trash', 's16') + ' Kosongkan isian</button></aside></form>');
     setDeskSub('Supply, penggunaan, langsir & adjust gravel per area stock · tersimpan di perangkat bila offline');
     const f = $('#fGrv'), save = () => LS.set(draftKey(), D);
-    function zoneTxt(x) { const k = parseFloat(x.km); if (!isFinite(k)) return 'Segmen mengikuti zona RAMS'; const m = Math.round(k * 1000 + (parseInt(x.m, 10) || 0)); return 'STA ' + staR(m, m) + ' · ' + (zoneOf(m) || '—'); }
+    function zoneTxt(x) { const k = parseFloat(x.km); if (!isFinite(k)) return 'Segmen mengikuti zona RAMS'; const m = Math.round(k * 1000 + (parseInt(x.m, 10) || 0)); return 'STA ' + staR(m, m) + ' · ' + (zoneOf(m, D.tanggal) || '—'); }
     const sum = async () => {
       const pend = await GravelBox.list(), k = D.area + '|' + D.material;
       let s0 = Grv.sisa(todayWIB())[k] || 0;
@@ -313,11 +313,11 @@
     await Grv.cache();
     const M0 = Grv.meta(), opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
     shell('gravel',
-      '<section class="card"><div class="filters" id="grvF">' + periodField(V.dari, V.sampai) +
+      '<section class="card fbar" aria-label="Filter Historical Gravel"><div class="filters" id="grvF">' + periodField(V.dari, V.sampai) +
       '<label class="field"><span>Material</span><select class="in" name="mat">' + opt('', 'Semua', !V.mat) + (M0.material.length ? M0.material : ['LPA', 'LPC']).map(m => opt(m, m, V.mat === m)).join('') + '</select></label>' +
       '<label class="field"><span>Area stock</span><select class="in" name="area">' + opt('', 'Semua area', !V.area) + M0.area.map(a => opt(a, a, V.area === a)).join('') + '</select></label>' +
       '<label class="field"><span>Sumber pakai</span><select class="in" name="sumber">' + opt('', 'Semua', !V.sumber) + opt('VS', 'Via stock', V.sumber === 'VS') + opt('LH', 'Langsung hampar', V.sumber === 'LH') + '</select></label>' +
-      '<div class="field"><span>&nbsp;</span><button type="button" class="btn btn-sec" id="grvX">' + ic('download', 's16') + ' Unduh Excel</button></div></div></section>' +
+      '<div class="field fb-keep"><span>&nbsp;</span><button type="button" class="btn btn-sec" id="grvX">' + ic('download', 's16') + ' Unduh Excel</button></div></div></section>' +
       '<div id="grvBody" class="stack"><div class="card"><div class="sk" style="height:180px"></div></div></div>');
     setDeskSub('Supply, penggunaan, langsir & sisa stock gravel per area · week Senin–Minggu (Week 1 = minggu berisi 1 Jan)');
     $('#grvF').addEventListener('change', e => { const n = e.target.name; if (!n) return; V[n] = e.target.value; V.lim = 30; clearTimeout(V.lt); V.lt = setTimeout(draw, 0); });
@@ -365,7 +365,7 @@
       '<div class="air-leg"><span><i style="background:' + NAVY + '"></i>Supply (incl. langsung hampar)</span><span><i style="background:' + ORANGE + '"></i>Penggunaan</span></div><div class="air-chart">' + chartWeeks(H) + '</div></section>' +
       '<section class="card"><div class="card-h"><h2 class="t-md">Sisa stock akhir week</h2><span class="cap">' + esc((V.area || 'semua area') + ' · ' + (V.mat || 'semua material')) + '</span></div><div class="air-chart">' + chartSisa(rows, H, f) + '</div></section>' +
       '<section class="card"><div class="card-h"><h2 class="t-md">Rekap penggunaan per kategori</h2><span class="cap">Segmen jalan = zona RAMS</span></div><div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Kategori</th><th class="r">LPA</th><th class="r">LPC</th><th class="r">Total</th><th>Porsi</th><th class="r">dr. Langsung Hampar</th></tr></thead><tbody>' +
-      KAT.map(k => { const x = H.kat[k], t = (x.LPA || 0) + (x.LPC || 0); return '<tr' + (t ? '' : ' class="dim"') + '><td>' + tile(KAT_IC[k] || 'pin', ['SHR', 'UHR', 'LNR'].indexOf(k) >= 0 ? 'navy' : 'orange', 'soft', 'sm') + ' <b>' + esc(k) + '</b>' + (['SHR', 'UHR', 'LNR'].indexOf(k) >= 0 ? ' <span class="cap">' + ZONES.filter(z => z.k === k).map(z => (z.a === 700 ? '0+700' : z.a / 1000) + '–' + (z.b === 700 ? '0+700' : z.b / 1000)).join(', ') + '</span>' : '') + '</td><td class="r num">' + f0(x.LPA || 0) + '</td><td class="r num">' + f0(x.LPC || 0) + '</td><td class="r num"><b>' + f0(t) + '</b></td><td><div class="sr-bar"><i style="width:' + (katTot ? t / katTot * 100 : 0) + '%;background:' + ORANGE + '"></i></div><span class="num cap">' + (katTot ? fNum(t / katTot * 100, 1) : 0) + '%</span></td><td class="r num">' + f0(x.lh) + '</td></tr>'; }).join('') +
+      KAT.map(k => { const x = H.kat[k], t = (x.LPA || 0) + (x.LPC || 0); return '<tr' + (t ? '' : ' class="dim"') + '><td>' + tile(KAT_IC[k] || 'pin', ['SHR', 'UHR', 'LNR'].indexOf(k) >= 0 ? 'navy' : 'orange', 'soft', 'sm') + ' <b>' + esc(k) + '</b>' + (['SHR', 'UHR', 'LNR'].indexOf(k) >= 0 ? ' <span class="cap">' + (zoneRanges(V.sampai)[k] || '—') + '</span>' : '') + '</td><td class="r num">' + f0(x.LPA || 0) + '</td><td class="r num">' + f0(x.LPC || 0) + '</td><td class="r num"><b>' + f0(t) + '</b></td><td><div class="sr-bar"><i style="width:' + (katTot ? t / katTot * 100 : 0) + '%;background:' + ORANGE + '"></i></div><span class="num cap">' + (katTot ? fNum(t / katTot * 100, 1) : 0) + '%</span></td><td class="r num">' + f0(x.lh) + '</td></tr>'; }).join('') +
       '<tr class="tot"><td><b>Σ Penggunaan lapangan</b></td><td class="r num">' + f0(KAT.reduce((s, k) => s + (H.kat[k].LPA || 0), 0)) + '</td><td class="r num">' + f0(KAT.reduce((s, k) => s + (H.kat[k].LPC || 0), 0)) + '</td><td class="r num"><b>' + f0(katTot) + '</b></td><td></td><td class="r num">' + f0(KAT.reduce((s, k) => s + H.kat[k].lh, 0)) + '</td></tr>' +
       '<tr><td>Langsir keluar (antar stock)</td><td colspan="2"></td><td class="r num">' + f0(H.langsirK) + '</td><td colspan="2" class="cap">bukan pemakaian lapangan</td></tr>' +
       '<tr><td>Adjust (koreksi, ±)</td><td colspan="2"></td><td class="r num">' + f0(H.adj) + '</td><td colspan="2"></td></tr></tbody></table></div></section>' +
@@ -373,14 +373,14 @@
       stk.map(s => { const z = status(s.sisa, menipis); return '<tr><td><b>' + esc(s.a) + '</b></td><td>' + esc(s.m) + '</td><td class="r num">' + fNum(s.x.awal, 0) + '</td><td class="r num">' + fNum(s.x.supply, 0) + '</td><td class="r num">' + fNum(s.x.lh, 0) + '</td><td class="r num">' + fNum(s.x.pakai, 0) + '</td><td class="r num">' + fNum(s.x.langsirK, 0) + '</td><td class="r num">' + fNum(s.x.adj, 0) + '</td><td class="r num"><b>' + fNum(s.sisa, 1) + '</b></td><td><span class="pill ' + z[1] + '">' + z[0] + '</span></td><td class="r num">' + (s.est === null || s.sisa <= 1 ? '–' : fNum(s.est, 1) + ' wk') + '</td></tr>'; }).join('') +
       '<tr class="tot"><td colspan="2"><b>Σ Total</b></td><td class="r num">' + fNum(T.awal, 0) + '</td><td class="r num">' + fNum(T.supply, 0) + '</td><td class="r num">' + fNum(T.lh, 0) + '</td><td class="r num">' + fNum(T.pakai, 0) + '</td><td class="r num">' + fNum(T.langsirK, 0) + '</td><td class="r num">' + fNum(T.adj, 0) + '</td><td class="r num"><b>' + fNum(T.sisa, 1) + '</b></td><td colspan="2"></td></tr></tbody></table></div>' +
       '<p class="cap" style="margin:8px 0 0">Sisa = stock awal + supply + langsung hampar − penggunaan − langsir keluar + adjust. Est. cukup = sisa ÷ rata² keluar 4 week terakhir (perkiraan kasar, sensitif terhadap week yang belum diinput).</p></section>' +
-      '<section class="card"><div class="card-h"><h2 class="t-md">Peta panas penggunaan per area stock</h2><span class="cap">12 week s/d W' + H.wEnd.w + ' · m³</span></div>' + heat(H, rows, V.sampai, f) + '</section>' +
+      '<section class="card"><div class="card-h"><h2 class="t-md">Heat Map penggunaan per area stock</h2><span class="cap">12 week s/d W' + H.wEnd.w + ' · m³</span></div>' + heat(H, rows, V.sampai, f) + '</section>' +
       '<section class="charts2 eq"><article class="card"><div class="card-h"><h2 class="t-md">Top 10 Km jalan</h2><span class="cap">Penggunaan periode</span></div><div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>#</th><th>Km</th><th>Zona</th><th class="r">LPA</th><th class="r">LPC</th><th class="r">Total</th></tr></thead><tbody>' +
       (topKm.length ? topKm.map((x, i) => '<tr><td>' + (i + 1) + '</td><td class="num"><b>Km ' + x.k + '</b></td><td>' + zonePill(x.k * 1000 + 1) + '</td><td class="r num">' + f0(x.LPA) + '</td><td class="r num">' + f0(x.LPC) + '</td><td class="r num"><b>' + f0(x.t) + '</b></td></tr>').join('') : '<tr><td colspan="6" class="cap">Belum ada penggunaan di jalan.</td></tr>') + '</tbody></table></div></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Titik di luar jalan</h2><span class="cap">Kategori dari Master</span></div><div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Titik</th><th>Kategori</th><th class="r">LPA</th><th class="r">LPC</th><th class="r">Total</th></tr></thead><tbody>' +
       titik.map(x => '<tr' + (x.LPA + x.LPC ? '' : ' class="dim"') + '><td><b>' + esc(x.t) + '</b></td><td>' + esc(x.k) + '</td><td class="r num">' + f0(x.LPA) + '</td><td class="r num">' + f0(x.LPC) + '</td><td class="r num"><b>' + f0(x.LPA + x.LPC) + '</b></td></tr>').join('') + '</tbody></table></div></article></section>' +
       '<section class="card"><div class="card-h"><h2 class="t-md">Transaksi</h2><span class="cap">' + fNum(recs.length) + ' transaksi · terbaru dulu</span></div><div id="grvRecs">' +
       recs.slice(0, V.lim).map(r => {
-        const lok = pakai(r) ? (r[G.lok] === 'K' ? 'STA ' + staR(Math.round(+r[G.km] * 1000), Math.round(+r[G.km] * 1000)) + ' · ' + (zoneOf(Math.round(+r[G.km] * 1000)) || '') : r[G.lok] === 'T' ? r[G.titik] : 'tanpa keterangan') : r[G.jenis].indexOf('Langsir') === 0 ? (r[G.jenis] === 'Langsir Keluar' ? '→ ' : '← ') + r[G.tuj] : '';
+        const lok = pakai(r) ? (r[G.lok] === 'K' ? 'STA ' + staR(Math.round(+r[G.km] * 1000), Math.round(+r[G.km] * 1000)) + ' · ' + (zoneOf(Math.round(+r[G.km] * 1000), r[G.tgl]) || '') : r[G.lok] === 'T' ? r[G.titik] : 'tanpa keterangan') : r[G.jenis].indexOf('Langsir') === 0 ? (r[G.jenis] === 'Langsir Keluar' ? '→ ' : '← ') + r[G.tuj] : '';
         const cls = { Penggunaan: 'p-warn', 'Langsung Hampar': 'p-ok', Supply: 'p-info', 'Stock Awal': 'p-info', Adjust: 'p-lock', 'Langsir Keluar': 'p-lock', 'Langsir Masuk': 'p-lock' }[r[G.jenis]] || 'p-lock';
         const bisa = (canEdit(r) && r[G.user] !== 'impor-excel') || App.rc === 'ADM';
         return '<div class="air-rec"><div class="ar-m"><b>' + fTgl(r[G.tgl]) + ' · ' + esc(r[G.area]) + ' · ' + esc(r[G.mat]) + '</b><span class="cap"><span class="pill ' + cls + '">' + esc(r[G.jenis]) + '</span> ' + esc(lok) + ' · ' + (r[G.user] === 'impor-excel' ? 'impor Excel' : esc(nameOf(r[G.user]))) + (r[G.u] > r[G.ts] + 60000 ? ' · diubah' : '') + '</span>' + (r[G.cat] ? '<span class="cap ar-cat">' + esc(r[G.cat]) + '</span>' : '') + '</div>' +

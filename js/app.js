@@ -26,6 +26,15 @@ const NAV = {
   SH: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
   ADM: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', true, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['admin', 'Pengaturan', 'shield', '', false, 'navy'], ['panduan', 'Panduan', 'book', '', true, 'navy']]
 };
+/** V1.3: menu sesuai peran + izin tambahan akun (DASH = Dashboard & Rekap untuk Group Leader). */
+function navList() {
+  const nav = (NAV[App.rc] || []).slice();
+  if (aksesDash() && !nav.some(n => n[0] === 'dash')) {
+    const i = Math.max(0, nav.findIndex(n => n[0] === 'mine') + 1);
+    nav.splice(i, 0, ['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple']);
+  }
+  return nav;
+}
 const SHORT = { air: 'Hist. Air', gravel: 'Hist. Gravel', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap' };
 const TITLES = { input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', gravel: 'Historical Supply – Usage Gravel', panduan: 'Panduan', dash: 'Dashboard', rekap: 'Rekap Aktivitas', admin: 'Pengaturan' };
 
@@ -45,26 +54,30 @@ function go(name, params) {
 // ================================================================ shell
 function shell(name, inner) {
   const s = Session.get();
-  const nav = NAV[App.rc] || [];
+  const nav = navList();
   const u = s.user;
+  const sideMin = !!LS.get('sideMin');
   const bellBtn = cls => '<button class="bell ' + (cls || '') + '" data-act="bell" aria-label="Notifikasi">' + ic('bell') + '<span class="badge hidden"></span></button>';
   const side = '<aside class="sidebar">' +
-    '<div class="sb-logo"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span></div>' +
+    '<div class="sb-logo"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span>' +
+    '<button type="button" class="sb-tog" data-act="sidetog" aria-expanded="' + !sideMin + '" aria-label="' + (sideMin ? 'Tampilkan menu samping' : 'Sembunyikan menu samping') + '" title="' + (sideMin ? 'Tampilkan menu samping' : 'Sembunyikan menu samping') + '">' + ic(sideMin ? 'sidebaro' : 'sidebar') + '</button></div>' +
     '<div class="sb-brand">' + tile('route', 'navy', 'solid', 'lg') + '<div><b>RAMS</b><small>Road Maintenance · Km 0–78</small></div></div>' +
-    '<nav aria-label="Menu utama">' + nav.map(n => '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + '>' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + n[1] + '</span></a>').join('') + '</nav>' +
+    '<nav aria-label="Menu utama">' + nav.map(n => '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + ' title="' + esc(n[1]) + '">' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + n[1] + '</span></a>').join('') + '</nav>' +
     '<div class="sb-user"><span class="av">' + esc(initials(u.nama)) + '</span><div class="who" title="' + esc(u.nama) + '"><b>' + esc(u.nama) + '</b><span>' + esc(u.peran) + '</span></div>' +
     '<button class="icon-btn" data-act="usermenu" aria-label="Akun &amp; PIN">' + ic('user') + '</button><button class="icon-btn" data-act="logout" aria-label="Keluar">' + ic('logout') + '</button></div></aside>';
   const top = '<header class="topbar"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span>' +
     '<h1 class="h-sm">' + esc(SHORT[name] || TITLES[name] || 'RAMS') + '</h1><span id="syncSlot"></span>' +
     '<button class="tb-btn" data-act="search" aria-label="Cari">' + ic('search') + '</button>' + bellBtn() +
     '<button class="icon-btn" data-act="usermenu" aria-label="Akun: ' + esc(u.nama) + '"><span class="avatar">' + esc(initials(u.nama)) + '</span></button></header>';
-  const bottom = '<nav class="bottomnav" aria-label="Navigasi utama">' + nav.filter(n => !n[4]).map(n => '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + (n[3] ? ' aria-label="' + n[1] + '"' : '') + '>' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + (n[3] || n[1]) + '</span></a>').join('') + '</nav>';
+  // V1.3: semua menu di navigasi bawah HP, bisa digeser kiri-kanan (menu aktif digeser ke tengah)
+  const bottom = '<nav class="bottomnav" aria-label="Navigasi utama">' + nav.map(n => '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + (n[3] ? ' aria-label="' + n[1] + '"' : '') + '>' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + (n[3] || n[1]) + '</span></a>').join('') + '</nav>';
   const primary = CAN.input(App.rc) ? (name !== 'input' ? '<a class="btn btn-grad" href="#/input">' + ic('plus') + ' Laporan baru</a>' : '')
     : (name !== 'rekap' ? '<a class="btn btn-grad" href="#/rekap">' + ic('download') + ' Rekap &amp; Unduh</a>' : '');
   const deskbar = '<div class="deskbar"><div><h1>' + esc(TITLES[name] || 'RAMS') + '</h1><p class="b-md muted" id="deskSub" style="margin:4px 0 0"></p></div>' +
     '<div class="acts"><button class="search-trigger" data-act="search">' + ic('search') + '<span>Cari laporan, unit, STA…</span><kbd>Ctrl K</kbd></button>' + bellBtn() + primary + '</div></div>';
-  $('#app').innerHTML = '<div class="layout has-side">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + inner + '</main>' + bottom + '</div>';
+  $('#app').innerHTML = '<div class="layout has-side' + (sideMin ? ' side-min' : '') + '">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + inner + '</main>' + bottom + '</div>';
   setDeskSub(SUBS[name]);
+  navGeser();
   offBanner();
   updateSyncPill();
   Alerts.render();
@@ -72,6 +85,19 @@ function shell(name, inner) {
 }
 const SUBS = { input: 'Isi waktu, kategori, lokasi, dan unit — draf tersimpan otomatis di perangkat', mine: 'Laporan Anda, terbaru di atas · bisa diubah 24 jam setelah dikirim', km: 'Aktivitas terbaru yang melewati satu segmen Km', panduan: 'Cara mengisi laporan dan memakai aplikasi', admin: 'Pengguna, data master, panduan, sistem, audit log, dan migrasi' };
 function setDeskSub(t) { const el = $('#deskSub'); if (el) el.textContent = t || ''; }
+/** Navigasi bawah HP: menu aktif ke tengah + penanda pudar di tepi yang masih bisa digeser. */
+function navGeser() {
+  const nv = $('.bottomnav'); if (!nv) return;
+  const upd = () => { nv.classList.toggle('fade-l', nv.scrollLeft > 4); nv.classList.toggle('fade-r', nv.scrollLeft + nv.clientWidth < nv.scrollWidth - 4); };
+  const on = nv.querySelector('a.on'); if (on) nv.scrollLeft = on.offsetLeft - (nv.clientWidth - on.offsetWidth) / 2;
+  nv.addEventListener('scroll', upd, { passive: true }); upd();
+}
+function sideToggle() {
+  const min = !LS.get('sideMin'); LS.set('sideMin', min);
+  const l = $('.layout.has-side'); if (l) l.classList.toggle('side-min', min);
+  const b = $('.sb-tog'); if (b) { const t = min ? 'Tampilkan menu samping' : 'Sembunyikan menu samping'; b.setAttribute('aria-expanded', !min); b.setAttribute('aria-label', t); b.title = t; b.innerHTML = ic(min ? 'sidebaro' : 'sidebar'); }
+  window.dispatchEvent(new Event('resize')); // grafik menyesuaikan lebar baru
+}
 
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]');
@@ -82,6 +108,7 @@ document.addEventListener('click', e => {
   if (act === 'sync') { e.preventDefault(); syncSheet(); }
   if (act === 'bell') { e.preventDefault(); bellSheet(); }
   if (act === 'search') { e.preventDefault(); openSearch(''); }
+  if (act === 'sidetog') { e.preventDefault(); sideToggle(); }
 });
 
 document.addEventListener('keydown', e => {
@@ -177,16 +204,16 @@ function openSearch(q0) {
     items = [];
     const groups = [];
     if (!q) { $('#srRes').innerHTML = '<p class="cap" style="margin:12px 0 0">Contoh: <b>GD 34</b> · <b>12+300</b> · <b>Km 35</b> · <b>LAP-2026</b> · <b>hidrolik</b></p>'; return; }
-    const menu = (NAV[App.rc] || []).filter(n => normQ(n[1]).indexOf(nq) >= 0).map(n => ({ html: tile(n[2], n[5], 'soft', 'md') + '<span class="tx"><b>' + esc(n[1]) + '</b><br><span class="m">Buka menu</span></span>', go: () => go(n[0]) }));
+    const menu = navList().filter(n => normQ(n[1]).indexOf(nq) >= 0).map(n => ({ html: tile(n[2], n[5], 'soft', 'md') + '<span class="tx"><b>' + esc(n[1]) + '</b><br><span class="m">Buka menu</span></span>', go: () => go(n[0]) }));
     if (menu.length) groups.push(['Menu', menu]);
     const m = /^(?:km\s*)?(\d{1,2})(?:\s*\+\s*(\d{1,3}))?$/i.exec(q);
     if (m && +m[1] <= 78) { const km = +m[1]; groups.push(['Lokasi', [{ html: tile('pin', 'blue', 'soft', 'md') + '<span class="tx"><b>Historical Maintenance Km ' + km + '</b><br><span class="m">' + setNum('RIWAYAT_N', 15) + ' aktivitas terbaru yang melewati Km ' + km + '</span></span>', go: () => go('km', { km }) }]]); }
     const units = M('UNIT', true).filter(u => normQ(u.k).indexOf(nq) >= 0).slice(0, 6).map(u => ({ html: tile('truck', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(u.k) + '</b> <span class="m">' + esc(u.g) + '</span><br><span class="m">Lihat riwayat breakdown unit ini</span></span>', go: () => { BdView.unit = u.k; BdView.tipe = ''; BdView.st = ''; go('bd'); } }));
     if (units.length) groups.push(['Unit', units]);
     const rows = (CAN.ds(App.rc) && window.Review && Review.rows().length) ? Review.rows() : mineGet().rows;
-    const hits = rows.filter(r => normQ(r[DS.id] + ' ' + r[DS.unit] + ' ' + r[DS.kat] + ' ' + r[DS.ket] + ' ' + nameOf(r[DS.gl]) + ' ' + staR(r[DS.min], r[DS.max]) + ' ' + kjNames(r[DS.kj])).indexOf(nq) >= 0)
+    const hits = rows.filter(r => normQ(r[DS.id] + ' ' + r[DS.unit] + ' ' + r[DS.kat] + ' ' + r[DS.ket] + ' ' + nameOf(r[DS.gl]) + ' ' + lokasiLap(r) + ' ' + kjNames(r[DS.kj])).indexOf(nq) >= 0)
       .sort((a, b) => b[DS.ts] - a[DS.ts]).slice(0, 15)
-      .map(r => ({ html: catTile(r[DS.kat], 'soft', 'md') + '<span class="tx"><b>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.kat]) + '</b><br><span class="m">STA ' + staR(r[DS.min], r[DS.max]) + ' · ' + esc(r[DS.unit]) + ' · ' + esc(nameOf(r[DS.gl])) + '</span></span>' + (r[DS.st] !== 'Aktif' ? '<span class="pill p-err">Dibatalkan</span>' : ''), go: () => showDetail(r) }));
+      .map(r => ({ html: catTile(r[DS.kat], 'soft', 'md') + '<span class="tx"><b>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.kat]) + '</b><br><span class="m">' + esc(lokasiLap(r)) + ' · ' + esc(r[DS.unit]) + ' · ' + esc(nameOf(r[DS.gl])) + '</span></span>' + (r[DS.st] !== 'Aktif' ? '<span class="pill p-err">Dibatalkan</span>' : ''), go: () => showDetail(r) }));
     if (hits.length) groups.push([CAN.ds(App.rc) ? 'Laporan' : 'Laporan saya', hits]);
     let i = 0;
     $('#srRes').innerHTML = groups.length ? groups.map(g => '<p class="sr-group">' + g[0] + '</p><div class="ilist">' + g[1].map(x => { items.push(x); return '<button class="it" data-i="' + (i++) + '">' + x.html + '</button>'; }).join('') + '</div>').join('')
@@ -209,7 +236,7 @@ async function router() {
   if (!s) { renderLogin(); return; }
   if (s.mustChange) { renderChangePin(true); return; }
   if (!App.boot) { renderSkeleton(); return; }
-  const nav = (NAV[App.rc] || []).map(n => n[0]);
+  const nav = navList().map(n => n[0]);
   let r = name;
   if (r === 'input' && params.edit && App.rc === 'ADM') { /* admin boleh membuka form untuk koreksi */ }
   else if (nav.indexOf(r) < 0) { r = nav[0]; history.replaceState(null, '', '#/' + r); }
@@ -266,6 +293,7 @@ async function refreshBoot() {
     if (b.settings && b.settings.SESI_JAM) LS.set('sesiJam', b.settings.SESI_JAM);
     if (b.bdAktif) { BdAktif.set(b.bdAktif); BdAktif.t = Date.now(); }
     if (mine) LS.set('mine:' + s.user.username, mine);
+    if (ds && !window.Review) await loadReview().catch(() => { }); // V1.3: izin Dashboard baru diberikan → modul belum dimuat
     if (ds && window.Review) await Review.dsApply(ds);
     Alerts.refresh(true);
     if (first || ['input'].indexOf(App.route) < 0) router();
@@ -392,7 +420,6 @@ function userMenu() {
     '<button class="btn btn-sec btn-block" data-u="pin">' + ic('key') + ' Ganti PIN</button>' +
     (App.installPrompt ? '<button class="btn btn-sec btn-block" data-u="install">' + ic('smartphone') + ' Pasang aplikasi di HP</button>' : '') +
     '<button class="btn btn-sec btn-block" data-u="sync">' + ic('refresh') + ' Muat ulang data</button>' +
-    (NAV[App.rc] || []).filter(n => n[4] && n[0] !== 'panduan').map(n => '<a class="btn btn-sec btn-block mob-only" href="#/' + n[0] + '" data-u="guide">' + ic(n[2]) + ' ' + n[1] + '</a>').join('') +
     '<a class="btn btn-sec btn-block" href="#/panduan" data-u="guide">' + ic('book') + ' Panduan</a>' +
     '<button class="btn btn-danger btn-block" data-act="logout">' + ic('logout') + ' Keluar</button></div>' +
     '<p class="cap" style="text-align:center;margin:16px 0 0">RAMS v' + esc(window.APP_VER || '1') + ' · Sesi berlaku sampai ' + fWaktu(s.exp) + '</p>', { label: 'Akun' });
@@ -499,7 +526,7 @@ async function syncSheet() {
   const el = openSheet('<h2 class="h-sm" style="margin-bottom:12px">Antrean kirim</h2><div class="stack sm">' + l.map(it =>
     '<div class="sub"><div class="row between"><b>' + esc(fTgl(it.payload.tanggal)) + ' · ' + esc(it.payload.shift) + '</b>' +
     (it.status === 'error' ? '<span class="pill p-err">Gagal</span>' : '<span class="pill p-warn">Menunggu kirim</span>') + '</div>' +
-    '<div class="b-md muted">' + esc(it.payload.kategori) + ' · STA ' + staR(Math.min(it.payload.kmAwal * 1000 + +it.payload.mAwal, it.payload.kmAkhir * 1000 + +it.payload.mAkhir), Math.max(it.payload.kmAwal * 1000 + +it.payload.mAwal, it.payload.kmAkhir * 1000 + +it.payload.mAkhir)) + (it.photos.filter(p => !p.done).length ? ' · ' + it.photos.filter(p => !p.done).length + ' foto' : '') + '</div>' +
+    '<div class="b-md muted">' + esc(it.payload.kategori) + ' · ' + (it.payload.lokasiLain ? esc(it.payload.lokasiLain) : 'STA ' + staR(Math.min(it.payload.kmAwal * 1000 + +it.payload.mAwal, it.payload.kmAkhir * 1000 + +it.payload.mAkhir), Math.max(it.payload.kmAwal * 1000 + +it.payload.mAwal, it.payload.kmAkhir * 1000 + +it.payload.mAkhir))) + (it.photos.filter(p => !p.done).length ? ' · ' + it.photos.filter(p => !p.done).length + ' foto' : '') + '</div>' +
     (it.err ? '<div class="ferr">' + esc(it.err) + '</div>' : '') +
     '<div class="row end">' + (it.status === 'error' && !it.id ? '<button class="btn btn-sm btn-sec" data-fix="' + it.k + '">Perbaiki</button>' : '') +
     (it.status === 'error' ? '<button class="btn btn-sm btn-danger" data-drop="' + it.k + '">Hapus</button>' : '') + '</div></div>').join('') + '</div>' +
@@ -542,7 +569,15 @@ const Form = {
     Form._t = setTimeout(async () => { const s = Session.get(); if (!s || !Form.F) return; await IDB.set('draft:' + s.user.username, { F: Form.F, t: Date.now() }); Form.dirty = true; updateSyncPill(); }, 300);
   },
   async clear() { clearTimeout(Form._t); const s = Session.get(); await IDB.del('draft:' + s.user.username); const j = this.F && !this.F.editId ? this.F.jenis : 'HARIAN'; this.F = this.blank(); if (j === 'BD') { this.F.jenis = 'BD'; this.F.bd = [blankBd()]; } this.dirty = false; this.errs = {}; updateSyncPill(); },
-  loadFrom(it) { this.F = Object.assign(this.blank(), it.payload, { photos: it.photos.filter(p => !p.done), fotoLama: [], editId: it.type === 'update' ? it.payload.id : null, idKlien: uuid() }); this.errs = it.fields || {}; this.persist(); }
+  loadFrom(it) {
+    // V1.3: kembalikan juga jenis Laporan BD, lokasi area, dan kondisi BD (ready/masih BD) dari antrean
+    const p = it.payload, bd = p.jenisLap === 'BD' || p.kategori === LAP_BD, sv = v => v === '' || v == null ? '' : String(v);
+    const kk = (p.kendala || []).map(k => Object.assign({}, k, { tglMulaiSet: !!k.tglMulai, tglSelesaiSet: !!k.tglSelesai, kondisi: k.selesai && k.status !== 'BD' ? 'READY' : 'BD', auto: !!k.refBd }));
+    this.F = Object.assign(this.blank(), p, { jenis: bd ? 'BD' : 'HARIAN', kategori: bd ? '' : p.kategori, lokMode: p.lokasiLain ? 'LAIN' : 'STA', lokasiLain: p.lokasiLain || '',
+      kmAwal: sv(p.kmAwal), mAwal: sv(p.mAwal), kmAkhir: sv(p.kmAkhir), mAkhir: sv(p.mAkhir), kendala: bd ? [] : kk, bd: bd ? kk : [],
+      photos: it.photos.filter(x => !x.done), fotoLama: [], editId: it.type === 'update' ? p.id : null, idKlien: uuid() });
+    this.errs = it.fields || {}; this.persist();
+  }
 };
 
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -556,7 +591,13 @@ function katChips(sel) {
   return M('KATEGORI').map(k => { const on = k.k === sel;
     return '<button type="button" class="chip cat" role="radio" aria-pressed="' + on + '" aria-checked="' + on + '" data-kat="' + esc(k.k) + '">' + catTile(k.k, on ? 'solid' : 'soft', 'md') + '<span>' + esc(k.l) + '</span>' + (on ? ic('check', 's16') : '') + '</button>'; }).join('');
 }
-function blankBd() { return { jenis: BD_JENIS, mulai: '', selesai: '', no: '', komponen: '', ket: '', tindakan: '', status: '' }; }
+/** V1.3: pilihan "Area di luar jalan" (master bersama dengan gravel), urut alfabet dengan angka wajar; nilai lama tetap ada. */
+function areaOpts(cur) {
+  const ls = M('GRAVEL_TITIK').map(m => m.k).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  if (cur && ls.indexOf(cur) < 0) ls.unshift(cur);
+  return '<option value="">Pilih area…</option>' + ls.map(a => '<option value="' + esc(a) + '"' + (a === cur ? ' selected' : '') + '>' + esc(a) + '</option>').join('');
+}
+function blankBd() { return { jenis: BD_JENIS, mulai: '', selesai: '', no: '', komponen: '', ket: '', tindakan: '', status: 'BD', kondisi: 'BD', tglSelesai: '' }; } // V1.3: kondisi BD | READY
 /** Pindah tab Input. Mengembalikan true bila tab bukan Laporan Harian/BD (sudah ditangani). */
 function pilihTabInput(j) {
   if (j === 'AIR' || j === 'GRAVEL') { LS.set('inTab', j); viewInput({}); return true; }
@@ -577,7 +618,7 @@ function inputTabs(aktif, edit) {
     '<button type="button" class="' + (t[0] === 'BD' ? 'bd' : t[0] === 'AIR' ? 'air' : t[0] === 'GRAVEL' ? 'grv' : '') + '" data-jenis="' + t[0] + '" aria-pressed="' + (aktif === t[0]) + '"' + (edit && aktif !== t[0] ? ' disabled' : '') + '>' + tile(t[1], t[2], aktif === t[0] ? 'solid' : 'soft', 'md') + '<span><b>' + t[3] + '</b><small>' + t[4] + '</small></span></button>').join('') + '</div>';
 }
 async function viewInput(params) {
-  if (!Form.F) await Form.load();
+  if (!Form.F) { await Form.load(); if (App.route !== 'input') return; } // V1.3: jangan menimpa menu lain yang dibuka selama draf dimuat
   if (LS.get('inTab') === 'AIR' && !params.edit && window.AirUI) { AirUI.input(); return; }
   if (LS.get('inTab') === 'GRAVEL' && !params.edit && window.GravelUI) { GravelUI.input(); return; }
   if (params.edit && Form.F.editId !== params.edit) {
@@ -586,7 +627,8 @@ async function viewInput(params) {
     try {
       const d = await api('lap.detail', { id: params.edit });
       const r = d.row;
-      const kk = d.kendala.map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: k.ket, komponen: k.komponen, tindakan: k.tindakan, status: k.status, tglMulai: k.tglMulai || '', tglMulaiSet: !!k.tglMulai, refBd: k.refBd || '', auto: !!k.refBd }));
+      const kk = d.kendala.map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: k.ket, komponen: k.komponen, tindakan: k.tindakan, status: k.status, tglMulai: k.tglMulai || '', tglMulaiSet: !!k.tglMulai, refBd: k.refBd || '', auto: !!k.refBd,
+        tglSelesai: k.tglSelesai || '', tglSelesaiSet: !!k.tglSelesai, kondisi: k.selesai && k.status !== 'BD' ? 'READY' : 'BD' }));
       const bdSaja = r[DS.kat] === LAP_BD;
       Form.F = Object.assign(Form.blank(), { editId: r[DS.id], jenis: bdSaja ? 'BD' : 'HARIAN', lokMode: d.lokasiLain ? 'LAIN' : 'STA', lokasiLain: d.lokasiLain || '', tanggal: r[DS.tgl], shift: r[DS.shift], kategori: bdSaja ? '' : r[DS.kat], kmAwal: d.kmAwal, mAwal: d.mAwal, kmAkhir: d.kmAkhir, mAkhir: d.mAkhir,
         units: d.units.length ? d.units : [{ tipe: '', no: '' }], kendala: bdSaja ? [] : kk, bd: bdSaja ? kk : [], keterangan: r[DS.ket], fotoLama: d.foto, owner: r[DS.gl] });
@@ -616,15 +658,15 @@ async function viewInput(params) {
     (isBd ? '' : '<p class="l-md" style="margin:16px 0 8px">Kategori Aktivitas <b class="req">*</b></p><div class="chips" role="radiogroup" aria-label="Kategori Aktivitas" id="kat">' +
     katChips(F.kategori) + '</div><div data-err="kategori"></div>') + '</section>' +
     // 2 STA
-    '<section class="card"><div class="card-h"><h2 class="t-md">' + (isBd ? 'Lokasi Unit (STA)' : 'Lokasi (STA)') + '</h2><span class="pill p-info num" id="staPrev"></span></div>' +
-    (isBd ? '<div class="seg lok-seg" role="group" aria-label="Jenis lokasi" style="margin-bottom:12px">' + [['STA', 'STA jalan hauling'], ['LAIN', 'Lainnya']].map(x => '<button type="button" data-lok="' + x[0] + '" aria-pressed="' + (F.lokMode === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
-      (F.lokMode === 'LAIN'
-        ? '<label class="field"><span>Lokasi unit <b class="req">*</b></span><input class="in" name="lokasiLain" maxlength="80" list="lokSaran" autocomplete="off" value="' + esc(F.lokasiLain) + '" placeholder="Contoh: Workshop Haju, Pit 3, area parkir"><datalist id="lokSaran">' + LOKASI_SARAN.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist><div data-err="lokasiLain"></div></label>' +
-          '<div class="chips" style="margin-top:8px">' + LOKASI_SARAN.map(l => '<button type="button" class="chip sm" data-lsaran="' + esc(l) + '">' + esc(l) + '</button>').join('') + '</div>'
-        : '<div class="sta-row one">' + staBox('Posisi unit', 'kmAwal', 'mAwal') + '</div>')
-      : '<div class="sta-row">' + staBox('STA awal', 'kmAwal', 'mAwal') + staBox('STA akhir', 'kmAkhir', 'mAkhir') + '</div>') +
-    (isBd && F.lokMode === 'LAIN' ? '' : '<div class="rm-scroll compact" id="staMap" style="margin-top:12px"></div>' +
-    '<p class="cap" style="margin:6px 0 0">Km 0–78, meter 0–999. Contoh: 12+300 diisi Km 12, meter 300.' + (isBd ? ' Pilih <b>Lainnya</b> bila unit di luar jalan hauling.' : '') + '</p>') + '</section>' +
+    // V1.3: laporan harian juga bisa berlokasi di area di luar jalan hauling (daftar master + ketik manual)
+    '<section class="card"><div class="card-h"><h2 class="t-md">' + (isBd ? 'Lokasi Unit' : 'Lokasi Pekerjaan') + '</h2><span class="pill p-info num" id="staPrev"></span></div>' +
+    '<div class="seg lok-seg" role="group" aria-label="Jenis lokasi" style="margin-bottom:12px">' + [['STA', 'STA jalan hauling'], ['LAIN', 'Area di luar jalan']].map(x => '<button type="button" data-lok="' + x[0] + '" aria-pressed="' + (F.lokMode === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
+    (F.lokMode === 'LAIN'
+      ? '<label class="field"><span>' + (isBd ? 'Lokasi unit' : 'Area pekerjaan') + ' <b class="req">*</b></span><select class="in" name="lokasiLain" data-combo data-combo-free data-ph="Pilih atau ketik nama area">' + areaOpts(F.lokasiLain) + '</select><div data-err="lokasiLain"></div></label>' +
+        '<p class="cap" style="margin:6px 0 0">Pilih dari daftar (Workshop, CSA, Waterfill, Parking Bay, dst.) atau ketik nama area baru. Laporan di area tidak dihitung di statistik per Km.</p>'
+      : (isBd ? '<div class="sta-row one">' + staBox('Posisi unit', 'kmAwal', 'mAwal') + '</div>' : '<div class="sta-row">' + staBox('STA awal', 'kmAwal', 'mAwal') + staBox('STA akhir', 'kmAkhir', 'mAkhir') + '</div>') +
+        '<div class="rm-scroll compact" id="staMap" style="margin-top:12px"></div>' +
+        '<p class="cap" style="margin:6px 0 0">Km 0–78, meter 0–999. Contoh: 12+300 diisi Km 12, meter 300. Pilih <b>Area di luar jalan</b> bila ' + (isBd ? 'unit' : 'pekerjaan') + ' tidak di jalan hauling.</p>') + '</section>' +
     // 3 Unit (harian)
     (isBd ? '' : '<section class="card"><div class="card-h"><h2 class="t-md">Unit</h2><span class="cap" id="unitCount"></span></div><div class="stack" id="units"></div><div data-err="units"></div>' +
     '<button type="button" class="btn btn-dash" id="addUnit" style="margin-top:12px">' + ic('plus') + ' Tambah unit</button></section>') +
@@ -646,7 +688,6 @@ async function viewInput(params) {
     '<button type="button" class="btn btn-ghost btn-block" id="fReset">' + ic('trash', 's16') + (F.editId ? ' Batal ubah' : ' Kosongkan form') + '</button>' +
     '</aside></form>');
   $$('[data-lok]', page).forEach(b => b.onclick = () => { if (F.lokMode === b.dataset.lok) return; F.lokMode = b.dataset.lok; Form.errs = {}; Form.persist(); viewInput({}); });
-  $$('[data-lsaran]', page).forEach(b => b.onclick = () => { const i = $('[name=lokasiLain]'); F.lokasiLain = b.dataset.lsaran + ' '; i.value = F.lokasiLain; i.focus(); i.setSelectionRange(i.value.length, i.value.length); Form.persist(); renderSum(); });
   $$('[data-jenis]', page).forEach(b => b.onclick = () => {
     if (pilihTabInput(b.dataset.jenis)) return;
     if (b.disabled || F.jenis === b.dataset.jenis) return;
@@ -660,14 +701,14 @@ async function viewInput(params) {
   function bdOk(k) { return !!(k.no && k.komponen && String(k.ket || '').trim().length > 0 && (k.status || (isBd && !k.selesai))); }
   function renderSum() {
     const el = $('#sum'); if (!el) return;
-    const lokLain = isBd && F.lokMode === 'LAIN';
+    const lokLain = F.lokMode === 'LAIN';
     const okSta = lokLain ? String(F.lokasiLain).trim().length >= 3 : isBd ? (F.kmAwal !== '' && F.mAwal !== '') : ['kmAwal', 'mAwal', 'kmAkhir', 'mAkhir'].every(k => F[k] !== '' && F[k] != null);
     const a = (+F.kmAwal) * 1000 + (+F.mAwal), b = isBd ? a : (+F.kmAkhir) * 1000 + (+F.mAkhir);
     const units = F.units.filter(u => u.no).map(u => u.no);
     const kTot = KL().reduce((t, k) => t + (durasi(k) || 0), 0);
     const kOk = KL().every(k => (k.jenis || isBd) && (isBd ? jamValid(k.mulai) && (!k.selesai || durasi(k) > 0) : durasi(k) > 0) && (k.jenis !== BD_JENIS || bdOk(k)));
     const row = (lab, val, ok) => '<div><dt>' + (ok ? ic('check', 's16') : '<i class="dot-empty"></i>') + lab + '</dt><dd>' + val + '</dd></div>';
-    const lok = lokLain ? (okSta ? '<b>' + esc(F.lokasiLain.trim()) + '</b>' : '<span class="muted">Lokasi belum diisi</span>') : okSta ? '<b class="num">STA ' + staR(Math.min(a, b), Math.max(a, b)) + '</b> ' + zonePill(Math.min(a, b), Math.max(a, b)) + (isBd ? '' : '<br><span class="cap">' + (k => k.length > 4 ? k.length + ' segmen · Km ' + k[0] + '–' + k[k.length - 1] : 'Km ' + k.join(', '))(kmList(Math.min(a, b), Math.max(a, b))) + '</span>') : '<span class="muted">STA belum lengkap</span>';
+    const lok = lokLain ? (okSta ? '<b>' + esc(F.lokasiLain.trim()) + '</b>' : '<span class="muted">Lokasi belum diisi</span>') : okSta ? '<b class="num">STA ' + staR(Math.min(a, b), Math.max(a, b)) + '</b> ' + zonePill(Math.min(a, b), Math.max(a, b), F.tanggal) + (isBd ? '' : '<br><span class="cap">' + (k => k.length > 4 ? k.length + ' segmen · Km ' + k[0] + '–' + k[k.length - 1] : 'Km ' + k.join(', '))(kmList(Math.min(a, b), Math.max(a, b))) + '</span>') : '<span class="muted">STA belum lengkap</span>';
     const bdUnits = F.bd.filter(k => k.no).map(k => k.no);
     const bdLengkap = F.bd.length > 0 && kOk;
     const items = isBd ? [
@@ -678,7 +719,7 @@ async function viewInput(params) {
     ] : [
       row('Tanggal & shift', F.tanggal ? esc(fTgl(F.tanggal)) + ' · ' + esc(mLabel('SHIFT', F.shift)) : '<span class="muted">Belum diisi</span>', !!(F.tanggal && F.shift)),
       row('Kategori', F.kategori ? esc(mLabel('KATEGORI', F.kategori)) : '<span class="muted">Belum dipilih</span>', !!F.kategori),
-      row('Lokasi', lok, okSta),
+      row(lokLain ? 'Area' : 'Lokasi', lok, okSta),
       row('Unit', units.length ? esc(units.join(', ')) : '<span class="muted">Belum ada unit</span>', units.length > 0),
       row('Kendala', F.kendala.length ? fMenit(kTot) + ' · ' + F.kendala.length + ' catatan' + (kOk ? '' : '<br><span class="cap" style="color:var(--on-accent-c)">Lengkapi jenis, jam & detail BD</span>') : 'Tidak ada', kOk),
       row('Foto', (F.photos.length + F.fotoLama.length) + ' dari ' + setNum('MAKS_FOTO', 3), true)
@@ -715,7 +756,7 @@ async function viewInput(params) {
     clearErr(n); upd();
     if (!Object.keys(Form.errs).length) $('#fErrTop').innerHTML = '';
   });
-  f.addEventListener('change', e => { const n = e.target.name; if (n === 'tanggal' || n === 'shift') { F[n] = e.target.value; if (n === 'shift' && !isBd) { const j = SHIFT_JAM[F.shift]; if (j) F.kendala.forEach(k => { if (k.auto) { k.mulai = j[0]; k.selesai = j[1]; } }); renderKendala(); } if ((n === 'tanggal' || n === 'shift') && isBd) renderKendala(); upd(); } });
+  f.addEventListener('change', e => { const n = e.target.name; if (n === 'lokasiLain') { F.lokasiLain = e.target.value; clearErr('lokasiLain'); staPrev(); upd(); return; } if (n === 'tanggal' || n === 'shift') { F[n] = e.target.value; if (n === 'shift' && !isBd) { const j = SHIFT_JAM[F.shift]; if (j) F.kendala.forEach(k => { if (k.auto) { k.mulai = j[0]; k.selesai = j[1]; } }); renderKendala(); } if ((n === 'tanggal' || n === 'shift') && isBd) renderKendala(); upd(); } });
   if ($('#kat')) $('#kat').onclick = e => {
     const b = e.target.closest('[data-kat]'); if (!b) return;
     F.kategori = b.dataset.kat;
@@ -723,14 +764,14 @@ async function viewInput(params) {
     clearErr('kategori'); upd();
   };
   function staPrev() {
-    if (isBd && F.lokMode === 'LAIN') { $('#staPrev').textContent = F.lokasiLain.trim() ? 'Lokasi: ' + F.lokasiLain.trim() : 'Lokasi belum diisi'; return; }
+    if (F.lokMode === 'LAIN') { $('#staPrev').textContent = F.lokasiLain.trim() ? F.lokasiLain.trim() : 'Area belum dipilih'; return; }
     const ok = isBd ? (F.kmAwal !== '' && F.mAwal !== '') : ['kmAwal', 'mAwal', 'kmAkhir', 'mAkhir'].every(k => F[k] !== '' && F[k] != null);
     const a = (+F.kmAwal) * 1000 + (+F.mAwal), b = isBd ? a : (+F.kmAkhir) * 1000 + (+F.mAkhir);
     const lo = Math.min(a, b), hi = Math.max(a, b), valid = ok && hi <= 78000 && +F.mAwal <= 999 && (isBd || +F.mAkhir <= 999);
-    const zs = valid ? Array.from(new Set(ZONES.filter(z => z.a < Math.max(hi, lo + 1) && z.b > lo).map(z => z.k))) : [];
+    const zs = valid ? Array.from(new Set(zonesAt(F.tanggal).filter(z => z.a < Math.max(hi, lo + 1) && z.b > lo).map(z => z.k))) : []; // V1.3: segmen versi tanggal laporan
     const kl = valid ? kmList(lo, hi) : [];
     $('#staPrev').textContent = valid ? 'STA ' + staR(lo, hi) + (isBd ? '' : ' · Km ' + (kl.length > 3 ? kl[0] + '–' + kl[kl.length - 1] : kl.join(', '))) + (zs.length ? ' · ' + zs.join(' / ') : '') : 'STA belum lengkap';
-    const mp = $('#staMap'); if (mp) mp.innerHTML = routeMap({ compact: true, mark: valid ? [lo, hi] : null });
+    const mp = $('#staMap'); if (mp) mp.innerHTML = routeMap({ compact: true, mark: valid ? [lo, hi] : null, tgl: F.tanggal });
   }
   // unit
   function renderUnits() {
@@ -780,18 +821,22 @@ async function viewInput(params) {
   function durasi(k) {
     const p = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : -1; }; const a = p(k.mulai), b = p(k.selesai);
     if (a < 0 || b < 0) return null;
+    // V1.3: Laporan BD "Sudah ready" → durasi dari tanggal+jam mulai s/d tanggal+jam ready
+    if (F.jenis === 'BD') { const t1 = tglMulaiBd(k), t2 = tglSelesaiBd(k); if (!t1 || !t2) return null; const m = (Date.UTC(+t2.slice(0, 4), t2.slice(5, 7) - 1, +t2.slice(8, 10)) - Date.UTC(+t1.slice(0, 4), t1.slice(5, 7) - 1, +t1.slice(8, 10))) / 60000 + b - a; return m > 0 ? m : null; }
     // V1.2: BD yang mulai di tanggal lebih awal → durasi sampai jam selesai di tanggal laporan
     const tm = F.jenis === 'BD' ? tglMulaiBd(k) : '';
     if (tm && F.tanggal && tm < F.tanggal) { const hari = Math.round((new Date(F.tanggal) - new Date(tm)) / 864e5); let d = hari * 1440 + b - a; if (d <= 0) d += 1440; return d; }
     return (b - a + 1440) % 1440;
   }
   function tglMulaiBd(k) { return k.tglMulaiSet && k.tglMulai ? k.tglMulai : tglJamShift(F.tanggal, F.shift, k.mulai); }
+  // V1.3: tanggal ready otomatis = tanggal mulai (hari berikutnya bila jam ready < jam mulai), kecuali diubah pengguna
+  function tglSelesaiBd(k) { if (k.tglSelesaiSet && k.tglSelesai) return k.tglSelesai; const t = tglMulaiBd(k); return t && jamValid(k.mulai) && jamValid(k.selesai) && k.selesai < k.mulai ? tglPlus(t, 1) : t; }
   function bdLiveMin(k) { const t = F.jenis === 'BD' ? tglMulaiBd(k) : F.tanggal; if (!t || !jamValid(k.mulai)) return 0; const p = t.split('-'); return Math.max(0, (Date.now() + (window.CLOCK_OFF || 0) - (Date.UTC(+p[0], p[1] - 1, +p[2], +k.mulai.slice(0, 2), +k.mulai.slice(3)) - 7 * 3600e3)) / 60000); }
   function sejak(k) { const t = F.jenis === 'BD' ? tglMulaiBd(k) : F.tanggal; return (t !== F.tanggal ? fTgl(t) + ' ' : '') + esc(k.mulai); }
-  function kPill(k) { return F.jenis !== 'BD' || !(k.status || !k.selesai) ? '' : '<span class="pill ' + (k.status === 'BD' || !k.selesai ? 'p-err' : 'p-ok') + '">' + esc(!k.selesai ? 'Masih BD' : BD_STATUS[k.status]) + '</span>'; }
-  function kDur(k) { const d = durasi(k); return F.jenis === 'BD' && jamValid(k.mulai) && !k.selesai ? '<b style="color:var(--on-error-c)">Berjalan sejak ' + sejak(k) + ' · ' + fDur(bdLiveMin(k)) + '</b>' : d === null ? 'Durasi: —' : 'Durasi: ' + fMenit(d) + (k.selesai < k.mulai ? ' (melewati tengah malam)' : ''); }
+  function kPill(k) { return F.jenis !== 'BD' ? '' : k.kondisi === 'READY' ? '<span class="pill p-ok">Sudah ready</span>' : '<span class="pill p-err">Masih BD</span>'; }
+  function kDur(k) { const d = durasi(k); return F.jenis === 'BD' && jamValid(k.mulai) && k.kondisi !== 'READY' ? '<b style="color:var(--on-error-c)">Berjalan sejak ' + sejak(k) + ' · ' + fDur(bdLiveMin(k)) + '</b>' : d === null ? 'Durasi: —' : 'Durasi: ' + (F.jenis === 'BD' ? fDur(d) + ' (' + fTgl(tglMulaiBd(k)) + ' ' + esc(k.mulai) + ' → ' + fTgl(tglSelesaiBd(k)) + ' ' + esc(k.selesai) + ')' : fMenit(d) + (k.selesai < k.mulai ? ' (melewati tengah malam)' : '')); }
   // perbarui satu baris tanpa merender ulang (fokus tidak pindah saat mengetik jam)
-  function updKRow(row) { const k = KL()[+row.dataset.i]; if (!k) return; const tmi = row.querySelector('[data-k=tglMulai]'); if (tmi && !k.tglMulaiSet) tmi.value = tglMulaiBd(k); row.classList.toggle('ongoing', F.jenis === 'BD' && !k.selesai); const dd = row.querySelector('.kdur'); if (dd) dd.innerHTML = kDur(k); const pp = row.querySelector('.kpill'); if (pp) pp.innerHTML = kPill(k);
+  function updKRow(row) { const k = KL()[+row.dataset.i]; if (!k) return; const tmi = row.querySelector('[data-k=tglMulai]'); if (tmi && !k.tglMulaiSet) tmi.value = tglMulaiBd(k); const tsi = row.querySelector('[data-k=tglSelesai]'); if (tsi) { if (!k.tglSelesaiSet) tsi.value = tglSelesaiBd(k); tsi.min = tglMulaiBd(k); } row.classList.toggle('ongoing', F.jenis === 'BD' && k.kondisi !== 'READY'); const dd = row.querySelector('.kdur'); if (dd) dd.innerHTML = kDur(k); const pp = row.querySelector('.kpill'); if (pp) pp.innerHTML = kPill(k);
     const tot = KL().reduce((s, x) => s + (durasi(x) || 0), 0); $('#kendTot').textContent = tot ? 'Total ' + fMenit(tot) : ''; }
   function renderKendala() {
     const unitOpts = F.units.filter(u => u.no).map(u => u.no);
@@ -811,17 +856,27 @@ async function viewInput(params) {
         '<label class="field sm"><span>Komponen yang rusak <b class="req">*</b></span><select class="in" data-k="komponen"><option value="">Pilih komponen</option>' + M('KOMPONEN_BD').map(c => '<option' + (c.k === k.komponen ? ' selected' : '') + ' value="' + esc(c.k) + '">' + esc(c.l) + '</option>').join('') + '</select></label>' +
         '<label class="field sm"><span>Uraian kerusakan <b class="req">*</b> <span class="cap num" style="float:right">' + String(k.ket || '').length + ' / 300</span></span><textarea class="in" rows="2" maxlength="300" data-k="ket" placeholder="Contoh: Selang hidrolik lift cylinder kiri pecah, oli bocor, blade tidak bisa naik">' + esc(k.ket || '') + '</textarea></label>' +
         '<label class="field sm"><span>Tindakan / perbaikan (opsional)</span><input class="in" maxlength="200" data-k="tindakan" value="' + esc(k.tindakan || '') + '" placeholder="Contoh: Ganti selang oleh mekanik, unit ditarik ke workshop"></label>' +
-        (F.jenis === 'BD' ? '<div class="banner err bd-ongo" style="margin:0">' + ic('clock') + '<span><b>Unit masih BD</b> — durasi dihitung terus sampai unit ditandai <b>Unit ready</b> di Historical BD. Isi jam selesai bila unit sudah normal.</span></div>' : '') +
-          ('<div class="field sm bd-stfield"><span>Status unit di akhir shift <b class="req">*</b></span><div class="grid2 tight" role="radiogroup">' +
-        Object.keys(BD_STATUS).map(st => '<button type="button" class="chip" role="radio" data-st="' + st + '" aria-pressed="' + (k.status === st) + '" aria-checked="' + (k.status === st) + '"><span>' + BD_STATUS[st] + '</span>' + (k.status === st ? ic('check', 's16') : '') + '</button>').join('') + '</div>' +
-        (k.status === 'BD' && F.jenis !== 'BD' ? '<span class="cap">Isi jam selesai = jam akhir shift. Shift berikutnya mencatat lanjutan BD unit ini.</span>' : '') + '</div>') + '</div>' : '';
-      return '<div class="sub' + (isBd ? ' is-bd' : '') + (F.jenis === 'BD' && !k.selesai ? ' ongoing' : '') + '" data-i="' + i + '">' + (F.jenis === 'BD'
+        (F.jenis === 'BD'
+          // V1.3: Laporan BD — kondisi sekarang: Masih BD (berjalan) atau Sudah ready (tanggal & jam ready, boleh jauh di masa lalu)
+          ? '<div class="field sm bd-stfield"><span>Kondisi unit sekarang <b class="req">*</b></span><div class="grid2 tight" role="radiogroup" aria-label="Kondisi unit sekarang">' +
+            [['BD', 'Masih BD'], ['READY', 'Sudah ready']].map(x => '<button type="button" class="chip" role="radio" data-kond="' + x[0] + '" aria-pressed="' + ((k.kondisi || 'BD') === x[0]) + '" aria-checked="' + ((k.kondisi || 'BD') === x[0]) + '"><span>' + x[1] + '</span>' + ((k.kondisi || 'BD') === x[0] ? ic('check', 's16') : '') + '</button>').join('') + '</div></div>' +
+            (k.kondisi === 'READY'
+              ? '<div class="grid2 tight"><label class="field sm"><span>Tanggal ready <b class="req">*</b></span><input class="in" type="date" data-k="tglSelesai" value="' + esc(tglSelesaiBd(k)) + '" min="' + esc(tglMulaiBd(k)) + '" max="' + todayWIB() + '"></label>' +
+                '<label class="field sm"><span>Jam ready <b class="req">*</b></span>' + jamIn('data-k="selesai" aria-label="Jam unit ready, format JJ:MM"', k.selesai) + '</label></div>'
+              : '<div class="banner err bd-ongo" style="margin:0">' + ic('clock') + '<span><b>Unit masih BD</b> — durasi dihitung terus sampai unit ditandai <b>Unit ready</b> di Historical BD. Pilih <b>Sudah ready</b> bila unit sudah normal (untuk BD lama, isi tanggal ready-nya).</span></div>')
+          : '<div class="field sm bd-stfield"><span>Status unit di akhir shift <b class="req">*</b></span><div class="grid2 tight" role="radiogroup">' +
+            Object.keys(BD_STATUS).map(st => '<button type="button" class="chip" role="radio" data-st="' + st + '" aria-pressed="' + (k.status === st) + '" aria-checked="' + (k.status === st) + '"><span>' + BD_STATUS[st] + '</span>' + (k.status === st ? ic('check', 's16') : '') + '</button>').join('') + '</div>' +
+            (k.status === 'BD' ? '<span class="cap">Isi jam selesai = jam akhir shift. Shift berikutnya mencatat lanjutan BD unit ini.</span>' : '') + '</div>') + '</div>' : '';
+      return '<div class="sub' + (isBd ? ' is-bd' : '') + (F.jenis === 'BD' && k.kondisi !== 'READY' ? ' ongoing' : '') + '" data-i="' + i + '">' + (F.jenis === 'BD'
         ? '<div class="row between"><b class="l-md">' + tile('wrench', 'red', 'soft', 'sm') + ' Unit BD ' + (i + 1) + (k.no ? ' · ' + esc(k.no) : '') + '</b>' + '<span class="kpill">' + kPill(k) + '</span></div>'
         : (k.auto ? '<div class="auto-note">' + ic('link', 's16') + '<span><b>Otomatis</b> · ' + esc(k.no) + ' masih BD' + (k.sejak ? ' sejak ' + fJamTgl(k.sejak) : '') + (k.refBd ? '. Pilih <b>Sudah normal</b> bila unit ready di shift ini — BD berjalan ditutup otomatis pada jam selesai.' : '.') + '</span></div>' : '') +
           '<label class="field sm"><span>Jenis kendala</span><select class="in" data-k="jenis"' + (k.auto ? ' disabled' : '') + '><option value="">Pilih jenis</option>' + M('KENDALA').map(j => '<option' + (j.k === k.jenis ? ' selected' : '') + ' value="' + esc(j.k) + '">' + esc(j.l) + '</option>').join('') + '</select></label>') +
         (F.jenis === 'BD' ? unitSel : '') +
-        (F.jenis === 'BD' ? '<label class="field sm"><span>Tanggal mulai BD <small class="muted" style="font-weight:500">(boleh jauh sebelum tanggal laporan)</small></span><input class="in" type="date" data-k="tglMulai" value="' + esc(tglMulaiBd(k)) + '" max="' + esc(tglPlus(F.tanggal || todayWIB(), SHIFT_JAM[F.shift] && SHIFT_JAM[F.shift][1] < SHIFT_JAM[F.shift][0] ? 1 : 0)) + '"></label>' : '') +
-        '<div class="grid2 tight"><label class="field sm"><span>Jam mulai <b class="req">*</b></span>' + jamIn('data-k="mulai" aria-label="Jam mulai, format JJ:MM"', k.mulai) + '</label><label class="field sm"><span>Jam selesai' + (F.jenis === 'BD' ? ' <small class="muted" style="font-weight:500">(kosong = masih BD)</small>' : ' <b class="req">*</b>') + '</span>' + jamIn('data-k="selesai" aria-label="Jam selesai, format JJ:MM"', k.selesai) + '</label></div>' +
+        (F.jenis === 'BD'
+          ? '<p class="l-sm bd-mulai-h">' + ic('calendar', 's16') + ' Mulai breakdown <span class="cap" style="font-weight:500">— boleh jauh sebelum tanggal laporan (BD lama yang belum diinput)</span></p>' +
+            '<div class="grid2 tight"><label class="field sm"><span>Tanggal mulai BD <b class="req">*</b></span><input class="in" type="date" data-k="tglMulai" value="' + esc(tglMulaiBd(k)) + '" max="' + esc(tglPlus(F.tanggal || todayWIB(), SHIFT_JAM[F.shift] && SHIFT_JAM[F.shift][1] < SHIFT_JAM[F.shift][0] ? 1 : 0)) + '"></label>' +
+            '<label class="field sm"><span>Jam mulai <b class="req">*</b></span>' + jamIn('data-k="mulai" aria-label="Jam mulai breakdown, format JJ:MM"', k.mulai) + '</label></div>'
+          : '<div class="grid2 tight"><label class="field sm"><span>Jam mulai <b class="req">*</b></span>' + jamIn('data-k="mulai" aria-label="Jam mulai, format JJ:MM"', k.mulai) + '</label><label class="field sm"><span>Jam selesai <b class="req">*</b></span>' + jamIn('data-k="selesai" aria-label="Jam selesai, format JJ:MM"', k.selesai) + '</label></div>') +
         (F.jenis === 'BD' ? '' : unitSel) + bdBox +
         (isBd ? '' : '<label class="field sm"><span>Keterangan (opsional)</span><input class="in" maxlength="300" data-k="ket" value="' + esc(k.ket || '') + '" placeholder="Contoh: hujan lebat, jalan licin"></label>') +
         '<div class="row between"><span class="cap num kdur">' + kDur(k) + '</span>' +
@@ -835,7 +890,8 @@ async function viewInput(params) {
     const row = e.target.closest('[data-i]'); if (!row) return;
     KL()[+row.dataset.i][e.target.dataset.k] = e.target.value;
     if (e.target.dataset.k === 'tglMulai') KL()[+row.dataset.i].tglMulaiSet = true; // diubah pengguna → tidak mengikuti aturan shift lagi
-    if (e.target.classList.contains('jam') || e.target.dataset.k === 'tglMulai') { clearErr('kendala.' + row.dataset.i); updKRow(row); upd(); return; }
+    if (e.target.dataset.k === 'tglSelesai') KL()[+row.dataset.i].tglSelesaiSet = true;
+    if (e.target.classList.contains('jam') || e.target.dataset.k === 'tglMulai' || e.target.dataset.k === 'tglSelesai') { clearErr('kendala.' + row.dataset.i); updKRow(row); upd(); return; }
     if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') { upd(); return; }
     clearErr('kendala.' + row.dataset.i); renderKendala(); upd();
   });
@@ -846,6 +902,8 @@ async function viewInput(params) {
     if (e.target.dataset.k === 'ket' && e.target.tagName === 'TEXTAREA') { const c = e.target.closest('label').querySelector('.cap'); if (c) c.textContent = e.target.value.length + ' / 300'; }
   });
   $('#kendala').addEventListener('click', e => {
+    const kd0 = e.target.closest('[data-kond]');
+    if (kd0) { const i = +kd0.closest('[data-i]').dataset.i, k = KL()[i]; k.kondisi = kd0.dataset.kond; k.status = k.kondisi === 'READY' ? 'RFU' : 'BD'; if (k.kondisi === 'BD') { k.selesai = ''; k.tglSelesai = ''; k.tglSelesaiSet = false; } clearErr('kendala.' + i); renderKendala(); upd(); return; }
     const st = e.target.closest('[data-st]');
     if (st) { const i = +st.closest('[data-i]').dataset.i; KL()[i].status = st.dataset.st; clearErr('kendala.' + i); renderKendala(); upd(); return; }
     const d = e.target.closest('[data-del]'); if (!d) return; const kd = KL()[+d.dataset.del]; if (kd && kd.auto) (F.bdSkip = F.bdSkip || []).push(kd.no); KL().splice(+d.dataset.del, 1); renderKendala(); upd();
@@ -893,19 +951,24 @@ async function viewInput(params) {
     else if (!F.editId && F.tanggal < todayWIB(-setNum('MUNDUR_HARI', 2))) e.tanggal = 'Tanggal maksimal ' + setNum('MUNDUR_HARI', 2) + ' hari ke belakang.';
     if (!F.shift) e.shift = 'Pilih shift.';
     if (!isBd && !F.kategori) e.kategori = 'Pilih kategori aktivitas.';
-    if (isBd && F.lokMode === 'LAIN' && String(F.lokasiLain).trim().length < 3) e.lokasiLain = 'Tulis lokasi unit (minimal 3 huruf).';
-    [['kmAwal', 78, 'Km 0–78.'], ['kmAkhir', 78, 'Km 0–78.'], ['mAwal', 999, 'Meter 0–999.'], ['mAkhir', 999, 'Meter 0–999.']].filter(x => !(isBd && F.lokMode === 'LAIN') && (!isBd || x[0].indexOf('Akhir') < 0)).forEach(x => {
+    if (F.lokMode === 'LAIN' && String(F.lokasiLain).trim().length < 3) e.lokasiLain = F.lokasiLain.trim() ? 'Nama area minimal 3 huruf.' : (isBd ? 'Pilih atau ketik lokasi unit.' : 'Pilih atau ketik area pekerjaan.');
+    [['kmAwal', 78, 'Km 0–78.'], ['kmAkhir', 78, 'Km 0–78.'], ['mAwal', 999, 'Meter 0–999.'], ['mAkhir', 999, 'Meter 0–999.']].filter(x => F.lokMode !== 'LAIN' && (!isBd || x[0].indexOf('Akhir') < 0)).forEach(x => {
       const v = F[x[0]]; if (v === '' || v == null || isNaN(+v) || +v < 0 || +v > x[1]) e[x[0]] = x[2];
     });
-    if (!(isBd && F.lokMode === 'LAIN') && !e.kmAwal && !e.kmAkhir && !e.mAwal && !e.mAkhir && Math.max(+F.kmAwal * 1000 + +F.mAwal, isBd ? 0 : +F.kmAkhir * 1000 + +F.mAkhir) > 78000) e[isBd ? 'mAwal' : 'mAkhir'] = 'STA tertinggi 78+000.';
+    if (F.lokMode !== 'LAIN' && !e.kmAwal && !e.kmAkhir && !e.mAwal && !e.mAkhir && Math.max(+F.kmAwal * 1000 + +F.mAwal, isBd ? 0 : +F.kmAkhir * 1000 + +F.mAkhir) > 78000) e[isBd ? 'mAwal' : 'mAkhir'] = 'STA tertinggi 78+000.';
     if (isBd && !F.bd.length) e.kendala = 'Tambahkan minimal satu unit breakdown.';
     if (!isBd && !F.units.length) e.units = 'Tambahkan minimal satu unit.';
     if (!isBd) F.units.forEach((u, i) => { if (!u.tipe) e['units.' + i] = 'Pilih tipe unit.'; else if (!u.no) e['units.' + i] = 'Pilih No. unit.'; });
     KL().forEach((k, i) => {
+      if (isBd) { k.jenis = BD_JENIS; k.kondisi = k.kondisi || (k.selesai && k.status !== 'BD' ? 'READY' : 'BD'); k.status = k.kondisi === 'READY' ? 'RFU' : 'BD'; if (k.kondisi === 'BD') k.selesai = ''; }
       const d = durasi(k);
-      if (isBd) k.jenis = BD_JENIS;
+      const readyMs = isBd && k.kondisi === 'READY' && jamValid(k.selesai) ? (t => Date.UTC(+t.slice(0, 4), t.slice(5, 7) - 1, +t.slice(8, 10), +k.selesai.slice(0, 2), +k.selesai.slice(3)) - 7 * 3600e3)(tglSelesaiBd(k)) : 0;
       if (!k.jenis) e['kendala.' + i] = 'Pilih jenis kendala.';
       else if (isBd && !jamValid(k.mulai)) e['kendala.' + i] = 'Isi jam mulai breakdown (format JJ:MM, mis. 07:30).';
+      else if (isBd && k.kondisi === 'READY' && !jamValid(k.selesai)) e['kendala.' + i] = 'Isi jam unit ready (format JJ:MM, mis. 15:30).';
+      else if (isBd && k.kondisi === 'READY' && !d) e['kendala.' + i] = 'Waktu ready harus sesudah mulai BD.';
+      else if (isBd && readyMs > Date.now() + (window.CLOCK_OFF || 0) + 10 * 60e3) e['kendala.' + i] = 'Waktu ready tidak boleh di masa depan.';
+      else if (isBd && d > 366 * 1440) e['kendala.' + i] = 'Durasi BD lebih dari 1 tahun. Periksa tanggal mulai dan ready.';
       else if (k.selesai && !jamValid(k.selesai)) e['kendala.' + i] = 'Jam selesai tidak valid (format JJ:MM).';
       else if (!isBd && (!jamValid(k.mulai) || !jamValid(k.selesai))) e['kendala.' + i] = 'Jam mulai dan jam selesai wajib diisi berpasangan (format JJ:MM).';
       else if (k.selesai && !d) e['kendala.' + i] = 'Durasi kendala harus lebih dari 0 menit.';
@@ -935,8 +998,9 @@ async function viewInput(params) {
     }
     $('#fErrTop').innerHTML = '';
     const payload = { idKlien: F.idKlien, tanggal: F.tanggal, shift: F.shift, kategori: isBd ? LAP_BD : F.kategori, kmAwal: +F.kmAwal, mAwal: +F.mAwal, kmAkhir: isBd ? +F.kmAwal : +F.kmAkhir, mAkhir: isBd ? +F.mAwal : +F.mAkhir,
-      units: isBd ? [] : F.units.map(u => ({ tipe: u.tipe, no: u.no })), kendala: KL().map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: String(k.ket || '').trim(), komponen: k.komponen || '', tindakan: String(k.tindakan || '').trim(), status: isBd && !k.selesai ? 'BD' : (k.status || ''), tglMulai: isBd ? tglMulaiBd(k) : '', refBd: !isBd && k.refBd ? k.refBd : '' })), keterangan: F.keterangan.trim() };
-    if (isBd) { payload.jenisLap = 'BD'; if (F.lokMode === 'LAIN') { payload.lokasiLain = String(F.lokasiLain).trim(); payload.kmAwal = payload.mAwal = payload.kmAkhir = payload.mAkhir = ''; } }
+      units: isBd ? [] : F.units.map(u => ({ tipe: u.tipe, no: u.no })), kendala: KL().map(k => ({ jenis: k.jenis, mulai: k.mulai, selesai: k.selesai, no: k.no, ket: String(k.ket || '').trim(), komponen: k.komponen || '', tindakan: String(k.tindakan || '').trim(), status: isBd && !k.selesai ? 'BD' : (k.status || ''), tglMulai: isBd ? tglMulaiBd(k) : '', tglSelesai: isBd && k.selesai ? tglSelesaiBd(k) : '', refBd: !isBd && k.refBd ? k.refBd : '' })), keterangan: F.keterangan.trim() };
+    if (isBd) payload.jenisLap = 'BD';
+    if (F.lokMode === 'LAIN') { payload.lokasiLain = String(F.lokasiLain).trim().replace(/\s+/g, ' '); payload.kmAwal = payload.mAwal = payload.kmAkhir = payload.mAkhir = ''; } // V1.3: juga laporan harian
     if (F.editId) payload.id = F.editId;
     const item = { k: F.idKlien, type: F.editId ? 'update' : 'save', payload, photos: F.photos.map(p => ({ k: p.k, data: p.data })), status: 'pending', created: Date.now(), id: null };
     if (F.editId) item.editOf = F.editId;
@@ -944,7 +1008,7 @@ async function viewInput(params) {
     await Outbox.add(item);
     await Form.clear();
     toast(navigator.onLine ? (wasEdit ? 'Perubahan dikirim...' : isBd ? 'Laporan BD dikirim...' : 'Laporan dikirim...') : 'Tidak ada sinyal. Laporan disimpan di perangkat dan dikirim otomatis.', navigator.onLine ? 'info' : 'warn', 2500);
-    if (wasEdit) go(App.rc === 'ADM' ? 'rekap' : 'mine'); else { viewInput({}); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    if (wasEdit) go(App.rc === 'ADM' ? 'rekap' : 'mine'); else if (App.route === 'input') { viewInput({}); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   };
   $('#fReset').onclick = async () => {
     if (F.editId) { await Form.clear(); go(App.rc === 'ADM' ? 'rekap' : 'mine'); return; }
@@ -980,12 +1044,13 @@ async function viewMine() {
   const s = Session.get();
   const m = mineGet();
   const box = await Outbox.list();
+  if (App.route !== 'mine') return; // V1.3: pengguna sudah pindah menu selama antrean dibaca — jangan menimpa halaman baru
   const editJam = m.editJam || setNum('EDIT_JAM', 24);
   const pend = box.map(it => {
     const p = it.payload, a = p.kmAwal * 1000 + p.mAwal, b = p.kmAkhir * 1000 + p.mAkhir;
     return '<article class="card lcard" style="border-left:4px solid var(--accent)"><div class="row between"><h3>' + fTgl(p.tanggal) + ' · ' + esc(p.shift) + '</h3>' +
       (it.status === 'error' ? '<span class="pill p-err">Gagal kirim</span>' : '<span class="pill p-warn">' + ic('upload', 's16') + ' Menunggu kirim</span>') + '</div>' +
-      '<p class="meta"><b style="color:var(--text)">' + esc(p.kategori) + '</b> · <span class="sta">STA ' + staR(Math.min(a, b), Math.max(a, b)) + '</span>' + (it.type === 'update' ? ' · perubahan ' + esc(p.id) : '') + '</p>' +
+      '<p class="meta"><b style="color:var(--text)">' + esc(p.kategori) + '</b> · <span class="sta">' + (p.lokasiLain ? esc(p.lokasiLain) : 'STA ' + staR(Math.min(a, b), Math.max(a, b))) + '</span>' + (it.type === 'update' ? ' · perubahan ' + esc(p.id) : '') + '</p>' +
       (it.err ? '<div class="ferr">' + esc(it.err) + '</div>' : '') + '<div class="acts"><button class="btn btn-sm btn-sec" data-act="sync">Lihat antrean</button></div></article>';
   }).join('');
   const rows = m.rows;
@@ -1084,50 +1149,74 @@ async function showDetail(r, opt) {
 // ================================================================ RIWAYAT PER KM
 const _kmCache = {};
 function _kmCacheClear() { Object.keys(_kmCache).forEach(k => delete _kmCache[k]); }
-const KmView = { dari: '', sampai: '' }; // V1.2 b2: periode Historical Maintenance (kosong = aktivitas terbaru)
+const KmView = { dari: '', sampai: '', mode: '', area: null }; // V1.2 b2: periode (kosong = terbaru); V1.3: mode km | area
 function viewKm(params) {
   const last = params.km != null ? +params.km : LS.get('lastKm', 0);
+  // V1.3: mode "Area di luar jalan" untuk laporan harian tanpa STA (Workshop, CSA, Waterfill, Parking Bay, dst.)
+  if (params.area) { KmView.mode = 'area'; KmView.area = params.area; } else if (params.km != null) KmView.mode = 'km';
+  if (!KmView.mode) KmView.mode = LS.get('kmMode', 'km');
+  if (KmView.area == null) KmView.area = LS.get('lastArea', '');
+  const areas = Array.from(new Set(M('GRAVEL_TITIK', true).map(m => m.k).concat(window.Review && Review.hasDs() ? Review.areaList() : []).concat(KmView.area ? [KmView.area] : []))).sort((a, b) => a.localeCompare(b, 'id'));
+  const sv = segAt(), zr = zoneRanges();
   const page = shell('km',
     '<section class="card"><div class="card-h"><h2 class="t-md">' + ic('map', 's16') + ' Denah rute Tuhup – CHPP</h2><span class="cap" id="kZone"></span></div>' +
     '<div class="rm-scroll" id="kMap"></div>' +
-    '<div class="rm-legend">' + ['UHR', 'SHR', 'LNR'].map(z => '<span><i style="background:' + ZONE_STYLE[z].bg + '"></i>' + z + ' · ' + ZONES.filter(x => x.k === z).map(x => (x.a === 700 ? '0+700' : x.a / 1000) + '–' + (x.b === 700 ? '0+700' : x.b / 1000)).join(', ') + '</span>').join('') +
-    '<span>Ketuk denah untuk memilih Km · posisi jembatan & junction perkiraan dari peta</span></div></section>' +
-    '<div class="km-layout"><aside class="km-side"><section class="card"><span class="l-md">Pilih Segmen Km (0 – 78)</span><div class="stepper" style="margin-top:8px">' +
+    '<div class="rm-legend">' + ['UHR', 'SHR', 'LNR'].filter(z => zr[z]).map(z => '<span><i style="background:' + ZONE_STYLE[z].bg + '"></i>' + z + ' · ' + zr[z] + '</span>').join('') +
+    '<span>' + (sv.mulai > '2000-01-01' ? 'Segmen berlaku sejak ' + fTgl(sv.mulai) + ' · ' : '') + 'Ketuk denah untuk memilih Km · posisi jembatan & junction perkiraan dari peta</span></div></section>' +
+    '<div class="km-layout"><aside class="km-side"><section class="card"><div class="seg km-mode" role="group" aria-label="Jenis lokasi" style="width:100%;margin-bottom:12px">' +
+    [['km', 'Km jalan hauling'], ['area', 'Area di luar jalan']].map(x => '<button type="button" data-kmode="' + x[0] + '" aria-pressed="' + (KmView.mode === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
+    '<div id="kModeKm"' + (KmView.mode === 'km' ? '' : ' hidden') + '><span class="l-md">Pilih Segmen Km (0 – 78)</span><div class="stepper" style="margin-top:8px">' +
     '<button class="btn btn-sec" id="kMin" aria-label="Kurangi Km">' + ic('minus', 's24') + '</button>' +
     '<input class="in num" id="kIn" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="78" value="' + last + '" aria-label="Nomor Km">' +
-    '<button class="btn btn-sec" id="kPlus" aria-label="Tambah Km">' + ic('plus', 's24') + '</button></div>' +
+    '<button class="btn btn-sec" id="kPlus" aria-label="Tambah Km">' + ic('plus', 's24') + '</button></div></div>' +
+    '<div id="kModeArea"' + (KmView.mode === 'area' ? '' : ' hidden') + '><label class="field"><span>Area di luar jalan</span><select class="in" id="kArea" data-combo data-combo-free data-ph="Pilih atau ketik area" aria-label="Area di luar jalan">' +
+    '<option value="">Pilih area…</option>' + areas.map(a => '<option value="' + esc(a) + '"' + (normArea(a) === normArea(KmView.area) ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></label></div>' +
     '<button class="btn btn-primary btn-block" id="kGo" style="margin-top:12px">Tampilkan aktivitas</button></section>' +
-    '<section class="card"><div class="filters km-period" id="kPer">' + periodField(KmView.dari, KmView.sampai, { terbaru: true }) + '</div></section>' +
-    '<p class="cap" id="kCap" style="margin:12px 0 0" aria-live="polite"></p><p class="cap desk-only" style="margin:8px 0 0">Satu aktivitas tampil di setiap Km yang dilewati. Ketuk kartu untuk detail &amp; foto.</p></aside><div class="cards" id="kList"></div></div>');
-  const inp = $('#kIn');
+    '<section class="card fbar" aria-label="Periode Historical Maintenance"><div class="filters km-period" id="kPer">' + periodField(KmView.dari, KmView.sampai, { terbaru: true }) + '</div></section>' +
+    '<p class="cap" id="kCap" style="margin:12px 0 0" aria-live="polite"></p><p class="cap desk-only" style="margin:8px 0 0">Satu aktivitas tampil di setiap Km yang dilewati. Laporan di area luar jalan tidak punya Km — pilih <b>Area di luar jalan</b>. Ketuk kartu untuk detail &amp; foto.</p></aside><div class="cards" id="kList"></div></div>');
+  const inp = $('#kIn'), sel = $('#kArea');
   const clamp = v => Math.max(0, Math.min(78, Math.round(+v || 0)));
-  const map = () => { const km = clamp(inp.value); $('#kMap').innerHTML = routeMap({ onKm: true, mark: [km * 1000, km * 1000 + 999] }); $('#kZone').innerHTML = 'Km ' + km + ' ' + zonePill(km * 1000 + 1); };
-  const show = () => { const km = clamp(inp.value); inp.value = km; LS.set('lastKm', km); map(); loadKm(km); };
-  $('#kMap').onclick = e => { const h = e.target.closest('[data-km]'); if (!h) return; inp.value = h.dataset.km; show(); };
+  const map = () => {
+    if (KmView.mode === 'area') { $('#kMap').innerHTML = routeMap({ onKm: true }); $('#kZone').innerHTML = ic('pin', 's16') + ' ' + esc(KmView.area || 'Pilih area'); return; }
+    const km = clamp(inp.value); $('#kMap').innerHTML = routeMap({ onKm: true, mark: [km * 1000, km * 1000 + 999] }); $('#kZone').innerHTML = 'Km ' + km + ' ' + zonePill(km * 1000 + 1);
+  };
+  const show = () => {
+    if (KmView.mode === 'area') { KmView.area = sel.value; LS.set('lastArea', KmView.area); map(); loadKm({ area: KmView.area }); return; }
+    const km = clamp(inp.value); inp.value = km; LS.set('lastKm', km); map(); loadKm({ km });
+  };
+  const setMode = m => { KmView.mode = m; LS.set('kmMode', m); $$('[data-kmode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kmode === m)); $('#kModeKm').hidden = m !== 'km'; $('#kModeArea').hidden = m !== 'area'; show(); };
+  $$('[data-kmode]').forEach(b => b.onclick = () => { if (KmView.mode !== b.dataset.kmode) setMode(b.dataset.kmode); });
+  $('#kMap').onclick = e => { const h = e.target.closest('[data-km]'); if (!h) return; inp.value = h.dataset.km; if (KmView.mode !== 'km') setMode('km'); else show(); };
   const step = d => { inp.value = clamp(+inp.value + d); show(); };
   $('#kMin').onclick = () => step(-1); $('#kPlus').onclick = () => step(1);
   $('#kGo').onclick = show;
+  sel.addEventListener('change', show);
   $('#kPer').addEventListener('change', e => { if (!e.target.name) return; KmView[e.target.name] = e.target.value; clearTimeout(KmView.t); KmView.t = setTimeout(show, 0); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') show(); });
-  $('#kList').onclick = e => { const c = e.target.closest('[data-id]'); if (!c) return; const r = (_kmCache[c.dataset.km + '|' + KmView.dari + '|' + KmView.sampai] || { rows: [] }).rows.find(x => x[DS.id] === c.dataset.id); if (r) showDetail(r); };
+  $('#kList').onclick = e => { const c = e.target.closest('[data-id]'); if (!c) return; const r = (_kmCache[c.dataset.ck] || { rows: [] }).rows.find(x => x[DS.id] === c.dataset.id); if (r) showDetail(r); };
   show();
   void page;
 }
-async function loadKm(km) {
-  const list = $('#kList'), cap = $('#kCap'), ck = km + '|' + KmView.dari + '|' + KmView.sampai, per = !!(KmView.dari || KmView.sampai);
+async function loadKm(q) {
+  const area = q.area != null ? String(q.area).trim() : '', km = q.km;
+  const list = $('#kList'), cap = $('#kCap'), per = !!(KmView.dari || KmView.sampai);
+  const ck = (area ? 'A:' + normArea(area) : km) + '|' + KmView.dari + '|' + KmView.sampai;
+  const tempat = area ? 'di area ' + area : 'yang melewati Km ' + km;
+  if (q.area != null && !area) { cap.textContent = ''; list.innerHTML = '<div class="card"><div class="empty">' + ic('pin') + '<h3>Pilih area</h3><p class="b-md">Pilih atau ketik nama area di luar jalan hauling, mis. Workshop Haju atau Waterfill 42.</p></div></div>'; return; }
+  const current = () => { const ki = $('#kIn'); return App.route === 'km' && !!ki && ck === (KmView.mode === 'area' ? 'A:' + normArea(KmView.area) : Math.max(0, Math.min(78, +ki.value || 0))) + '|' + KmView.dari + '|' + KmView.sampai; };
   const render = d => {
-    if (!list || App.route !== 'km') return;
-    cap.textContent = d.rows.length ? d.rows.length + (per ? ' aktivitas ' + fTgl(KmView.dari) + ' – ' + fTgl(KmView.sampai) : ' aktivitas terbaru') + ' yang melewati Km ' + km + (d.total > d.rows.length ? ' (dari ' + d.total + ')' : '') : '';
-    list.innerHTML = d.rows.length ? d.rows.map(r => '<article class="card lcard click" tabindex="0" role="button" data-id="' + esc(r[DS.id]) + '" data-km="' + km + '"><div class="lc-head">' + catTile(r[DS.kat], 'soft', 'lg') + '<div><div class="row between wrap" style="align-items:flex-start"><h3>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.shift]) + '</h3><span class="pill p-info">' + esc(mLabel('KATEGORI', r[DS.kat])) + '</span></div>' + lapCardBody(r, { gl: true }).replace(/<p class="meta"><b[^<]*<\/b> · /, '<p class="meta">') + '</div></div></article>').join('')
-      : '<div class="card"><div class="empty">' + ic('pin') + '<h3>Belum ada aktivitas</h3><p class="b-md">Tidak ada aktivitas aktif yang melewati Km ' + km + (per ? ' pada periode ini' : '') + '.</p></div></div>';
+    if (!list || !current()) return;
+    cap.textContent = d.rows.length ? d.rows.length + (per ? ' aktivitas ' + fTgl(KmView.dari) + ' – ' + fTgl(KmView.sampai) : ' aktivitas terbaru') + ' ' + tempat + (d.total > d.rows.length ? ' (dari ' + d.total + ')' : '') : '';
+    list.innerHTML = d.rows.length ? d.rows.map(r => '<article class="card lcard click" tabindex="0" role="button" data-id="' + esc(r[DS.id]) + '" data-ck="' + esc(ck) + '"><div class="lc-head">' + catTile(r[DS.kat], 'soft', 'lg') + '<div><div class="row between wrap" style="align-items:flex-start"><h3>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.shift]) + '</h3><span class="pill p-info">' + esc(mLabel('KATEGORI', r[DS.kat])) + '</span></div>' + lapCardBody(r, { gl: true }).replace(/<p class="meta"><b[^<]*<\/b> · /, '<p class="meta">') + '</div></div></article>').join('')
+      : '<div class="card"><div class="empty">' + ic('pin') + '<h3>Belum ada aktivitas</h3><p class="b-md">Tidak ada aktivitas aktif ' + esc(tempat) + (per ? ' pada periode ini' : '') + '.</p></div></div>';
   };
-  // Peninjau/Admin: dihitung lokal dari dataset (tanpa server)
-  if (CAN.ds(App.rc) && window.Review && Review.hasDs()) { const d = Review.kmHistory(km, setNum('RIWAYAT_N', 15), KmView.dari, KmView.sampai); _kmCache[ck] = d; render(d); return; }
+  // Unit Head/Section Head/Admin (dan akun berizin Dashboard): dihitung lokal dari dataset (tanpa server)
+  if (CAN.ds(App.rc) && window.Review && Review.hasDs()) { const d = Review.kmHistory(km, setNum('RIWAYAT_N', 15), KmView.dari, KmView.sampai, area); _kmCache[ck] = d; render(d); return; }
   const c = _kmCache[ck];
   if (c) render(c); else list.innerHTML = [1, 2, 3].map(() => '<div class="card"><div class="sk" style="height:20px;width:55%"></div><div class="sk" style="height:14px;width:85%;margin-top:12px"></div><div class="sk" style="height:14px;width:60%;margin-top:8px"></div></div>').join('');
   if (c && Date.now() - c.t < 60000) return;
-  try { const d = await api('km.history', { km, dari: KmView.dari, sampai: KmView.sampai }); d.t = Date.now(); _kmCache[ck] = d; if (+$('#kIn').value === km && ck === km + '|' + KmView.dari + '|' + KmView.sampai) render(d); }
-  catch (e) { if (!c) list.innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(e.message) + '</span></div>'; }
+  try { const d = await api('km.history', area ? { area, dari: KmView.dari, sampai: KmView.sampai } : { km, dari: KmView.dari, sampai: KmView.sampai }); d.t = Date.now(); _kmCache[ck] = d; render(d); }
+  catch (e) { if (!c && current()) list.innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(e.message) + '</span></div>'; }
 }
 
 // ================================================================ HISTORICAL BD
@@ -1141,9 +1230,8 @@ async function viewBd(params) {
   V.lim = 30; V.ulim = 6;
   const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
   shell('bd',
-    '<div class="bd-top"><div class="qchips" role="group" aria-label="Status unit">' + [['', 'Semua'], ['BD', 'Masih BD'], ['RFU', 'Normal']].map(x => '<button type="button" data-qst="' + x[0] + '" aria-pressed="' + (V.st === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
-    '<button type="button" class="btn btn-sm btn-sec bd-ftog" id="bdFT" aria-expanded="false" aria-controls="bdFC">' + ic('filter', 's16') + ' <span id="bdFTl">Filter</span></button></div>' +
-    '<section class="card bd-fcard" id="bdFC" data-open="false"><div class="filters" id="bdF">' +
+    '<div class="bd-top"><div class="qchips" role="group" aria-label="Status unit">' + [['', 'Semua'], ['BD', 'Masih BD'], ['RFU', 'Normal']].map(x => '<button type="button" data-qst="' + x[0] + '" aria-pressed="' + (V.st === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
+    '<section class="card fbar" id="bdFC" aria-label="Filter Historical BD"><div class="filters" id="bdF">' +
     periodField(V.dari, V.sampai) +
     '<label class="field"><span>Tipe unit</span><select class="in" name="tipe">' + opt('', 'Semua tipe', !V.tipe) + M('TIPE_UNIT', true).map(t => opt(t.k, t.l, V.tipe === t.k)).join('') + '</select></label>' +
     '<label class="field"><span>No. unit</span><select class="in" name="unit">' + opt('', 'Semua unit', !V.unit) + M('UNIT', true).filter(u => !V.tipe || u.g === V.tipe).map(u => opt(u.k, u.l, V.unit === u.k)).join('') + '</select></label>' +
@@ -1160,8 +1248,7 @@ async function viewBd(params) {
   });
   f.querySelector('[name=q]').addEventListener('input', debounce(e => { V.q = e.target.value; V.lim = 30; drawBd(); }, 200));
   $('.qchips').onclick = e => { const b = e.target.closest('[data-qst]'); if (!b) return; V.st = b.dataset.qst; V.lim = 30; f.querySelector('[name=st]').value = V.st; drawBd(); };
-  $('#bdFT').onclick = () => { const c = $('#bdFC'), o = c.dataset.open !== 'true'; c.dataset.open = o; $('#bdFT').setAttribute('aria-expanded', o); };
-  setDeskSub('Riwayat breakdown unit dari laporan harian & laporan BD · ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai));
+  setDeskSub('Riwayat breakdown unit dari laporan harian & laporan BD · BD yang mulai ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai));
   loadBd();
 }
 async function loadBd(force) {
@@ -1184,8 +1271,6 @@ function drawBd(d) {
   const rows = bdFiltered(d);
   BdView.last = rows;
   $$('.qchips button').forEach(x => x.setAttribute('aria-pressed', x.dataset.qst === V.st));
-  const nF = ['tipe', 'unit', 'komp', 'q'].filter(k => V[k]).length;
-  $('#bdFTl').innerHTML = 'Filter' + (nF ? ' <b class="nb">' + nF + '</b>' : '') + ' · ' + Math.round((new Date(V.sampai) - new Date(V.dari)) / 864e5 + 1) + ' hr';
   // ringkasan per unit (baris urut terbaru → status terakhir = kemunculan pertama)
   const per = {};
   rows.forEach(r => {
@@ -1204,7 +1289,10 @@ function drawBd(d) {
   const maxM = Math.max.apply(null, units.map(u => u.menit).concat([1]));
   const stat = (lab, val, sub, cls) => '<div class="bd-stat' + (cls ? ' ' + cls : '') + '"><span class="lab">' + lab + '</span><b class="num">' + val + '</b><span class="bd-sub">' + sub + '</span></div>';
   const stPill = r => bdLive(r) ? '<span class="pill p-err"><i class="live-dot"></i>Berjalan</span>' : '<span class="pill ' + (r[BD.st] === 'BD' ? 'p-err' : r[BD.st] ? 'p-ok' : 'p-lock') + '">' + esc(r[BD.st] === 'BD' ? 'Masih BD' : r[BD.st] === 'RFU' ? 'Normal' : '—') + '</span>';
-  const jamTxt = r => esc(r[BD.mulai]) + '–' + (bdLive(r) ? 'sekarang' : esc(r[BD.selesai]) + (r[BD.tsel] && r[BD.tsel] !== r[BD.tgl] ? ' (' + fTgl(r[BD.tsel]) + ')' : ''));
+  // V1.3: tampilkan tanggal mulai BD (dasar periode) dan tanggal ready bila berbeda hari
+  const tPendek = t => fTgl(t).replace(' ' + todayWIB().slice(0, 4), '');
+  const jamTxt = r => { const t0 = bdTglMulai(r), t1 = r[BD.b] ? new Date(r[BD.b] + 7 * 3600e3).toISOString().slice(0, 10) : '';
+    return tPendek(t0) + ' ' + esc(r[BD.mulai]) + ' → ' + (bdLive(r) ? 'sekarang' : (t1 && t1 !== t0 ? tPendek(t1) + ' ' : '') + esc(r[BD.selesai])); };
   const live = aktif.slice().sort((a, b) => (a[BD.a] || 0) - (b[BD.a] || 0));
   const recs = rows.slice(0, V.lim);
   body.innerHTML = note +
@@ -1226,7 +1314,7 @@ function drawBd(d) {
     (CAN.ds(App.rc) ? '<button class="btn btn-sm btn-sec" id="bdXls">' + ic('download', 's16') + ' Excel</button>' : '') + '</div>' +
     '<div class="bd-recs">' + recs.map(r =>
       '<details class="bd-rec ' + (r[BD.st] === 'BD' ? 'bad' : r[BD.st] ? 'good' : '') + '"><summary><span class="tx"><b>' + esc(r[BD.unit] || '—') + '</b> <span class="m">· ' + esc(r[BD.komp] || 'Komponen —') + '</span><br>' +
-      '<span class="m num">' + fTgl(r[BD.tgl]).replace(/ \d{4}$/, '') + ' · ' + esc(r[BD.shift]) + ' · ' + jamTxt(r) + '</span></span>' +
+      '<span class="m num">' + jamTxt(r) + (bdTglMulai(r) < tglPlus(r[BD.tgl], -1) ? ' · dilaporkan ' + tPendek(r[BD.tgl]) : '') + '</span></span>' +
       '<span class="bd-r">' + stPill(r) + '<b class="num">' + fDur(bdMenit(r)) + '</b></span>' + ic('chevd', 'chev') + '</summary>' +
       '<div class="bd-more"><p><b>Kerusakan</b>' + (r[BD.uraian] ? esc(r[BD.uraian]) : '<span class="muted">tidak diuraikan</span>') + '</p>' +
       (r[BD.tindakan] ? '<p><b>Tindakan</b>' + esc(r[BD.tindakan]) + '</p>' : '') +
@@ -1291,7 +1379,7 @@ function bdReadySheet(r) {
   const now = new Date(Date.now() + (window.CLOCK_OFF || 0) + 7 * 3600e3), jam = String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0');
   const el = openSheet('<div class="row between" style="margin-bottom:4px"><h2 class="h-sm">Unit ready · ' + esc(r[BD.unit]) + '</h2><button class="icon-btn" data-x aria-label="Tutup">' + ic('x') + '</button></div>' +
     '<p class="b-md muted" style="margin:0 0 12px">' + esc(r[BD.komp]) + ' · breakdown sejak ' + fJamTgl(r[BD.a]) + '. Isi waktu unit kembali siap operasi.</p>' +
-    '<form id="fReady" class="stack" novalidate><div class="grid2 tight"><label class="field"><span>Tanggal ready</span><input class="in" type="date" name="tanggal" value="' + todayWIB() + '" max="' + todayWIB() + '" min="' + r[BD.tgl] + '"></label>' +
+    '<form id="fReady" class="stack" novalidate><div class="grid2 tight"><label class="field"><span>Tanggal ready</span><input class="in" type="date" name="tanggal" value="' + todayWIB() + '" max="' + todayWIB() + '" min="' + bdTglMulai(r) + '"></label>' +
     '<label class="field"><span>Jam ready</span>' + jamIn('name="selesai" autofocus', jam) + '</label></div>' +
     '<label class="field"><span>Tindakan / perbaikan (opsional)</span><input class="in" name="tindakan" maxlength="200" placeholder="Contoh: ganti selang hidrolik, uji jalan OK"></label>' +
     '<p class="cap" id="rDur" style="margin:0"></p><div id="rErr"></div>' +
@@ -1321,7 +1409,7 @@ function bdReadySheet(r) {
 async function exportBd() {
   const rows = BdView.last || [];
   if (!rows.length) { toast('Tidak ada data untuk diekspor.', 'warn'); return; }
-  const data = rows.map(r => ({ 'Tanggal': r[BD.tgl], 'Shift': r[BD.shift], 'No. Unit': r[BD.unit], 'Tipe Unit': tipeUnit(r[BD.unit]), 'Komponen': r[BD.komp], 'Jam Mulai': r[BD.mulai], 'Jam Selesai': bdLive(r) ? 'masih BD' : r[BD.selesai], 'Tanggal Selesai': r[BD.tsel] || '',
+  const data = rows.map(r => ({ 'Tanggal Mulai BD': bdTglMulai(r), 'Tanggal Laporan': r[BD.tgl], 'Shift': r[BD.shift], 'No. Unit': r[BD.unit], 'Tipe Unit': tipeUnit(r[BD.unit]), 'Komponen': r[BD.komp], 'Jam Mulai': r[BD.mulai], 'Jam Selesai': bdLive(r) ? 'masih BD' : r[BD.selesai], 'Tanggal Selesai': r[BD.tsel] || '',
     'Durasi (menit)': bdMenit(r), 'Uraian Kerusakan': r[BD.uraian], 'Tindakan': r[BD.tindakan], 'Status Akhir Shift': BD_STATUS[r[BD.st]] || '', 'Lokasi': lokasiBd(r), 'Pelapor': nameOf(r[BD.gl]), 'ID Laporan': r[BD.lap] }));
   const name = 'Historical_BD_' + BdView.dari + '_sd_' + BdView.sampai;
   try {
