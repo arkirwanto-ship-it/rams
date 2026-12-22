@@ -906,3 +906,17 @@ fieldset.rev-ready legend { padding: 0 6px; }
 .seg-ver .rm-scroll .routemap, #segEd .rm-scroll .routemap { max-width: 680px; }
 /* V1.3: badge lonceng di sudut luar tombol agar ikon lonceng tidak tertutup */
 .bell .badge { top: -6px; right: -6px; }
+
+/* V1.3.1: sidebar memakai palet petrol–teal (#003952 → #057C8E). Gelap dominan di kiri-atas (logo & menu), teal muncul di kanan-bawah,
+   mengikuti sebaran gradasi palet (±50% pertama hampir rata gelap). Teks redup ditinted ke palet; kontras teks ≥ 5:1 di seluruh gradasi. */
+:root { --side-1: #003952; --side-2: #01465E; --side-3: #057C8E; --side-text: #D6E8EC; --side-muted: #C4DDE4; --side-icon: #B5D3DC; }
+.sidebar { background: linear-gradient(162deg, var(--side-1) 0%, #003A53 24%, var(--side-2) 52%, #02556B 72%, #046E81 90%, var(--side-3) 100%); }
+.sidebar .sb-brand { border-bottom-color: rgba(255,255,255,.10); }
+.sidebar .sb-brand small, .sb-user .who span { color: var(--side-muted); }
+.sidebar nav a { color: var(--side-text); }
+.sidebar nav a:hover { background: rgba(255,255,255,.08); }
+.sidebar nav a.on { background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.sidebar nav a:not(.on) .tile { background: rgba(255,255,255,.07); color: var(--side-icon); }
+.sidebar .sb-brand .tile.solid { --ta: #0A93A6; --tb: #036377; --tr: 0, 40, 56; }
+.sb-tog, .sb-user .icon-btn { color: var(--side-text); }
+.sb-user { background: rgba(0, 30, 44, .32); }
