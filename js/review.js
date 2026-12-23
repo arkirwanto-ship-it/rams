@@ -588,7 +588,7 @@ const Review = (() => {
           '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl seg-tbl"><thead><tr><th>#</th><th>STA awal</th><th>STA akhir</th><th>Zona</th><th></th></tr></thead><tbody>' +
           rows.map((x, i) => '<tr data-i="' + i + '"><td class="num">' + (i + 1) + '</td><td class="num">' + sta(x[0]) + '</td><td>' + (i === rows.length - 1 ? '<span class="num">78+000</span>' :
             '<span class="sta-in"><input class="in num" data-sk="km" inputmode="numeric" maxlength="2" value="' + Math.floor(x[1] / 1000) + '" aria-label="Km akhir segmen ' + (i + 1) + '"><b>+</b><input class="in num" data-sk="m" inputmode="numeric" maxlength="3" value="' + String(x[1] % 1000).padStart(3, '0') + '" aria-label="Meter akhir segmen ' + (i + 1) + '"></span>') + '</td>' +
-            '<td><select class="in" data-sk="z" aria-label="Zona segmen ' + (i + 1) + '">' + [['SHR', 'SHR'], ['UHR', 'UHR'], ['LNR', 'LNR'], ['NA', 'Tidak dipakai']].map(z => '<option value="' + z[0] + '"' + (z[0] === x[2] ? ' selected' : '') + '>' + z[1] + '</option>').join('') + '</select></td>' +
+            '<td><select class="in" data-sk="z" aria-label="Zona segmen ' + (i + 1) + '">' + [['SHR', 'SHR'], ['UHR', 'UHR'], ['LNR', 'LNR'], ['BYPASS', 'BYPASS (Km 27–32)'], ['NA', 'Tidak dipakai']].map(z => '<option value="' + z[0] + '"' + (z[0] === x[2] ? ' selected' : '') + '>' + z[1] + '</option>').join('') + '</select></td>' +
             '<td><div class="row" style="gap:4px"><button type="button" class="btn btn-sm btn-sec" data-sr="split" title="Bagi segmen ini menjadi dua" aria-label="Bagi segmen ' + (i + 1) + '">' + ic('plus', 's16') + '</button>' + (rows.length > 1 ? '<button type="button" class="btn btn-sm btn-ghost" data-sr="del" title="Gabung ke segmen sebelumnya" aria-label="Hapus segmen ' + (i + 1) + '">' + ic('trash', 's16') + '</button>' : '') + '</div></td></tr>').join('') +
           '</tbody></table></div>' +
           (isBypassSeg(rows) ? '<div class="seg-byp"><span class="b-md"><b>Lewat bypass Km 27–32:</b> STA 32+000 langsung 36+000, jalur lama Km 27–36 tidak dipakai.</span><button type="button" class="btn btn-sm btn-sec" data-byp="off">Kembali ke jalur lama</button></div>'
@@ -603,7 +603,7 @@ const Review = (() => {
       ed.onclick = async e => {
         const by = e.target.closest('[data-byp]');
         if (by) { // V1.4.1
-          if (by.dataset.byp === 'on') { const z = (rows.find(x => x[0] < 27000 && x[1] > 26000) || [0, 0, 'UHR'])[2]; rows = segBypass(rows, z === 'NA' ? 'UHR' : z); }
+          if (by.dataset.byp === 'on') rows = segBypass(rows, 'BYPASS'); // V1.4.2
           else rows = segBypass(rows, 'SHR').map(x => x[2] === 'NA' ? [x[0], x[1], 'SHR'] : x).reduce((g, x) => { const l = g[g.length - 1]; if (l && l[2] === x[2] && l[1] === x[0]) l[1] = x[1]; else g.push(x.slice()); return g; }, []);
           fix(); draw(); return;
         }
@@ -641,7 +641,9 @@ const Review = (() => {
       if (x[1] > 78000) return 'Segmen ke-' + (i + 1) + ': STA akhir maksimal 78+000.';
       if (i < rows.length - 1 && x[1] % 1000 > 999) return 'Meter 0–999.';
       if (x[2] === 'NA' && !(x[0] === BYPASS_LEWAT[0] && x[1] === BYPASS_LEWAT[1])) return 'Segmen ke-' + (i + 1) + ': "Tidak dipakai" hanya untuk 32+000 – 36+000 (dilewati bypass Km 27–32).';
+      if (x[2] === 'BYPASS' && !(x[0] >= 27000 && x[1] <= BYPASS_LEWAT[0])) return 'Segmen ke-' + (i + 1) + ': zona BYPASS hanya untuk STA 27+000 – 32+000.';
     }
+    if (rows.some(x => x[2] === 'BYPASS') && !isBypassSeg(rows)) return 'Zona BYPASS dipakai bersama segmen 32+000 – 36+000 "Tidak dipakai". Tekan Pakai bypass Km 27–32.';
     return '';
   }
   /** V1.4.1: ubah daftar segmen menjadi versi bypass (Km 27–32 = zonaByp, 32–36 = tidak dipakai) — sama dengan segBypass_ di backend. */

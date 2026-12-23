@@ -1,9 +1,9 @@
 /* RAMS — Service Worker. Naikkan VERSI setiap kali file frontend berubah agar HP mengambil versi baru.
    V1.4.1: foto halaman masuk (img/login-bg.jpg laptop, img/login-bg-hp.jpg HP) tidak di-precache; ikut tersimpan saat pertama tampil. */
-const VERSI = 'rams-v1.4.1-rilis';
+const VERSI = 'rams-v1.4.2-rilis';
 const ASET = [
   './', './index.html', './manifest.json',
-  './css/style.css?v=1.4.1-rilis', './js/config.js?v=1.4.1-rilis', './js/rute.js?v=1.4.1-rilis', './js/core.js?v=1.4.1-rilis', './js/air.js?v=1.4.1-rilis', './js/gravel.js?v=1.4.1-rilis', './js/app.js?v=1.4.1-rilis', './js/review.js?v=1.4.1-rilis',
+  './css/style.css?v=1.4.2-rilis', './js/config.js?v=1.4.2-rilis', './js/rute.js?v=1.4.2-rilis', './js/core.js?v=1.4.2-rilis', './js/air.js?v=1.4.2-rilis', './js/gravel.js?v=1.4.2-rilis', './js/app.js?v=1.4.2-rilis', './js/review.js?v=1.4.2-rilis',
   './img/logo.png', './img/icon-192.png', './img/icon-512.png', './img/favicon.png',
   './fonts/inter-Regular.woff', './fonts/inter-Medium.woff', './fonts/inter-SemiBold.woff', './fonts/inter-Bold.woff', './fonts/jbmono-Bold.woff'
 ];

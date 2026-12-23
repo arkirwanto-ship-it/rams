@@ -1182,8 +1182,8 @@ function viewKm(params) {
   const page = shell('km',
     '<section class="card"><div class="card-h"><h2 class="t-md">' + ic('map', 's16') + ' Denah rute Tuhup – CHPP</h2><span class="cap" id="kZone"></span></div>' +
     '<div class="rm-scroll" id="kMap"></div>' +
-    '<div class="rm-legend">' + ['UHR', 'SHR', 'LNR'].filter(z => zr[z]).map(z => '<span><i style="background:' + ZONE_STYLE[z].bg + '"></i>' + z + ' · ' + zr[z] + '</span>').join('') +
-    (isBypassSeg(sv.seg) ? '<span><i class="lg-lama"></i>Jalur lama Km 27–36 tidak dipakai · bypass Km 27–32 lalu 36+000</span>' : '') +
+    '<div class="rm-legend">' + ['UHR', 'SHR', 'LNR', 'BYPASS'].filter(z => zr[z]).map(z => '<span><i style="background:' + ZONE_STYLE[z].bg + '"></i>' + z + ' · ' + zr[z] + '</span>').join('') +
+    (isBypassSeg(sv.seg) ? '<span><i class="lg-lama"></i>Jalur lama Km 27–36 tidak dipakai · 32+000 langsung 36+000</span>' : '') +
     '<span>' + (sv.mulai > '2000-01-01' ? 'Segmen berlaku sejak ' + fTgl(sv.mulai) + ' · ' : '') + 'Ketuk denah untuk memilih Km · ' + (window.RUTE ? 'rute aktual dari peta DXF (utara ke kanan)' : 'posisi jembatan & junction perkiraan dari peta') + '</span></div></section>' +
     '<div class="km-layout"><aside class="km-side"><section class="card"><div class="seg km-mode" role="group" aria-label="Jenis lokasi" style="width:100%;margin-bottom:12px">' +
     [['km', 'Km jalan'], ['area', 'Area luar jalan'], ['unit', 'Per unit']].map(x => '<button type="button" data-kmode="' + x[0] + '" aria-pressed="' + (KmView.mode === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +

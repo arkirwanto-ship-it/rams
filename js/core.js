@@ -290,7 +290,7 @@ function zonesAt(tgl) {
   return z;
 }
 Object.defineProperty(window, 'ZONES', { configurable: true, get: () => zonesAt() });
-const ZONE_STYLE = { UHR: { bg: '#1B365D', fg: '#FFFFFF' }, SHR: { bg: '#4F84CC', fg: '#FFFFFF' }, LNR: { bg: '#A9C4EA', fg: '#13263F' }, NA: { bg: '#B8C2CC', fg: '#2E3A46' } };
+const ZONE_STYLE = { UHR: { bg: '#1B365D', fg: '#FFFFFF' }, SHR: { bg: '#4F84CC', fg: '#FFFFFF' }, LNR: { bg: '#A9C4EA', fg: '#13263F' }, BYPASS: { bg: '#A9C4EA', fg: '#13263F' }, NA: { bg: '#B8C2CC', fg: '#2E3A46' } };
 // V1.4.1: jalur bypass Km 27–32. Versi segmen yang memuat [32000, 36000, 'NA'] = versi bypass: STA 32+000 (ujung bypass) = 36+000
 // di jalan utama, STA di antaranya tidak dipakai. Data sebelum tanggal berlaku versi itu tetap memakai jalur lama.
 const BYPASS_LEWAT = [32000, 36000];
@@ -430,7 +430,7 @@ function routeMap(opt) {
   }
   // area di luar jalan terpilih (mode Area)
   if (opt.area) { const st = staArea(opt.area); if (st != null) { const p = at(st); s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (C ? 5 : 8) + '" class="rm-area"><title>' + esc(opt.area) + ' (posisi perkiraan)</title></circle>'; } }
-  if (opt.onKm) for (let km = 0; km <= 78; km++) if (!skipKm(km)) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-hit" data-km="' + km + '"', 'Km ' + km + ' · ' + (byp && km >= 27 && km < 32 ? 'bypass · ' : '') + zoneNama(zoneOf(km * 1000 + 1, opt.tgl)));
+  if (opt.onKm) for (let km = 0; km <= 78; km++) if (!skipKm(km)) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-hit" data-km="' + km + '"', 'Km ' + km + ' · ' + (byp && km >= 27 && km < 32 && zoneOf(km * 1000 + 1, opt.tgl) !== 'BYPASS' ? 'bypass · ' : '') + zoneNama(zoneOf(km * 1000 + 1, opt.tgl)));
   return s + '</svg>';
 }
 /** Denah rute skematis Km 0–78 (V1.0–V1.3; cadangan bila data rute aktual tidak termuat). */
