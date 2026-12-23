@@ -316,8 +316,7 @@ function renderLogin(msg) {
   $('#app').innerHTML = '<div class="auth">' +
     '<section class="auth-brand"><div><div class="top"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><div class="nm"><b>RAMS</b><span>Road Activity &amp; Maintenance System</span></div></div>' +
     '<div class="brand-mid"><span class="eyebrow">' + ic('shield', 's16') + ' Produksi Hauling · Road Maintenance</span>' +
-    '<ul class="feats">' + feats.map(f => '<li><span class="fi">' + ic(f[0]) + '</span><span><b>' + f[1] + '</b><span>' + f[2] + '</span></span></li>').join('') + '</ul></div></div>' +
-    '<span class="foto-ket" aria-hidden="true">Kegiatan road maintenance jalan hauling</span></section>' +
+    '<ul class="feats">' + feats.map(f => '<li><span class="fi">' + ic(f[0]) + '</span><span><b>' + f[1] + '</b><span>' + f[2] + '</span></span></li>').join('') + '</ul></div></div></section>' +
     '<section class="auth-form"><div class="box">' +
     '<div class="srv" id="srv" aria-live="polite"><span><i class="d"></i><span id="srvTx">Memeriksa server…</span></span><span class="v">V' + esc(String(window.APP_VER || '1.0.0').replace(/\.0$/, '')) + '</span></div>' +
     '<h2>Masuk ke RAMS</h2><p class="lead">Gunakan username dan PIN dari Admin. Akun karyawan memakai NRP sebagai username dan PIN awal; PIN bisa diganti kapan saja lewat menu Akun.</p>' +
@@ -720,7 +719,7 @@ async function viewInput(params) {
     const kTot = KL().reduce((t, k) => t + (durasi(k) || 0), 0);
     const kOk = KL().every(k => (k.jenis || isBd) && (isBd ? jamValid(k.mulai) && (!k.selesai || durasi(k) > 0) : durasi(k) > 0) && (k.jenis !== BD_JENIS || bdOk(k)));
     const row = (lab, val, ok) => '<div><dt>' + (ok ? ic('check', 's16') : '<i class="dot-empty"></i>') + lab + '</dt><dd>' + val + '</dd></div>';
-    const lok = lokLain ? (okSta ? '<b>' + esc(F.lokasiLain.trim()) + '</b>' : '<span class="muted">Lokasi belum diisi</span>') : okSta ? '<b class="num">STA ' + staR(Math.min(a, b), Math.max(a, b)) + '</b> ' + zonePill(Math.min(a, b), Math.max(a, b), F.tanggal) + (isBd ? '' : '<br><span class="cap">' + (k => k.length > 4 ? k.length + ' segmen · Km ' + k[0] + '–' + k[k.length - 1] : 'Km ' + k.join(', '))(kmList(Math.min(a, b), Math.max(a, b))) + '</span>') : '<span class="muted">STA belum lengkap</span>';
+    const lok = lokLain ? (okSta ? '<b>' + esc(F.lokasiLain.trim()) + '</b>' : '<span class="muted">Lokasi belum diisi</span>') : okSta ? '<b class="num">STA ' + staR(Math.min(a, b), Math.max(a, b)) + '</b> ' + zonePill(Math.min(a, b), Math.max(a, b), F.tanggal) + (isBd ? '' : '<br><span class="cap">' + (k => k.length > 4 ? k.length + ' segmen · Km ' + k[0] + '–' + k[k.length - 1] : 'Km ' + k.join(', '))(kmList(Math.min(a, b), Math.max(a, b), F.tanggal)) + '</span>') : '<span class="muted">STA belum lengkap</span>';
     const bdUnits = F.bd.filter(k => k.no).map(k => k.no);
     const bdLengkap = F.bd.length > 0 && kOk;
     const items = isBd ? [
@@ -780,8 +779,9 @@ async function viewInput(params) {
     const ok = isBd ? (F.kmAwal !== '' && F.mAwal !== '') : ['kmAwal', 'mAwal', 'kmAkhir', 'mAkhir'].every(k => F[k] !== '' && F[k] != null);
     const a = (+F.kmAwal) * 1000 + (+F.mAwal), b = isBd ? a : (+F.kmAkhir) * 1000 + (+F.mAkhir);
     const lo = Math.min(a, b), hi = Math.max(a, b), valid = ok && hi <= 78000 && +F.mAwal <= 999 && (isBd || +F.mAkhir <= 999);
-    const zs = valid ? Array.from(new Set(zonesAt(F.tanggal).filter(z => z.a < Math.max(hi, lo + 1) && z.b > lo).map(z => z.k))) : []; // V1.3: segmen versi tanggal laporan
-    const kl = valid ? kmList(lo, hi) : [];
+    const zs = valid ? Array.from(new Set(zonesAt(F.tanggal).filter(z => z.a < Math.max(hi, lo + 1) && z.b > lo && z.k !== 'NA').map(z => z.k))) : []; // V1.3: segmen versi tanggal laporan
+    const kl = valid ? kmList(lo, hi, F.tanggal) : [], lewat = valid && bypassAt(F.tanggal) && (staLewat(a) || staLewat(b)); // V1.4.1
+    if (lewat) { $('#staPrev').textContent = STA_BYPASS_PESAN; const mp = $('#staMap'); if (mp) mp.innerHTML = routeMap({ compact: true, tgl: F.tanggal }); return; }
     $('#staPrev').textContent = valid ? 'STA ' + staR(lo, hi) + (isBd ? '' : ' · Km ' + (kl.length > 3 ? kl[0] + '–' + kl[kl.length - 1] : kl.join(', '))) + (zs.length ? ' · ' + zs.join(' / ') : '') : 'STA belum lengkap';
     const mp = $('#staMap'); if (mp) mp.innerHTML = routeMap({ compact: true, mark: valid ? [lo, hi] : null, tgl: F.tanggal });
   }
@@ -968,6 +968,11 @@ async function viewInput(params) {
       const v = F[x[0]]; if (v === '' || v == null || isNaN(+v) || +v < 0 || +v > x[1]) e[x[0]] = x[2];
     });
     if (F.lokMode !== 'LAIN' && !e.kmAwal && !e.kmAkhir && !e.mAwal && !e.mAkhir && Math.max(+F.kmAwal * 1000 + +F.mAwal, isBd ? 0 : +F.kmAkhir * 1000 + +F.mAkhir) > 78000) e[isBd ? 'mAwal' : 'mAkhir'] = 'STA tertinggi 78+000.';
+    // V1.4.1: sejak bypass Km 27–32 dipakai, STA 32+000 langsung 36+000 (sama dengan validasi server)
+    if (F.lokMode !== 'LAIN' && !e.tanggal && !e.kmAwal && !e.mAwal && F.tanggal && bypassAt(F.tanggal)) {
+      if (staLewat(+F.kmAwal * 1000 + +F.mAwal)) e.mAwal = STA_BYPASS_PESAN;
+      if (!isBd && !e.kmAkhir && !e.mAkhir && staLewat(+F.kmAkhir * 1000 + +F.mAkhir)) e.mAkhir = STA_BYPASS_PESAN;
+    }
     if (isBd && !F.bd.length) e.kendala = 'Tambahkan minimal satu unit breakdown.';
     if (!isBd && !F.units.length) e.units = 'Tambahkan minimal satu unit.';
     if (!isBd) F.units.forEach((u, i) => { if (!u.tipe) e['units.' + i] = 'Pilih tipe unit.'; else if (!u.no) e['units.' + i] = 'Pilih No. unit.'; });
@@ -1045,7 +1050,7 @@ function editInfo(r, editJam) {
 function lapCardBody(r, opt) {
   opt = opt || {};
   const bd = isLapBd(r);
-  return '<p class="meta"><b style="color:' + (bd ? 'var(--on-error-c)' : 'var(--text)') + '">' + esc(bd ? 'Laporan BD' : mLabel('KATEGORI', r[DS.kat])) + '</b> · <span class="sta">' + esc(lokasiLap(r)) + '</span> ' + (r[DS.lok] ? '' : zonePill(r[DS.min], r[DS.max])) + '</p>' +
+  return '<p class="meta"><b style="color:' + (bd ? 'var(--on-error-c)' : 'var(--text)') + '">' + esc(bd ? 'Laporan BD' : mLabel('KATEGORI', r[DS.kat])) + '</b> · <span class="sta">' + esc(lokasiLap(r)) + '</span> ' + (r[DS.lok] ? '' : zonePill(r[DS.min], r[DS.max], r[DS.tgl])) + '</p>' +
     (opt.gl ? '<p class="meta">Pelapor: ' + esc(nameOf(r[DS.gl])) + '</p>' : '') +
     '<p class="meta">' + (bd ? 'Unit BD: ' : 'Unit: ') + esc(r[DS.unit] || '-') + '</p>' +
     '<div class="tags">' + (bd ? '<span class="pill p-err">' + ic('wrench', 's16') + ' BD: ' + fMenit(r[DS.menit]) + '</span>' : r[DS.menit] ? '<span class="pill p-warn">' + ic('clock', 's16') + ' Kendala: ' + fMenit(r[DS.menit]) + '</span>' : '<span class="pill p-lock">Kendala: tidak ada</span>') +
@@ -1120,9 +1125,9 @@ async function showDetail(r, opt) {
   const head = '<div class="row between"><span class="idtag">' + esc(r[DS.id]) + '</span><button class="icon-btn" data-d="close" aria-label="Tutup detail">' + ic('x') + '</button></div>' +
     '<h2 class="h-sm" style="margin:4px 0 12px">' + esc(isLapBd(r) ? 'Laporan BD (tanpa aktivitas maintenance)' : mLabel('KATEGORI', r[DS.kat])) + '</h2>' +
     (r[DS.st] !== 'Aktif' ? '<div class="banner err" style="margin-bottom:12px">' + ic('alert') + '<span>Laporan dibatalkan</span></div>' : '') +
-    '<div class="kv"><div><span>Tanggal</span><strong>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.shift]) + '</strong></div><div><span>' + (isLapBd(r) ? 'Lokasi unit' : 'STA') + '</span><strong>' + (r[DS.lok] ? esc(r[DS.lok]) : staR(r[DS.min], r[DS.max]) + ' ' + zonePill(r[DS.min], r[DS.max])) + '</strong></div>' +
+    '<div class="kv"><div><span>Tanggal</span><strong>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.shift]) + '</strong></div><div><span>' + (isLapBd(r) ? 'Lokasi unit' : 'STA') + '</span><strong>' + (r[DS.lok] ? esc(r[DS.lok]) : staR(r[DS.min], r[DS.max]) + ' ' + zonePill(r[DS.min], r[DS.max], r[DS.tgl])) + '</strong></div>' +
     '<div><span>Pelapor</span><strong>' + esc(nameOf(r[DS.gl])) + '</strong></div><div><span>Unit</span><strong>' + esc(r[DS.unit] || '-') + '</strong></div>' +
-    (r[DS.lok] ? '' : '<div><span>Segmen Km</span><strong>' + kmList(r[DS.min], r[DS.max]).join(', ') + '</strong></div>') + '<div><span>Diinput</span><strong>' + fWaktu(r[DS.ts]) + '</strong></div></div>';
+    (r[DS.lok] ? '' : '<div><span>Segmen Km</span><strong>' + kmList(r[DS.min], r[DS.max], r[DS.tgl]).join(', ') + '</strong></div>') + '<div><span>Diinput</span><strong>' + fWaktu(r[DS.ts]) + '</strong></div></div>';
   const el = openSheet(head + '<div id="dBody" style="margin-top:12px"><div class="sk" style="height:60px"></div></div>', { label: 'Detail laporan' });
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-d]'); if (!b) return;
@@ -1178,6 +1183,7 @@ function viewKm(params) {
     '<section class="card"><div class="card-h"><h2 class="t-md">' + ic('map', 's16') + ' Denah rute Tuhup – CHPP</h2><span class="cap" id="kZone"></span></div>' +
     '<div class="rm-scroll" id="kMap"></div>' +
     '<div class="rm-legend">' + ['UHR', 'SHR', 'LNR'].filter(z => zr[z]).map(z => '<span><i style="background:' + ZONE_STYLE[z].bg + '"></i>' + z + ' · ' + zr[z] + '</span>').join('') +
+    (isBypassSeg(sv.seg) ? '<span><i class="lg-lama"></i>Jalur lama Km 27–36 tidak dipakai · bypass Km 27–32 lalu 36+000</span>' : '') +
     '<span>' + (sv.mulai > '2000-01-01' ? 'Segmen berlaku sejak ' + fTgl(sv.mulai) + ' · ' : '') + 'Ketuk denah untuk memilih Km · ' + (window.RUTE ? 'rute aktual dari peta DXF (utara ke kanan)' : 'posisi jembatan & junction perkiraan dari peta') + '</span></div></section>' +
     '<div class="km-layout"><aside class="km-side"><section class="card"><div class="seg km-mode" role="group" aria-label="Jenis lokasi" style="width:100%;margin-bottom:12px">' +
     [['km', 'Km jalan'], ['area', 'Area luar jalan'], ['unit', 'Per unit']].map(x => '<button type="button" data-kmode="' + x[0] + '" aria-pressed="' + (KmView.mode === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +

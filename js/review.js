@@ -46,7 +46,7 @@ const Review = (() => {
       if (nu) return unitsOf(r[DS.unit]).indexOf(nu) >= 0; // V1.4: mode unit
       if (na) return normArea(r[DS.lok]) === na;
       if (r[DS.lok]) return false;
-      const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1];
+      return kmList(r[DS.min], r[DS.max], r[DS.tgl]).indexOf(km) >= 0; // V1.4.1: Km yang dilewati bypass tidak ikut
     });
     hits.sort((a, b) => a[DS.tgl] < b[DS.tgl] ? 1 : a[DS.tgl] > b[DS.tgl] ? -1 : b[DS.ts] - a[DS.ts]);
     const out = { km: na || nu ? null : km, area: na, unit: nu, total: hits.length, dari: dari || '', sampai: sampai || '', rows: hits.slice(0, dari || sampai ? 300 : n), t: Date.now() };
@@ -150,7 +150,7 @@ const Review = (() => {
     const perJenis = {};
     rows.forEach(r => { const o = kjParse(r[DS.kj]); Object.keys(o).forEach(k => { perJenis[k] = (perJenis[k] || 0) + o[k]; }); });
     const kms = new Array(79).fill(0);
-    rows.forEach(r => { if (!r[DS.lok]) kmList(r[DS.min], r[DS.max]).forEach(k => kms[k]++); }); // V1.3: laporan area tidak punya Km
+    rows.forEach(r => { if (!r[DS.lok]) kmList(r[DS.min], r[DS.max], r[DS.tgl]).forEach(k => kms[k]++); }); // V1.3: laporan area tidak punya Km
     const luar = {}; rows.forEach(r => { if (r[DS.lok]) { const a = String(r[DS.lok]).replace(/\s+/g, ' ').trim(); luar[a] = (luar[a] || 0) + 1; } });
     const luarK = Object.keys(luar).sort((a, b) => luar[b] - luar[a]);
     const covered = kms.filter(x => x).length;
@@ -165,7 +165,7 @@ const Review = (() => {
     const step = dayList.length > 120 ? 7 : 1, nb = Math.ceil(dayList.length / step);
     const bi = t => Math.floor(dayList.indexOf(t) / step);
     const sCount = new Array(nb).fill(0), sMenit = new Array(nb).fill(0), kmSeen = new Array(nb).fill(null).map(() => new Set());
-    rows.forEach(r => { const i = bi(r[DS.tgl]); if (i < 0) return; sCount[i]++; sMenit[i] += r[DS.menit]; if (!r[DS.lok]) kmList(r[DS.min], r[DS.max]).forEach(k => kmSeen[i].add(k)); });
+    rows.forEach(r => { const i = bi(r[DS.tgl]); if (i < 0) return; sCount[i]++; sMenit[i] += r[DS.menit]; if (!r[DS.lok]) kmList(r[DS.min], r[DS.max], r[DS.tgl]).forEach(k => kmSeen[i].add(k)); });
     const cum = new Set(), sKm = kmSeen.map(st => { st.forEach(k => cum.add(k)); return cum.size; });
     const prevMenit = D.from && pd >= D.from ? D.rows.filter(r => r[DS.st] === 'Aktif' && r[DS.kat] !== LAP_BD && r[DS.tgl] >= pd && r[DS.tgl] <= ps && (!DF.shift || r[DS.shift] === DF.shift) && (!DF.kat || r[DS.kat] === DF.kat)).reduce((t, r) => t + r[DS.menit], 0) : null;
     const pct = (a, b) => b ? Math.round((a - b) / b * 100) : null;
@@ -240,7 +240,7 @@ const Review = (() => {
     kms.forEach((v, k) => {
       const h = (H - B - T) * v / max, x = L + k * bw + 1, y = H - B - h;
       if (v) s += '<path d="M' + x + ',' + (H - B) + 'v-' + Math.max(0, h - 3) + 'q0,-3 3,-3h' + Math.max(0, bw - 8) + 'q3,0 3,3v' + Math.max(0, h - 3) + 'z" fill="' + (k >= band && k <= band + 9 ? '#1B365D' : '#5A8BD0') + '"/>';
-      s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + ' · ' + zoneOf(k * 1000 + 999, DF.sampai) + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
+      s += '<rect class="hit" x="' + (L + k * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - B - T) + '" data-km="' + k + '" data-tip="&lt;b&gt;Km ' + k + ' · ' + zoneNama(zoneOf(k * 1000 + 999, DF.sampai)) + '&lt;/b&gt;' + fNum(v) + ' aktivitas" style="cursor:pointer"/>';
       if (k % 10 === 0 || k === 78) s += '<text class="ax" x="' + (L + k * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + k + '</text>';
     });
     s += '<line x1="' + L + '" x2="' + W + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="var(--input-border)"/></svg>';
@@ -361,7 +361,7 @@ const Review = (() => {
       if (RF.shift && r[DS.shift] !== RF.shift) return false;
       if (RF.kat ? r[DS.kat] !== RF.kat : r[DS.kat] === LAP_BD) return false; // Laporan BD hanya tampil bila dipilih
       if (RF.gl && r[DS.gl] !== RF.gl) return false;
-      const k = kmList(r[DS.min], r[DS.max]); if (k[k.length - 1] < kd || k[0] > ks) return false;
+      if (!kmList(r[DS.min], r[DS.max], r[DS.tgl]).some(x => x >= kd && x <= ks)) return false;
       if (RF.unit) { const us = String(r[DS.unit]).split(',').map(x => x.trim()); if (RF.unit.indexOf('T:') === 0 ? !us.some(u => tipeOf[u] === RF.unit.slice(2)) : us.indexOf(RF.unit) < 0) return false; }
       if (RF.kend === 'ada' && !r[DS.menit]) return false;
       if (RF.kend === 'tidak' && r[DS.menit]) return false;
@@ -413,7 +413,7 @@ const Review = (() => {
     const lim = setNum('BATAS_EKSPOR', 5000);
     return lastRows.slice(0, lim).map(r => ({
       'ID Laporan': r[DS.id], 'Tanggal': r[DS.tgl], 'Shift': r[DS.shift], 'Username GL': r[DS.gl], 'Nama GL': nameOf(r[DS.gl]), 'Kategori': r[DS.kat],
-      'STA Awal': r[DS.lok] ? '' : sta(r[DS.min]), 'STA Akhir': r[DS.lok] ? '' : sta(r[DS.max]), 'STA Min (m)': r[DS.lok] ? '' : r[DS.min], 'STA Max (m)': r[DS.lok] ? '' : r[DS.max], 'Km Dilewati': r[DS.lok] ? '' : kmList(r[DS.min], r[DS.max]).join(', '),
+      'STA Awal': r[DS.lok] ? '' : sta(r[DS.min]), 'STA Akhir': r[DS.lok] ? '' : sta(r[DS.max]), 'STA Min (m)': r[DS.lok] ? '' : r[DS.min], 'STA Max (m)': r[DS.lok] ? '' : r[DS.max], 'Km Dilewati': r[DS.lok] ? '' : kmList(r[DS.min], r[DS.max], r[DS.tgl]).join(', '),
       'Lokasi di luar jalan': r[DS.lok] || '', 'Zona': r[DS.lok] ? '' : zonesIn(r[DS.min], r[DS.max], r[DS.tgl]).join(', '),
       'Unit': r[DS.unit], 'Jenis Kendala': kjNames(r[DS.kj]), 'Menit Kendala': r[DS.menit], 'Jumlah Foto': r[DS.foto], 'Status': r[DS.st], 'Keterangan': r[DS.ket], 'Waktu Input': fWaktu(r[DS.ts])
     }));
@@ -569,7 +569,8 @@ const Review = (() => {
       const st = v === now ? '<span class="pill p-ok">Berlaku sekarang</span>' : v.mulai > todayWIB() ? '<span class="pill p-info">Terjadwal</span>' : '<span class="pill p-lock">Riwayat</span>';
       return '<section class="card seg-ver" data-v="' + esc(v.mulai) + '"><div class="row between wrap" style="gap:8px"><h3 class="t-md c-primary" style="margin:0">' + (v.mulai === '2000-01-01' ? 'Versi awal (semua data lama)' : 'Berlaku mulai ' + fTgl(v.mulai)) + '</h3>' + st + '</div>' +
         '<div class="rm-scroll compact" style="margin:10px 0 6px">' + routeMap({ compact: true, zones: v.seg.map(x => ({ a: x[0], b: x[1], k: x[2] })) }) + '</div>' +
-        '<div class="seg-list">' + v.seg.map(x => '<span class="zp"><i style="background:' + (ZONE_STYLE[x[2]] || ZONE_STYLE.SHR).bg + '"></i><b>' + esc(x[2]) + '</b> <span class="num">' + staTx(x[0]) + ' – ' + staTx(x[1]) + '</span></span>').join('') + '</div>' +
+        '<div class="seg-list">' + v.seg.map(x => '<span class="zp"><i style="background:' + (ZONE_STYLE[x[2]] || ZONE_STYLE.SHR).bg + '"></i><b>' + esc(x[2] === 'NA' ? 'Tidak dipakai' : x[2]) + '</b> <span class="num">' + staTx(x[0]) + ' – ' + staTx(x[1]) + '</span></span>').join('') +
+        (isBypassSeg(v.seg) ? '<span class="zp"><b>Lewat bypass Km 27–32</b> <span class="cap">32+000 langsung 36+000</span></span>' : '') + '</div>' +
         '<div class="row wrap" style="margin-top:10px"><button class="btn btn-sm btn-sec" data-sv="edit">' + ic('pencil', 's16') + ' Ubah</button><button class="btn btn-sm btn-sec" data-sv="copy">' + ic('plus', 's16') + ' Jadikan dasar versi baru</button>' +
         (v.mulai === '2000-01-01' ? '' : '<button class="btn btn-sm btn-danger" data-sv="del">Hapus versi</button>') + '</div></section>';
     };
@@ -587,9 +588,11 @@ const Review = (() => {
           '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl seg-tbl"><thead><tr><th>#</th><th>STA awal</th><th>STA akhir</th><th>Zona</th><th></th></tr></thead><tbody>' +
           rows.map((x, i) => '<tr data-i="' + i + '"><td class="num">' + (i + 1) + '</td><td class="num">' + sta(x[0]) + '</td><td>' + (i === rows.length - 1 ? '<span class="num">78+000</span>' :
             '<span class="sta-in"><input class="in num" data-sk="km" inputmode="numeric" maxlength="2" value="' + Math.floor(x[1] / 1000) + '" aria-label="Km akhir segmen ' + (i + 1) + '"><b>+</b><input class="in num" data-sk="m" inputmode="numeric" maxlength="3" value="' + String(x[1] % 1000).padStart(3, '0') + '" aria-label="Meter akhir segmen ' + (i + 1) + '"></span>') + '</td>' +
-            '<td><select class="in" data-sk="z" aria-label="Zona segmen ' + (i + 1) + '">' + ['SHR', 'UHR', 'LNR'].map(z => '<option' + (z === x[2] ? ' selected' : '') + '>' + z + '</option>').join('') + '</select></td>' +
+            '<td><select class="in" data-sk="z" aria-label="Zona segmen ' + (i + 1) + '">' + [['SHR', 'SHR'], ['UHR', 'UHR'], ['LNR', 'LNR'], ['NA', 'Tidak dipakai']].map(z => '<option value="' + z[0] + '"' + (z[0] === x[2] ? ' selected' : '') + '>' + z[1] + '</option>').join('') + '</select></td>' +
             '<td><div class="row" style="gap:4px"><button type="button" class="btn btn-sm btn-sec" data-sr="split" title="Bagi segmen ini menjadi dua" aria-label="Bagi segmen ' + (i + 1) + '">' + ic('plus', 's16') + '</button>' + (rows.length > 1 ? '<button type="button" class="btn btn-sm btn-ghost" data-sr="del" title="Gabung ke segmen sebelumnya" aria-label="Hapus segmen ' + (i + 1) + '">' + ic('trash', 's16') + '</button>' : '') + '</div></td></tr>').join('') +
           '</tbody></table></div>' +
+          (isBypassSeg(rows) ? '<div class="seg-byp"><span class="b-md"><b>Lewat bypass Km 27–32:</b> STA 32+000 langsung 36+000, jalur lama Km 27–36 tidak dipakai.</span><button type="button" class="btn btn-sm btn-sec" data-byp="off">Kembali ke jalur lama</button></div>'
+            : '<div class="seg-byp"><span class="b-md">Jalur Km 27–36 lewat jalan lama.</span><button type="button" class="btn btn-sm btn-sec" data-byp="on">' + ic('map', 's16') + ' Pakai bypass Km 27–32</button></div>') +
           '<div class="rm-scroll compact" style="margin:12px 0 4px">' + routeMap({ compact: true, zones: rows.map(x => ({ a: x[0], b: x[1], k: x[2] })) }) + '</div>' +
           '<div id="sgErr">' + (valid ? '<div class="ferr">' + esc(valid) + '</div>' : '') + '</div>' +
           '<div class="row" style="margin-top:12px"><button class="btn btn-primary" id="sgSave"' + (valid ? ' disabled' : '') + '>Simpan versi</button><button class="btn btn-ghost" id="sgBatal">Batal</button></div>';
@@ -598,6 +601,12 @@ const Review = (() => {
       ed.oninput = e => { const tr = e.target.closest('tr[data-i]'); if (!tr || !e.target.dataset.sk || e.target.dataset.sk === 'z') return; const i = +tr.dataset.i, km = tr.querySelector('[data-sk=km]'), m = tr.querySelector('[data-sk=m]'); rows[i][1] = (+km.value.replace(/\D/g, '') || 0) * 1000 + (+m.value.replace(/\D/g, '') || 0); };
       ed.onchange = e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; if (e.target.dataset.sk === 'z') rows[+tr.dataset.i][2] = e.target.value; fix(); draw(); };
       ed.onclick = async e => {
+        const by = e.target.closest('[data-byp]');
+        if (by) { // V1.4.1
+          if (by.dataset.byp === 'on') { const z = (rows.find(x => x[0] < 27000 && x[1] > 26000) || [0, 0, 'UHR'])[2]; rows = segBypass(rows, z === 'NA' ? 'UHR' : z); }
+          else rows = segBypass(rows, 'SHR').map(x => x[2] === 'NA' ? [x[0], x[1], 'SHR'] : x).reduce((g, x) => { const l = g[g.length - 1]; if (l && l[2] === x[2] && l[1] === x[0]) l[1] = x[1]; else g.push(x.slice()); return g; }, []);
+          fix(); draw(); return;
+        }
         const b = e.target.closest('[data-sr]');
         if (b) { const i = +b.closest('tr').dataset.i; if (b.dataset.sr === 'split') { const x = rows[i], mid = Math.round((x[0] + x[1]) / 2000) * 1000 || x[0] + 500; rows.splice(i + 1, 0, [mid, x[1], x[2]]); rows[i][1] = mid; } else { rows.splice(i, 1); } fix(); draw(); return; }
         if (e.target.closest('#sgBatal')) { ed.innerHTML = ''; ed.hidden = true; return; }
@@ -631,8 +640,17 @@ const Review = (() => {
       if (!(x[1] > x[0])) return 'Segmen ke-' + (i + 1) + ': STA akhir (' + sta(x[1]) + ') harus lebih besar dari STA awal (' + sta(x[0]) + ').';
       if (x[1] > 78000) return 'Segmen ke-' + (i + 1) + ': STA akhir maksimal 78+000.';
       if (i < rows.length - 1 && x[1] % 1000 > 999) return 'Meter 0–999.';
+      if (x[2] === 'NA' && !(x[0] === BYPASS_LEWAT[0] && x[1] === BYPASS_LEWAT[1])) return 'Segmen ke-' + (i + 1) + ': "Tidak dipakai" hanya untuk 32+000 – 36+000 (dilewati bypass Km 27–32).';
     }
     return '';
+  }
+  /** V1.4.1: ubah daftar segmen menjadi versi bypass (Km 27–32 = zonaByp, 32–36 = tidak dipakai) — sama dengan segBypass_ di backend. */
+  function segBypass(rows, zonaByp) {
+    const cut = [27000, BYPASS_LEWAT[0], BYPASS_LEWAT[1]], out = [];
+    rows.forEach(x => { let a = x[0]; cut.forEach(c => { if (c > a && c < x[1]) { out.push([a, c, x[2]]); a = c; } }); out.push([a, x[1], x[2]]); });
+    const res = out.map(x => x[0] >= 27000 && x[1] <= BYPASS_LEWAT[0] ? [x[0], x[1], zonaByp] : x[0] >= BYPASS_LEWAT[0] && x[1] <= BYPASS_LEWAT[1] ? [x[0], x[1], 'NA'] : x);
+    const gab = []; res.forEach(x => { const l = gab[gab.length - 1]; if (l && l[2] === x[2] && l[1] === x[0]) l[1] = x[1]; else gab.push(x.slice()); });
+    return gab;
   }
   function tGuide() {
     let items = (App.boot.panduan || []).map(p => ({ judul: p.judul, isi: p.isi }));

@@ -138,7 +138,7 @@
       '<button type="button" class="btn btn-ghost btn-block" id="gReset">' + ic('trash', 's16') + ' Kosongkan isian</button></aside></form>');
     setDeskSub('Supply, penggunaan, langsir & adjust gravel per area stock · tersimpan di perangkat bila offline');
     const f = $('#fGrv'), save = () => LS.set(draftKey(), D);
-    function zoneTxt(x) { const k = parseFloat(x.km); if (!isFinite(k)) return 'Segmen mengikuti zona RAMS'; const m = Math.round(k * 1000 + (parseInt(x.m, 10) || 0)); return 'STA ' + staR(m, m) + ' · ' + (zoneOf(m, D.tanggal) || '—'); }
+    function zoneTxt(x) { const k = parseFloat(x.km); if (!isFinite(k)) return 'Segmen mengikuti zona RAMS'; const m = Math.round(k * 1000 + (parseInt(x.m, 10) || 0)); return 'STA ' + staR(m, m) + ' · ' + (bypassAt(D.tanggal) && staLewat(m) ? 'tidak dipakai (bypass Km 27–32 → Km 36)' : (zoneOf(m, D.tanggal) || '—')); }
     const sum = async () => {
       const pend = await GravelBox.list(), k = D.area + '|' + D.material;
       let s0 = Grv.sisa(todayWIB())[k] || 0;
@@ -189,7 +189,7 @@
         const it = { vol: D.jenis === 'Adjust' && x.tanda === '-' ? -sv : +sv, catatan: String(x.catatan || '').trim() };
         if (!e2 && isPakai) {
           it.lokasi = x.lokasi;
-          if (x.lokasi === 'K') { const k = parseInt(x.km, 10), m = parseInt(x.m || '0', 10); if (!(k >= 0 && k <= 78) || !(m >= 0 && m <= 999)) e2 = 'Isi Km (0–78) dan meter (0–999) lokasi pakai.'; else it.km = Math.round((k + m / 1000) * 1000) / 1000; }
+          if (x.lokasi === 'K') { const k = parseInt(x.km, 10), m = parseInt(x.m || '0', 10); if (!(k >= 0 && k <= 78) || !(m >= 0 && m <= 999)) e2 = 'Isi Km (0–78) dan meter (0–999) lokasi pakai.'; else if (bypassAt(D.tanggal) && staLewat(k * 1000 + m)) e2 = 'Km 32–36 tidak dipakai lagi (bypass Km 27–32 langsung ke Km 36).'; else it.km = Math.round((k + m / 1000) * 1000) / 1000; }
           else if (!x.titik) e2 = 'Pilih titik di luar jalan.'; else it.titik = x.titik;
         }
         if (!e2 && D.jenis === 'Langsir') { it.tujuan = x.tujuan === '__lain' ? String(x.tujLain || '').trim() : x.tujuan; if (!it.tujuan || it.tujuan.length < 3) e2 = 'Pilih atau ketik tujuan langsir.'; }

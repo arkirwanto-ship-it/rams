@@ -330,13 +330,16 @@
       box.innerHTML = '<div class="sk" style="height:120px"></div>';
       try {
         const r = await api('air.pagu', { tanggal: t.value, dry: true });
-        if (!r.items.length) { box.innerHTML = '<div class="banner info">' + ic('alert') + '<span>Belum ada data air pada ' + fTgl(t.value) + '.</span></div>'; return; }
+        // V1.4.1: waterfill yang tidak diinput pada tanggal itu bisa diisi susulan (salin data sebelumnya / bacaan meter)
+        const sus = r.belumInput.length ? '<div class="ap-sus"><p class="b-md" style="margin:14px 0 6px"><b>Data yang terlewat</b> · isi susulan dari data hari sebelumnya (estimasi) atau dari bacaan meter.</p>' +
+          r.belumInput.map(w => '<div class="row between wrap" style="gap:8px;margin:6px 0"><span>' + esc(w) + '</span><button type="button" class="btn btn-sm btn-sec" data-sus="' + esc(w) + '">' + ic('plus', 's16') + ' Isi susulan</button></div>').join('') + '<div id="apS"></div></div>' : '';
+        if (!r.items.length) { box.innerHTML = '<div class="banner info">' + ic('alert') + '<span>Belum ada data air pada ' + fTgl(t.value) + '.</span></div>' + sus; return; }
         box.innerHTML = '<div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Waterfill</th><th class="r">Volume</th><th class="r">Pagu tersimpan</th><th class="r">Pagu baru (m³)</th></tr></thead><tbody>' +
           r.items.map(x => '<tr><td><b>' + esc(x.wf) + '</b></td><td class="r num">' + fNum(x.volume, 1) + '</td><td class="r num">' + fNum(x.lama) + '</td><td class="r"><input class="in num ap-in" inputmode="decimal" data-wf="' + esc(x.wf) + '" value="' + x.baru + '" style="width:100px;text-align:right"></td></tr>').join('') +
           '<tr class="tot"><td><b>Total</b></td><td></td><td class="r num"><b>' + fNum(r.totalLama) + '</b></td><td class="r num"><b id="apTot">' + fNum(r.totalBaru) + '</b></td></tr></tbody></table></div>' +
           '<p class="cap" style="margin:8px 0">Pagu Master saat ini: <b>' + fNum(r.totalMaster) + ' m³</b> untuk ' + Air.wf().length + ' waterfill aktif.' +
           (r.belumInput.length ? ' <b>Belum ada data: ' + esc(r.belumInput.join(', ')) + '</b> — pagunya tidak ikut terhitung sampai HM-nya diinput.' : '') + '</p>' +
-          '<div id="apE"></div><button class="btn btn-primary btn-block" id="apGo">Terapkan pagu baru</button>';
+          '<div id="apE"></div><button class="btn btn-primary btn-block" id="apGo">Terapkan pagu baru</button>' + sus;
         const sum = () => { let v = 0; box.querySelectorAll('.ap-in').forEach(i => { v += parseFloat(String(i.value).replace(',', '.')) || 0; }); box.querySelector('#apTot').textContent = fNum(Math.round(v * 100) / 100); };
         box.querySelectorAll('.ap-in').forEach(i => i.addEventListener('input', sum));
         box.querySelector('#apGo').onclick = async () => {
@@ -350,6 +353,29 @@
         };
       } catch (ex) { box.innerHTML = '<div class="ferr">' + esc(ex.message) + '</div>'; }
     };
+    box.addEventListener('click', async e => {
+      const bs = e.target.closest('[data-sus]'), bg = e.target.closest('[data-sgo]'), out = box.querySelector('#apS');
+      if (bs && out) {
+        const wf = bs.dataset.sus; out.innerHTML = '<div class="sk" style="height:90px;margin-top:8px"></div>';
+        try {
+          const x = await api('air.salin', { tanggal: t.value, wf, dry: true });
+          out.innerHTML = '<div class="card ap-sus-card" style="padding:12px;margin-top:8px"><b>' + esc(wf) + ' · ' + fTgl(t.value) + '</b>' +
+            '<p class="cap" style="margin:6px 0">Data sebelumnya (' + fTgl(x.sumber.tgl) + '): HM ' + fNum(x.sumber.hmAwal, 2) + ' → ' + fNum(x.sumber.hmAkhir, 2) + ' = <b>' + fNum(x.sumber.volume, 1) + ' m³</b>, pagu ' + fNum(x.sumber.pagu) + ' m³.</p>' +
+            x.peringatan.map(p => '<div class="banner warn" style="margin:6px 0">' + ic('alert') + '<span>' + esc(p) + '</span></div>').join('') +
+            '<div class="row wrap" style="gap:8px;margin-top:8px"><button type="button" class="btn btn-primary btn-sm" data-sgo="salin" data-wf="' + esc(wf) + '">Salin hari sebelumnya · ' + fNum(x.baru.volume, 1) + ' m³</button>' +
+            (x.meter ? '<button type="button" class="btn btn-sec btn-sm" data-sgo="meter" data-wf="' + esc(wf) + '">Pakai bacaan meter · ' + fNum(x.meter.volume, 1) + ' m³</button>' : '') + '</div>' +
+            '<p class="cap" style="margin:8px 0 0">Data susulan diberi catatan dan tercatat di Audit Log (AIR_SUSULAN); bisa diubah atau dibatalkan lewat Historical Air.</p></div>';
+        } catch (ex) { out.innerHTML = '<div class="ferr">' + esc(ex.message) + '</div>'; }
+      }
+      if (bg) {
+        bg.disabled = true;
+        try {
+          const x = await api('air.salin', { tanggal: t.value, wf: bg.dataset.wf, mode: bg.dataset.sgo });
+          toast(x.wf + ' ' + fTgl(x.tanggal) + ' diisi: ' + fNum(x.baru.volume, 1) + ' m³, pagu ' + fNum(x.baru.pagu) + ' m³.');
+          Object.keys(Air.cache).forEach(k => delete Air.cache[k]); load(true); muat();
+        } catch (ex) { bg.disabled = false; const o = box.querySelector('#apS'); if (o) o.insertAdjacentHTML('beforeend', '<div class="ferr">' + esc(ex.message) + '</div>'); }
+      }
+    });
     t.addEventListener('change', muat); muat();
   }
   async function load(force) {

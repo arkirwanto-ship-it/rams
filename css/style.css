@@ -980,7 +980,6 @@ fieldset.rev-ready legend { padding: 0 6px; }
 .auth-brand .feats .fi { background: rgba(0,40,58,.55); border-color: rgba(255,255,255,.22); }
 .auth-brand .top .nm span { color: #D3E3EA; }
 .auth-brand .top .nm b, .auth-brand .top .nm span, .auth-brand .feats b { text-shadow: 0 1px 2px rgba(0,0,0,.35); }
-.auth-brand .foto-ket { position: absolute; right: 16px; bottom: 12px; font-size: 11px; color: rgba(255,255,255,.72); }
 @media (max-width: 900px) {
   .auth-brand {
     min-height: 168px; justify-content: flex-start;
@@ -989,7 +988,6 @@ fieldset.rev-ready legend { padding: 0 6px; }
       url('../img/login-bg.jpg') 40% 58% / cover no-repeat,
       #003952;
   }
-  .auth-brand .foto-ket { display: none; }
 }
 
 /* ---------------- V1.4: bilah filter bergradasi palet sidebar ----------------
@@ -1008,3 +1006,55 @@ fieldset.rev-ready legend { padding: 0 6px; }
 .grv-hm th.hm-a { position: sticky; left: 0; z-index: 2; background: var(--surface, #fff); text-align: left; padding-right: 10px; box-shadow: 6px 0 6px -6px rgba(16,38,74,.25); }
 .grv-hm .hm-s { position: sticky; right: 0; z-index: 2; background: var(--surface, #fff); box-shadow: -6px 0 6px -6px rgba(16,38,74,.25); }
 .grv-hm thead th.hm-s { color: var(--text); }
+
+/* ---------------- V1.4.1: foto grader GD 33 (diolah: tools/foto_login.py) + logo & nama aplikasi lebih besar ----------------
+   Laptop memakai login-bg.jpg (1600 px), HP login-bg-hp.jpg (1000 px) — browser hanya mengunduh yang sesuai media.
+   Grader ditempatkan di kanan-tengah panel; pita atas lebih pekat karena logo kini lebih besar dan berada di atas awan putih. */
+.auth-brand {
+  padding: 44px 56px 40px;
+  background:
+    linear-gradient(180deg, rgba(0,36,52,.92) 0%, rgba(0,40,58,.74) 12%, rgba(0,40,58,.34) 24%, rgba(0,40,58,0) 36%, rgba(0,40,58,0) 50%, rgba(0,40,58,.66) 68%, rgba(0,34,50,.94) 100%),
+    linear-gradient(90deg, rgba(0,57,82,.46) 0%, rgba(0,57,82,.10) 50%, rgba(5,124,142,.06) 100%),
+    url('../img/login-bg.jpg') 80% 50% / cover no-repeat,
+    #003952;
+}
+.auth-brand .top { gap: 20px; }
+.auth-brand .top .logo-plate { padding: 9px 16px; border-radius: 12px; box-shadow: 0 6px 18px rgba(0,20,32,.35); }
+.auth-brand .top .logo-plate img { height: 46px; }
+.auth-brand .top .nm { padding-left: 20px; border-left: 1px solid rgba(255,255,255,.32); }
+.auth-brand .top .nm b { font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: 1.5px; }
+.auth-brand .top .nm span { display: block; margin-top: 7px; font-size: 13.5px; line-height: 1.4; letter-spacing: 1.2px; font-weight: 600; color: #E3EEF3; text-wrap: balance; }
+.auth-brand .top .nm b, .auth-brand .top .nm span { text-shadow: 0 2px 6px rgba(0,20,32,.55); }
+@media (min-width: 1500px) {
+  .auth-brand .top .logo-plate img { height: 52px; }
+  .auth-brand .top .nm b { font-size: 38px; }
+  .auth-brand .top .nm span { font-size: 14.5px; }
+}
+@media (max-width: 900px) {
+  .auth-brand {
+    min-height: 200px; padding: 24px 20px 22px;
+    background:
+      linear-gradient(180deg, rgba(0,36,52,.9) 0%, rgba(0,40,58,.66) 46%, rgba(0,40,58,.3) 78%, rgba(0,40,58,.5) 100%),
+      url('../img/login-bg-hp.jpg') 74% 56% / cover no-repeat,
+      #003952;
+  }
+  .auth-brand .top { gap: 14px; }
+  .auth-brand .top .logo-plate { padding: 7px 12px; border-radius: 10px; }
+  .auth-brand .top .logo-plate img { height: 36px; }
+  .auth-brand .top .nm { padding-left: 14px; }
+  .auth-brand .top .nm b { font-size: 26px; letter-spacing: 1px; }
+  .auth-brand .top .nm span { font-size: 10.5px; line-height: 1.35; letter-spacing: .6px; margin-top: 6px; }
+}
+@media (max-width: 380px) {
+  .auth-brand .top .logo-plate img { height: 30px; }
+  .auth-brand .top .nm b { font-size: 23px; }
+  .auth-brand .top .nm span { font-size: 10px; letter-spacing: .4px; }
+}
+
+/* ---------------- V1.4.1: jalur bypass Km 27–32 ---------------- */
+.rm-aktual .rm-lama { fill: none; stroke: #8A97A5; stroke-width: 2.2; stroke-dasharray: 6 5; stroke-linecap: round; opacity: .85; }
+.rm-aktual.rm-c .rm-lama { stroke-width: 1.6; stroke-dasharray: 4 4; }
+.rm-legend .lg-lama { width: 18px; height: 0 !important; border-top: 2px dashed #8A97A5; background: none !important; border-radius: 0 !important; }
+.zpill.zp-lama { background: #EEF1F4; color: #4A5866; border: 1px dashed #8A97A5; font-weight: 600; }
+.seg-tbl .na-cell { color: var(--text-2); font-weight: 600; }
+.seg-byp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-muted); }

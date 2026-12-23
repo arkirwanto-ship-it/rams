@@ -24,7 +24,17 @@ function fWaktu(ms) {
 }
 function sta(m) { m = Number(m) || 0; return Math.floor(m / 1000) + '+' + String(m % 1000).padStart(3, '0'); }
 function staR(a, b) { return a === b ? sta(a) : sta(a) + ' – ' + sta(b); }
-function kmList(a, b) { const k0 = Math.floor(a / 1000), k1 = a === b ? k0 : Math.floor((b - 1) / 1000); const o = []; for (let k = k0; k <= Math.min(k1, KM_MAX); k++) o.push(k); return o; }
+/** Km yang dilewati rentang STA a–b (meter). V1.4.1: tgl opsional — pada versi segmen bypass Km 32–35 tidak dihitung
+ *  (STA 32+000 di bypass langsung 36+000); titik tepat 32+000 = ujung bypass (Km 31). Sama dengan kmList_ di backend. */
+function kmList(a, b, tgl) {
+  const k0 = Math.floor(a / 1000), k1 = a === b ? k0 : Math.floor((b - 1) / 1000); let o = [];
+  for (let k = k0; k <= Math.min(k1, KM_MAX); k++) o.push(k);
+  if (tgl && typeof bypassAt === 'function' && bypassAt(tgl)) {
+    o = o.filter(k => k < BYPASS_LEWAT[0] / 1000 || k >= BYPASS_LEWAT[1] / 1000);
+    if (!o.length && a === b && +a === BYPASS_LEWAT[0]) o = [BYPASS_LEWAT[0] / 1000 - 1];
+  }
+  return o;
+}
 function fMenit(m) { m = Number(m) || 0; if (!m) return '0 mnt'; const h = Math.floor(m / 60), r = m % 60; return h ? (h + ' j' + (r ? ' ' + r + ' mnt' : '')) : (m + ' mnt'); }
 function fNum(n, d) { return Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: d == null ? 0 : d, minimumFractionDigits: d || 0 }); }
 function uuid() { return (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); })); }
@@ -280,7 +290,15 @@ function zonesAt(tgl) {
   return z;
 }
 Object.defineProperty(window, 'ZONES', { configurable: true, get: () => zonesAt() });
-const ZONE_STYLE = { UHR: { bg: '#1B365D', fg: '#FFFFFF' }, SHR: { bg: '#4F84CC', fg: '#FFFFFF' }, LNR: { bg: '#A9C4EA', fg: '#13263F' } };
+const ZONE_STYLE = { UHR: { bg: '#1B365D', fg: '#FFFFFF' }, SHR: { bg: '#4F84CC', fg: '#FFFFFF' }, LNR: { bg: '#A9C4EA', fg: '#13263F' }, NA: { bg: '#B8C2CC', fg: '#2E3A46' } };
+// V1.4.1: jalur bypass Km 27–32. Versi segmen yang memuat [32000, 36000, 'NA'] = versi bypass: STA 32+000 (ujung bypass) = 36+000
+// di jalan utama, STA di antaranya tidak dipakai. Data sebelum tanggal berlaku versi itu tetap memakai jalur lama.
+const BYPASS_LEWAT = [32000, 36000];
+function isBypassSeg(seg) { return (seg || []).some(x => +x[0] === BYPASS_LEWAT[0] && +x[1] === BYPASS_LEWAT[1] && x[2] === 'NA'); }
+function bypassAt(tgl) { return isBypassSeg(segAt(tgl).seg); }
+function staLewat(m) { m = +m; return m > BYPASS_LEWAT[0] && m < BYPASS_LEWAT[1]; }
+const STA_BYPASS_PESAN = 'STA 32+001 – 35+999 tidak dipakai lagi (bypass Km 27–32 langsung ke 36+000).';
+function zoneNama(k) { return k === 'NA' ? 'tidak dipakai (bypass)' : k; }
 // Titik acuan dari peta Tuhup–CHPP Hauling Road (posisi STA perkiraan, dibaca dari label patok peta)
 const LANDMARKS = [
   { m: 0, l: 'Tuhup Port' }, { m: 36000, l: 'AKT' }, { m: 46000, l: 'Haju Junction' }, { m: 53500, l: 'Beriwit Bridge' },
@@ -295,13 +313,19 @@ function ringkasUnit(hits) {
   hits.forEach(r => {
     hari[r[DS.tgl]] = 1; kat[r[DS.kat]] = (kat[r[DS.kat]] || 0) + 1;
     if (r[DS.lok]) { const a = String(r[DS.lok]).replace(/\s+/g, ' ').trim(); area[a] = (area[a] || 0) + 1; return; }
-    kmList(r[DS.min], r[DS.max]).forEach(k => { if (k >= 0 && k <= 78) km[k]++; });
+    kmList(r[DS.min], r[DS.max], r[DS.tgl]).forEach(k => { if (k >= 0 && k <= 78) km[k]++; });
   });
   return { hari: Object.keys(hari).length, kat, km, area, awal: hits.length ? hits[hits.length - 1][DS.tgl] : '', akhir: hits.length ? hits[0][DS.tgl] : '' };
 }
 function zoneOf(m, tgl) { m = +m; const zs = zonesAt(tgl); for (const z of zs) if (m >= z.a && m < z.b) return z.k; return m >= 78000 ? zs[zs.length - 1].k : ''; }
-function zonesIn(a, b, tgl) { b = b == null ? a : b; const lo = Math.min(a, b), hi = Math.max(a, b); return Array.from(new Set(zonesAt(tgl).filter(z => z.a <= hi && z.b > lo).map(z => z.k))); }
-function zonePill(a, b, tgl) { return zonesIn(+a, b == null ? +a : +b, tgl).map(z => { const c = ZONE_STYLE[z] || ZONE_STYLE.SHR; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join(' '); }
+function zonesIn(a, b, tgl) { b = b == null ? a : b; const lo = Math.min(a, b), hi = Math.max(a, b); return Array.from(new Set(zonesAt(tgl).filter(z => z.a <= hi && z.b > lo && z.k !== 'NA').map(z => z.k))); }
+function zonePill(a, b, tgl) {
+  a = +a; b = b == null ? a : +b;
+  const p = zonesIn(a, b, tgl).map(z => { const c = ZONE_STYLE[z] || ZONE_STYLE.SHR; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join(' ');
+  // V1.4.1: data lama di Km 27–36 (sebelum bypass) diberi tanda "jalur lama" agar tidak tertukar dengan bypass
+  const lama = tgl && bypassAt() && !bypassAt(tgl) && Math.max(a, b) > 27000 && Math.min(a, b) < BYPASS_LEWAT[1];
+  return p + (lama ? ' <span class="zpill zp-lama" title="Sebelum bypass Km 27–32 dipakai">jalur lama</span>' : '');
+}
 /** Teks rentang tiap zona pada satu versi, mis. { UHR: '0+700–27, 36–48', … } */
 function zoneRanges(tgl) { const o = {}; const f = m => m % 1000 ? sta(m) : m / 1000; zonesAt(tgl).forEach(z => { (o[z.k] = o[z.k] || []).push(f(z.a) + '–' + f(z.b)); }); Object.keys(o).forEach(k => { o[k] = o[k].join(', '); }); return o; }
 /** Segmen yang digabung bila zona bersebelahan sama (untuk denah & label batas). */
@@ -329,7 +353,18 @@ function routeMap(opt) {
   const C = !!opt.compact, W = C ? 520 : 1000, pad = C ? 10 : 18, b = R.bbox, k = (W - 2 * pad) / (b[2] - b[0]);
   const top = C ? 16 : 40, plotH = (b[3] - b[1]) * k, H = Math.round(top + plotH + (C ? 10 : 36));
   const X = u => pad + (u - b[0]) * k, Y = v => top + (v - b[1]) * k, P = (u, v) => X(u).toFixed(1) + ',' + Y(v).toFixed(1);
-  const M0 = R.main, sMax = M0[M0.length - 1][2];
+  // V1.4.1: versi bypass → jalur virtual: jalan utama s/d titik masuk bypass, garis bypass (STA masuk → 32+000), lalu potongan pendek
+  // titik keluar → patok 36 (STA 32+000–36+000 yang tidak dipakai), lalu jalan utama sejak 36+000. Data lama tetap ber-STA jalur lama.
+  const zs = opt.zones || zonesMerged(opt.tgl);
+  const byp = !!(R.bypass && (opt.zones ? opt.zones.some(z => z.k === 'NA' && +z.a === BYPASS_LEWAT[0] && +z.b === BYPASS_LEWAT[1]) : bypassAt(opt.tgl)));
+  const atOn = (L, st) => { let lo = 0, hi = L.length - 1; st = Math.max(L[0][2], Math.min(L[hi][2], st)); while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m][2] <= st) lo = m; else hi = m; } const p = L[lo], q = L[hi], t = q[2] === p[2] ? 0 : (st - p[2]) / (q[2] - p[2]); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+  let M0 = R.main;
+  if (byp) {
+    const A = R.bypass.a, B = R.bypass.b, e1 = BYPASS_LEWAT[0], e2 = BYPASS_LEWAT[1], j36 = atOn(R.main, e2);
+    const stub = R.main.filter(p => p[2] > B[2] && p[2] < e2).map(p => [p[0], p[1], e1 + (p[2] - B[2]) / (e2 - B[2]) * (e2 - e1)]);
+    M0 = R.main.filter(p => p[2] < A[2]).concat([[A[0], A[1], A[2]], [B[0], B[1], e1]], stub, [[j36[0], j36[1], e2]], R.main.filter(p => p[2] > e2));
+  }
+  const sMax = M0[M0.length - 1][2], skipKm = km => byp && km >= BYPASS_LEWAT[0] / 1000 && km < BYPASS_LEWAT[1] / 1000;
   const at = st => { st = Math.max(0, Math.min(sMax, st)); let lo = 0, hi = M0.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (M0[m][2] <= st) lo = m; else hi = m; } const p = M0[lo], q = M0[hi], t = q[2] === p[2] ? 0 : (st - p[2]) / (q[2] - p[2]); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
   const seg = (a, z) => { const o = [at(a)]; M0.forEach(p => { if (p[2] > a && p[2] < z) o.push(p); }); o.push(at(z)); return o.map(p => P(p[0], p[1])).join(' '); };
   const line = (a, z, st, tt) => '<polyline points="' + seg(a, z) + '" fill="none" ' + st + (tt ? '><title>' + tt + '</title></polyline>' : '/>');
@@ -337,14 +372,18 @@ function routeMap(opt) {
   let s = '<svg class="routemap rm-aktual' + (C ? ' rm-c' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Denah rute aktual Tuhup–CHPP Km 0 sampai 78 dengan zona SHR, UHR, LNR; utara ke kanan">';
   // cabang & jalur lain (konteks)
   (R.cabang || []).forEach(c => { s += '<polyline points="' + c.map(p => P(p[0], p[1])).join(' ') + '" class="rm-cabang"/>'; });
+  if (R.bypass) {
+    const A = R.bypass.a, B = R.bypass.b;
+    if (byp) s += '<polyline points="' + [A].concat(R.main.filter(p => p[2] > A[2] && p[2] < B[2]), [B]).map(p => P(p[0], p[1])).join(' ') + '" class="rm-lama"><title>Jalur lama Km 27–36 (tidak dipakai sejak bypass)</title></polyline>';
+    else s += '<polyline points="' + P(A[0], A[1]) + ' ' + P(B[0], B[1]) + '" class="rm-cabang rm-byp"><title>Bypass Km 27–32 (belum dipakai pada versi segmen ini)</title></polyline>';
+  }
   // badan jalan + zona
   s += line(0, sMax, 'class="rm-dasar"');
-  const zs = opt.zones || zonesMerged(opt.tgl);
-  zs.forEach(z => { const c = ZONE_STYLE[z.k] || ZONE_STYLE.SHR; s += line(z.a, Math.min(z.b, 78000), 'stroke="' + c.bg + '" class="rm-zona"', z.k + ' · STA ' + sta(z.a) + ' – ' + sta(z.b)); });
+  zs.filter(z => z.k !== 'NA').forEach(z => { const c = ZONE_STYLE[z.k] || ZONE_STYLE.SHR; s += line(z.a, Math.min(z.b, 78000), 'stroke="' + c.bg + '" class="rm-zona"', z.k + ' · STA ' + sta(z.a) + ' – ' + sta(z.b)); });
   // jejak unit (V1.4): intensitas oranye per Km
   if (opt.heat) {
     const mx = Math.max.apply(null, opt.heat.concat([1]));
-    opt.heat.forEach((n, km) => { if (n) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-heat" stroke-opacity="' + (0.35 + 0.65 * n / mx).toFixed(2) + '"', 'Km ' + km + ' · ' + n + ' aktivitas'); });
+    opt.heat.forEach((n, km) => { if (n && !skipKm(km)) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-heat" stroke-opacity="' + (0.35 + 0.65 * n / mx).toFixed(2) + '"', 'Km ' + km + ' · ' + n + ' aktivitas'); });
   }
   if (opt.mark) {
     const a = Math.min(opt.mark[0], opt.mark[1]), z = Math.max(opt.mark[0], opt.mark[1]) + 1, c = at((a + z) / 2);
@@ -353,7 +392,7 @@ function routeMap(opt) {
   // batas zona: garis putih melintang
   zs.slice(1).forEach(z => { const p = at(z.a); s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (C ? 2.2 : 3) + '" class="rm-batas"><title>Batas zona STA ' + sta(z.a) + '</title></circle>'; });
   // label zona di tengah rentang yang cukup panjang
-  zs.forEach(z => { if (z.b - z.a < (C ? 9000 : 4000)) return; const p = at((z.a + Math.min(z.b, 78000)) / 2); s += halo(X(p[0]), Y(p[1]) + (C ? 13 : 19), z.k, 'rm-zl'); });
+  zs.forEach(z => { if (z.k === 'NA' || z.b - z.a < (C ? 9000 : 4000)) return; const p = at((z.a + Math.min(z.b, 78000)) / 2); s += halo(X(p[0]), Y(p[1]) + (C ? 13 : 19), z.k, 'rm-zl'); });
   // patok Km
   const step = C ? 20 : 10;
   for (let km = 0; km <= 78; km += step) { const p = at(km * 1000); s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (C ? 1.8 : 2.4) + '" class="rm-patok"/>' + halo(X(p[0]), Y(p[1]) - (C ? 6 : 8), C ? String(km) : 'Km ' + km, 'rm-km'); }
@@ -391,7 +430,7 @@ function routeMap(opt) {
   }
   // area di luar jalan terpilih (mode Area)
   if (opt.area) { const st = staArea(opt.area); if (st != null) { const p = at(st); s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (C ? 5 : 8) + '" class="rm-area"><title>' + esc(opt.area) + ' (posisi perkiraan)</title></circle>'; } }
-  if (opt.onKm) for (let km = 0; km <= 78; km++) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-hit" data-km="' + km + '"', 'Km ' + km + ' · ' + zoneOf(km * 1000 + 1, opt.tgl));
+  if (opt.onKm) for (let km = 0; km <= 78; km++) if (!skipKm(km)) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-hit" data-km="' + km + '"', 'Km ' + km + ' · ' + (byp && km >= 27 && km < 32 ? 'bypass · ' : '') + zoneNama(zoneOf(km * 1000 + 1, opt.tgl)));
   return s + '</svg>';
 }
 /** Denah rute skematis Km 0–78 (V1.0–V1.3; cadangan bila data rute aktual tidak termuat). */
