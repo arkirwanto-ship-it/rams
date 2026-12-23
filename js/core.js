@@ -270,9 +270,10 @@ async function fotoCached(idFoto) {
 const LAP_BD = 'Laporan BD'; // laporan breakdown tanpa aktivitas maintenance (sama dengan backend Config.gs)
 const CAN = {
   input: rc => rc === 'GL' || rc === 'UH',
-  // V1.3: izin tambahan per akun 'DASH' (Dashboard & Rekap) untuk peran lain, diatur Admin
-  ds: rc => rc === 'UH' || rc === 'SH' || rc === 'ADM' || aksesDash()
+  // V1.4.3: Dashboard & Rekap mengikuti izin akun dari server (boot.user.dash); backend lama → bawaan peran + 'DASH'
+  ds: rc => { const u = typeof App !== 'undefined' && App.boot && App.boot.user; return u && typeof u.dash === 'boolean' ? u.dash : dashBawaan(rc) || aksesDash(); }
 };
+function dashBawaan(rc) { return rc === 'UH' || rc === 'SH' || rc === 'ADM'; }
 function aksesDash() { return typeof App !== 'undefined' && !!App.boot && !!App.boot.user && (App.boot.user.akses || []).indexOf('DASH') >= 0; }
 function isLapBd(r) { return r && r[DS.kat] === LAP_BD; }
 

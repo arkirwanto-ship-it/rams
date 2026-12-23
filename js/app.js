@@ -26,10 +26,10 @@ const NAV = {
   SH: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
   ADM: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', true, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['admin', 'Pengaturan', 'shield', '', false, 'navy'], ['panduan', 'Panduan', 'book', '', true, 'navy']]
 };
-/** V1.3: menu sesuai peran + izin tambahan akun (DASH = Dashboard & Rekap untuk Group Leader). */
+/** V1.4.3: menu sesuai peran; Dashboard & Rekap tampil hanya bila akunnya diizinkan (CAN.ds). */
 function navList() {
-  const nav = (NAV[App.rc] || []).slice();
-  if (aksesDash() && !nav.some(n => n[0] === 'dash')) {
+  const nav = (NAV[App.rc] || []).filter(n => (n[0] !== 'dash' && n[0] !== 'rekap') || CAN.ds(App.rc));
+  if (CAN.ds(App.rc) && !nav.some(n => n[0] === 'dash')) {
     const i = Math.max(0, nav.findIndex(n => n[0] === 'mine') + 1);
     nav.splice(i, 0, ['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple']);
   }
@@ -72,7 +72,7 @@ function shell(name, inner) {
   // V1.3: semua menu di navigasi bawah HP, bisa digeser kiri-kanan (menu aktif digeser ke tengah)
   const bottom = '<nav class="bottomnav" aria-label="Navigasi utama">' + nav.map(n => '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + (n[3] ? ' aria-label="' + n[1] + '"' : '') + '>' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + (n[3] || n[1]) + '</span></a>').join('') + '</nav>';
   const primary = CAN.input(App.rc) ? (name !== 'input' ? '<a class="btn btn-grad" href="#/input">' + ic('plus') + ' Laporan baru</a>' : '')
-    : (name !== 'rekap' ? '<a class="btn btn-grad" href="#/rekap">' + ic('download') + ' Rekap &amp; Unduh</a>' : '');
+    : (name !== 'rekap' && CAN.ds(App.rc) ? '<a class="btn btn-grad" href="#/rekap">' + ic('download') + ' Rekap &amp; Unduh</a>' : '');
   const deskbar = '<div class="deskbar"><div><h1>' + esc(TITLES[name] || 'RAMS') + '</h1><p class="b-md muted" id="deskSub" style="margin:4px 0 0"></p></div>' +
     '<div class="acts"><button class="search-trigger" data-act="search">' + ic('search') + '<span>Cari laporan, unit, STA…</span><kbd>Ctrl K</kbd></button>' + bellBtn() + primary + '</div></div>';
   $('#app').innerHTML = '<div class="layout has-side' + (sideMin ? ' side-min' : '') + '">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + inner + '</main>' + bottom + '</div>';
@@ -281,7 +281,7 @@ async function refreshBoot() {
   const s = Session.get();
   if (!s) return;
   const rcGuess = App.rc || roleOf(s.user.peran);
-  let dsMeta = {};
+  let dsMeta = {}; const dsLama = CAN.ds(rcGuess);
   if (CAN.ds(rcGuess)) { await loadReview(); dsMeta = await Review.dsMeta(); }
   try {
     const b = await api('boot', { ds: dsMeta });
@@ -295,6 +295,7 @@ async function refreshBoot() {
     if (mine) LS.set('mine:' + s.user.username, mine);
     if (ds && !window.Review) await loadReview().catch(() => { }); // V1.3: izin Dashboard baru diberikan → modul belum dimuat
     if (ds && window.Review) await Review.dsApply(ds);
+    if (!CAN.ds(App.rc) && dsLama) { if (!window.Review) await loadReview().catch(() => { }); if (window.Review) await Review.hapus(); } // V1.4.3: izin ditutup → data rekap di perangkat ikut dihapus
     Alerts.refresh(true);
     if (first || ['input'].indexOf(App.route) < 0) router();
   } catch (e) {
@@ -312,7 +313,7 @@ function renderFatal(msg) {
 function renderLogin(msg) {
   const feats = [['pencil', 'Laporan harian & laporan BD', 'Aktivitas maintenance, kendala, dan unit breakdown per shift'],
     ['map', 'Historical Maintenance & BD', 'Riwayat per Km dan per unit di sepanjang Km 0–78'],
-    ['dash', 'Dashboard & Rekap', 'Ringkasan untuk Unit Head dan Section Head, ekspor Excel']];
+    ['dash', 'Dashboard & Rekap', 'Ringkasan untuk akun yang diizinkan, ekspor Excel']];
   $('#app').innerHTML = '<div class="auth">' +
     '<section class="auth-brand"><div><div class="top"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><div class="nm"><b>RAMS</b><span>Road Activity &amp; Maintenance System</span></div></div>' +
     '<div class="brand-mid"><span class="eyebrow">' + ic('shield', 's16') + ' Produksi Hauling · Road Maintenance</span>' +

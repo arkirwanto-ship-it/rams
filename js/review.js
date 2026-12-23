@@ -36,6 +36,8 @@ const Review = (() => {
     persist();
   }
   function hasDs() { return !!(D && D.rows.length); }
+  /** V1.4.3: hapus dataset rekap dari perangkat (izin Dashboard akun ditutup). */
+  async function hapus() { D = null; Object.keys(arsip).forEach(k => delete arsip[k]); try { await IDB.set(dsKey(), null); } catch (e) { /* abaikan */ } }
   function reset() { D = null; Cache.users = null; Cache.audit = null; }
   // V1.3: area = mode "Area di luar jalan" (laporan tanpa STA); mode Km tidak memuat laporan area
   function kmHistory(km, n, dari, sampai, area, unit) {
@@ -63,7 +65,7 @@ const Review = (() => {
       const changed = await dsApply(res);
       if (manual) toast(changed ? 'Data diperbarui.' : 'Data sudah terbaru.');
       return changed;
-    } catch (e) { if (manual) toast(e.message, 'err'); return false; }
+    } catch (e) { if (manual) toast(e.message, 'err'); if (e.code === 'FORBIDDEN') refreshBoot(); return false; } // V1.4.3: izin baru saja ditutup Admin
   }
   // Sinkron berkala selama tab aktif (adaptif: 60 dtk, berhenti saat tab tersembunyi)
   setInterval(async () => {
@@ -467,6 +469,7 @@ const Review = (() => {
       '<div class="pinbox" style="margin:12px 0">' + esc(pin.slice(0, 3) + '-' + pin.slice(3)) + '</div><p class="cap">Catat sekarang. PIN ini tidak akan ditampilkan lagi.</p><button class="btn btn-primary btn-block" data-ok autofocus>Saya sudah mencatat</button>', { sticky: true, label: 'PIN sementara' });
     el.querySelector('[data-ok]').onclick = closeSheet;
   }
+  const dashAkun = u => typeof u.dash === 'boolean' ? u.dash : dashBawaan(roleOf(u.peran)) || (u.akses || []).indexOf('DASH') >= 0; // V1.4.3
   async function tUsers() {
     const box = $('#aBody');
     box.innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px" id="uTitle">Tambah pengguna</h2><form id="uF" class="filters" novalidate>' +
@@ -476,7 +479,7 @@ const Review = (() => {
       '<label class="field"><span>Zona / Shift</span><input class="in" name="zona" placeholder="Shift 1 · Km 0–40"></label>' +
       '<label class="field"><span>Email (opsional)</span><input class="in" type="email" name="email" placeholder="nama@perusahaan.co.id"></label>' +
       '<label class="check"><input type="checkbox" name="aktif" checked> Aktif</label>' +
-      '<label class="check" id="uDashW" title="Izin tambahan per akun — peran tidak berubah"><input type="checkbox" name="dash"> Boleh membuka Dashboard &amp; Rekap</label>' +
+      '<label class="check" id="uDashW" title="Bisa diatur untuk setiap akun — peran tidak berubah"><input type="checkbox" name="dash"> Boleh membuka Dashboard &amp; Rekap</label>' +
       '<div class="row"><button class="btn btn-primary" id="uSave">Simpan pengguna</button><button type="button" class="btn btn-ghost hidden" id="uCancel">Batal</button></div></form><div id="uErr"></div></section>' +
       '<section class="card" id="uImp"><div class="row between wrap" style="gap:8px;margin-bottom:8px"><h2 class="t-md c-primary">' + ic('user', 's16') + ' Impor akun dari tabel karyawan</h2><span class="cap">Username & PIN awal = NRP</span></div>' +
       '<p class="b-md muted" style="margin:0 0 10px">Salin baris dari Excel (kolom <b>NO, NRP, NAMA, POSISI</b> atau <b>NRP, NAMA, POSISI</b>) lalu tempel di sini. Posisi diawali <b>SH</b> → Section Head, <b>UH</b> → Unit Head, <b>GL</b> → Group Leader. NRP yang sudah terdaftar dilewati.</p>' +
@@ -485,16 +488,16 @@ const Review = (() => {
       '<div id="uImpR"></div></section>' +
       '<section class="card"><div class="row between" style="margin-bottom:12px"><h2 class="t-md c-primary">Daftar pengguna</h2><button class="btn btn-sm btn-ghost" id="uRef">' + ic('refresh', 's16') + ' Muat ulang</button></div><div id="uList"><div class="sk" style="height:160px"></div></div></section>';
     const f = $('#uF'); let mode = 'baru';
-    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = !!(u && (u.akses || []).indexOf('DASH') >= 0); dashVis(); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
-    // V1.3: izin Dashboard & Rekap per akun hanya relevan untuk Group Leader (peran lain sudah punya / tidak perlu)
-    const dashVis = () => { const gl = f.peran.value === 'Group Leader'; $('#uDashW').hidden = !gl; if (!gl) f.dash.checked = false; };
-    f.peran.addEventListener('change', dashVis); dashVis();
+    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = u ? dashAkun(u) : dashBawaan(roleOf(f.peran.value)); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
+    // V1.4.3: izin Dashboard & Rekap untuk semua peran; ganti peran → centang mengikuti bawaan peran itu, lalu bisa diubah
+    f.peran.addEventListener('change', () => { f.dash.checked = dashBawaan(roleOf(f.peran.value)); });
     $('#uCancel').onclick = () => fill(null);
     f.onsubmit = async e => {
       e.preventDefault();
       const b = $('#uSave'); b.disabled = true;
       try {
-        const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked, akses: f.dash.checked ? ['DASH'] : [] });
+        const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked, dash: f.dash.checked });
+        if (r.username === Session.get().user.username) refreshBoot();
         if (r.pin) pinSheet(r.username, r.pin, true); else toast('Pengguna disimpan.');
         Cache.users = null; fill(null); loadUsers();
         App.boot.names[r.username] = f.nama.value.trim() || App.boot.names[r.username];
@@ -528,10 +531,23 @@ const Review = (() => {
       if (!Cache.users) { try { Cache.users = await api('admin.users.list', {}); } catch (e) { if ($('#uList')) $('#uList').innerHTML = '<div class="ferr">' + esc(e.message) + '</div>'; return; } }
       if (!$('#uList')) return;
       const us = Cache.users;
-      $('#uList').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Zona / Shift</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
-        us.map(u => '<tr data-u="' + esc(u.username) + '"><td class="idtag">' + esc(u.username) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(u.peran) + ((u.akses || []).indexOf('DASH') >= 0 ? ' <span class="pill p-info" title="Izin tambahan">+ Dashboard</span>' : '') + '</td><td>' + esc(u.zona || '—') + '</td><td>' +
+      $('#uList').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Dashboard &amp; Rekap</th><th>Zona / Shift</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+        us.map(u => '<tr data-u="' + esc(u.username) + '"><td class="idtag">' + esc(u.username) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(u.peran) + '</td><td><label class="sw"><input type="checkbox" role="switch" data-udash aria-label="Dashboard & Rekap untuk ' + esc(u.nama) + '"' + (dashAkun(u) ? ' checked' : '') + '><i></i><span>' + (dashAkun(u) ? 'Bisa' : 'Tidak') + '</span></label></td><td>' + esc(u.zona || '—') + '</td><td>' +
           (u.aktif ? (u.terkunci ? '<span class="pill p-warn">' + ic('lock', 's16') + ' Terkunci</span>' : u.wajibGanti ? '<span class="pill p-info">Menunggu ganti PIN</span>' : '<span class="pill p-ok">Aktif</span>') : '<span class="pill p-lock">Nonaktif</span>') +
           '</td><td><div class="row"><button class="btn btn-sm btn-sec" data-ua="edit">Ubah</button><button class="btn btn-sm btn-sec" data-ua="pin">' + ic('key', 's16') + ' Reset PIN</button></div></td></tr>').join('') + '</tbody></table></div>';
+      $('#uList').onchange = async e => {
+        const c = e.target.closest('[data-udash]'); if (!c) return;
+        const u = us.find(x => x.username === c.closest('[data-u]').dataset.u), mau = c.checked, tx = c.parentNode.querySelector('span');
+        c.disabled = true;
+        try {
+          await api('admin.users.dash', { username: u.username, boleh: mau });
+          u.dash = mau; tx.textContent = mau ? 'Bisa' : 'Tidak';
+          if (f.username.value === u.username) f.dash.checked = mau;
+          toast('Dashboard & Rekap ' + (mau ? 'dibuka' : 'ditutup') + ' untuk ' + u.nama + '.');
+          if (u.username === Session.get().user.username) refreshBoot();
+        } catch (ex) { c.checked = !mau; toast(ex.message, 'err'); }
+        c.disabled = false;
+      };
       $('#uList').onclick = async e => {
         const b = e.target.closest('[data-ua]'); if (!b) return;
         const u = us.find(x => x.username === b.closest('[data-u]').dataset.u);
@@ -714,6 +730,6 @@ const Review = (() => {
     };
   }
 
-  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, areaList, unitList, dash, rekap, admin, ensure, rows: () => (D ? D.rows : []) };
+  return { dsMeta, dsApply, dsUpsert, hasDs, reset, hapus, kmHistory, areaList, unitList, dash, rekap, admin, ensure, rows: () => (D ? D.rows : []) };
 })();
 window.Review = Review;

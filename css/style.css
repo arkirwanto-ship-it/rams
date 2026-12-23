@@ -1058,3 +1058,13 @@ fieldset.rev-ready legend { padding: 0 6px; }
 .zpill.zp-lama { background: #EEF1F4; color: #4A5866; border: 1px dashed #8A97A5; font-weight: 600; }
 .seg-tbl .na-cell { color: var(--text-2); font-weight: 600; }
 .seg-byp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-muted); }
+
+/* ---------------- V1.4.3: sakelar izin Dashboard per akun ---------------- */
+.sw { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 13px; font-weight: 600; position: relative; }
+.sw input { position: absolute; opacity: 0; width: 44px; height: 44px; margin: 0; cursor: pointer; }
+.sw i { width: 40px; height: 22px; border-radius: 11px; background: #7A8794; position: relative; flex: none; transition: background .15s; }
+.sw i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.sw input:checked + i { background: var(--primary); }
+.sw input:checked + i::after { transform: translateX(18px); }
+.sw input:focus-visible + i { outline: 3px solid #5A8BD0; outline-offset: 2px; }
+.sw input:disabled ~ * { opacity: .55; }
