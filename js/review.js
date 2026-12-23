@@ -38,12 +38,23 @@ const Review = (() => {
   function hasDs() { return !!(D && D.rows.length); }
   function reset() { D = null; Cache.users = null; Cache.audit = null; }
   // V1.3: area = mode "Area di luar jalan" (laporan tanpa STA); mode Km tidak memuat laporan area
-  function kmHistory(km, n, dari, sampai, area) {
-    const na = normArea(area);
-    const hits = D.rows.filter(r => { if (r[DS.st] !== 'Aktif' || r[DS.kat] === LAP_BD) return false; if ((dari && r[DS.tgl] < dari) || (sampai && r[DS.tgl] > sampai)) return false; if (na) return normArea(r[DS.lok]) === na; if (r[DS.lok]) return false; const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1]; });
+  function kmHistory(km, n, dari, sampai, area, unit) {
+    const na = normArea(area), nu = unitKey(unit);
+    const hits = D.rows.filter(r => {
+      if (r[DS.st] !== 'Aktif' || r[DS.kat] === LAP_BD) return false;
+      if ((dari && r[DS.tgl] < dari) || (sampai && r[DS.tgl] > sampai)) return false;
+      if (nu) return unitsOf(r[DS.unit]).indexOf(nu) >= 0; // V1.4: mode unit
+      if (na) return normArea(r[DS.lok]) === na;
+      if (r[DS.lok]) return false;
+      const k = kmList(r[DS.min], r[DS.max]); return km >= k[0] && km <= k[k.length - 1];
+    });
     hits.sort((a, b) => a[DS.tgl] < b[DS.tgl] ? 1 : a[DS.tgl] > b[DS.tgl] ? -1 : b[DS.ts] - a[DS.ts]);
-    return { km: na ? null : km, area: na, total: hits.length, dari: dari || '', sampai: sampai || '', rows: hits.slice(0, dari || sampai ? 300 : n), t: Date.now() };
+    const out = { km: na || nu ? null : km, area: na, unit: nu, total: hits.length, dari: dari || '', sampai: sampai || '', rows: hits.slice(0, dari || sampai ? 300 : n), t: Date.now() };
+    if (nu) out.ringkas = ringkasUnit(hits);
+    return out;
   }
+  /** V1.4: No. unit yang pernah muncul di laporan harian (untuk pilihan Per unit di Historical Maintenance). */
+  function unitList() { const o = {}; (D ? D.rows : []).forEach(r => { if (r[DS.kat] !== LAP_BD) unitsOf(r[DS.unit]).forEach(u => { o[u] = 1; }); }); return Object.keys(o); }
   /** Area di luar jalan yang pernah dipakai laporan harian (untuk pilihan di Historical Maintenance). */
   function areaList() { const o = {}; (D ? D.rows : []).forEach(r => { if (r[DS.lok] && r[DS.kat] !== LAP_BD && r[DS.st] === 'Aktif') o[String(r[DS.lok]).replace(/\s+/g, ' ').trim()] = 1; }); return Object.keys(o).sort(); }
   async function syncNow(manual) {
@@ -438,6 +449,19 @@ const Review = (() => {
     renderTab();
   }
   function renderTab() { ({ users: tUsers, master: tMaster, segmen: tSegmen, guide: tGuide, settings: tSettings, audit: tAudit, migrasi: tMigrasi })[Cache.tab](); }
+  /** V1.4: baca tabel karyawan yang ditempel (tab dari Excel, atau ; / ,). Kolom NRP, NAMA, POSISI; kolom NO di depan diabaikan. */
+  function parseTabelKaryawan(t) {
+    const judul = s => String(s).toLowerCase().replace(/(^|[\s'.-])\S/g, m => m.toUpperCase());
+    let col = null;
+    return String(t || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+      const c = (l.indexOf('\t') >= 0 ? l.split('\t') : l.indexOf(';') >= 0 ? l.split(';') : l.split(/\s{2,}|,/)).map(x => x.trim().replace(/^'/, ''));
+      const up = c.map(x => x.toUpperCase());
+      if (up.indexOf('NRP') >= 0) { col = { nrp: up.indexOf('NRP'), nama: up.indexOf('NAMA'), pos: up.indexOf('POSISI') }; return null; }
+      if (col && col.nrp >= 0 && col.nama >= 0 && col.pos >= 0) return { nrp: c[col.nrp] || '', nama: judul(c[col.nama] || ''), posisi: c[col.pos] || '' };
+      const d = c.length >= 4 && /^\d{1,4}$/.test(c[0]) ? c.slice(1) : c;
+      return d.length >= 3 ? { nrp: d[0], nama: judul(d[1]), posisi: d[2] } : null;
+    }).filter(Boolean);
+  }
   function pinSheet(username, pin, isNew) {
     const el = openSheet('<h2 class="h-sm">PIN sementara</h2><p class="b-md muted">' + (isNew ? 'Akun <b>' + esc(username) + '</b> dibuat.' : 'PIN <b>' + esc(username) + '</b> direset; semua sesinya dicabut.') + ' Berikan PIN ini langsung ke pemilik akun. Pengguna wajib menggantinya saat login.</p>' +
       '<div class="pinbox" style="margin:12px 0">' + esc(pin.slice(0, 3) + '-' + pin.slice(3)) + '</div><p class="cap">Catat sekarang. PIN ini tidak akan ditampilkan lagi.</p><button class="btn btn-primary btn-block" data-ok autofocus>Saya sudah mencatat</button>', { sticky: true, label: 'PIN sementara' });
@@ -454,6 +478,11 @@ const Review = (() => {
       '<label class="check"><input type="checkbox" name="aktif" checked> Aktif</label>' +
       '<label class="check" id="uDashW" title="Izin tambahan per akun — peran tidak berubah"><input type="checkbox" name="dash"> Boleh membuka Dashboard &amp; Rekap</label>' +
       '<div class="row"><button class="btn btn-primary" id="uSave">Simpan pengguna</button><button type="button" class="btn btn-ghost hidden" id="uCancel">Batal</button></div></form><div id="uErr"></div></section>' +
+      '<section class="card" id="uImp"><div class="row between wrap" style="gap:8px;margin-bottom:8px"><h2 class="t-md c-primary">' + ic('user', 's16') + ' Impor akun dari tabel karyawan</h2><span class="cap">Username & PIN awal = NRP</span></div>' +
+      '<p class="b-md muted" style="margin:0 0 10px">Salin baris dari Excel (kolom <b>NO, NRP, NAMA, POSISI</b> atau <b>NRP, NAMA, POSISI</b>) lalu tempel di sini. Posisi diawali <b>SH</b> → Section Head, <b>UH</b> → Unit Head, <b>GL</b> → Group Leader. NRP yang sudah terdaftar dilewati.</p>' +
+      '<textarea class="in" id="uImpT" rows="5" placeholder="1&#9;0123456&#9;NAMA KARYAWAN&#9;GL PRODUKSI" spellcheck="false"></textarea>' +
+      '<div class="row wrap" style="gap:12px;margin-top:10px"><label class="check"><input type="checkbox" id="uImpW"> Wajibkan ganti PIN saat pertama masuk</label><span style="flex:1"></span><button type="button" class="btn btn-sec" id="uImpP">' + ic('search', 's16') + ' Pratinjau</button></div>' +
+      '<div id="uImpR"></div></section>' +
       '<section class="card"><div class="row between" style="margin-bottom:12px"><h2 class="t-md c-primary">Daftar pengguna</h2><button class="btn btn-sm btn-ghost" id="uRef">' + ic('refresh', 's16') + ' Muat ulang</button></div><div id="uList"><div class="sk" style="height:160px"></div></div></section>';
     const f = $('#uF'); let mode = 'baru';
     const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = !!(u && (u.akses || []).indexOf('DASH') >= 0); dashVis(); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
@@ -473,6 +502,28 @@ const Review = (() => {
       b.disabled = false;
     };
     $('#uRef').onclick = () => { Cache.users = null; loadUsers(); };
+    // V1.4: impor massal dari tabel karyawan (tempel dari Excel)
+    let impRows = [];
+    const impRun = async dry => {
+      const t = $('#uImpT').value, out = $('#uImpR');
+      impRows = parseTabelKaryawan(t);
+      if (!impRows.length) { out.innerHTML = '<div class="ferr" style="margin-top:8px">Tidak ada baris yang terbaca. Tempel minimal kolom NRP, NAMA, POSISI.</div>'; return; }
+      const bP = $('#uImpP'); bP.disabled = true;
+      try {
+        const r = await api('admin.users.import', { rows: impRows, dry, wajibGanti: $('#uImpW').checked });
+        const n = st => r.rows.filter(x => x.status === st).length;
+        const pill = x => x.status === 'baru' ? '<span class="pill ' + (dry ? 'p-info">Akan dibuat' : 'p-ok">Dibuat') + '</span>' : x.status === 'ada' ? '<span class="pill p-lock">Sudah terdaftar</span>' : '<span class="pill p-err" title="' + esc(x.pesan) + '">' + esc(x.pesan) + '</span>';
+        out.innerHTML = '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>NRP (username)</th><th>Nama</th><th>Posisi</th><th>Peran RAMS</th><th>Status</th></tr></thead><tbody>' +
+          r.rows.map(x => '<tr><td class="idtag">' + esc(x.nrp) + '</td><td>' + esc(x.nama) + '</td><td class="cap">' + esc(x.posisi) + '</td><td>' + esc(x.peran || '—') + '</td><td>' + pill(x) + '</td></tr>').join('') + '</tbody></table></div>' +
+          (dry ? '<p class="cap" style="margin:8px 0">Periksa NRP yang diawali 0 (mis. 0123456) — harus tetap tampil dengan 0 di atas. ' + n('ada') + ' sudah terdaftar · ' + n('gagal') + ' perlu diperbaiki.</p>' +
+            (n('baru') ? '<button type="button" class="btn btn-primary" id="uImpGo">' + ic('check', 's16') + ' Buat ' + n('baru') + ' akun</button>' : '')
+            : '<div class="banner ok" style="margin-top:10px">' + ic('check') + '<span><b>' + r.dibuat + ' akun dibuat.</b> Username & PIN awal = NRP' + ($('#uImpW').checked ? '; wajib ganti PIN saat pertama masuk.' : '. Pengguna boleh tetap memakai NRP atau mengganti PIN lewat menu Akun.') + '</span></div>');
+        const go = $('#uImpGo'); if (go) go.onclick = () => impRun(false);
+        if (!dry) { Cache.users = null; loadUsers(); r.rows.filter(x => x.status === 'baru').forEach(x => { App.boot.names[x.nrp] = x.nama; }); }
+      } catch (ex) { out.innerHTML = '<div class="ferr" style="margin-top:8px">' + esc(ex.message) + '</div>'; }
+      bP.disabled = false;
+    };
+    $('#uImpP').onclick = () => impRun(true);
     async function loadUsers() {
       if (!Cache.users) { try { Cache.users = await api('admin.users.list', {}); } catch (e) { if ($('#uList')) $('#uList').innerHTML = '<div class="ferr">' + esc(e.message) + '</div>'; return; } }
       if (!$('#uList')) return;
@@ -643,6 +694,6 @@ const Review = (() => {
     };
   }
 
-  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, areaList, dash, rekap, admin, ensure, rows: () => (D ? D.rows : []) };
+  return { dsMeta, dsApply, dsUpsert, hasDs, reset, kmHistory, areaList, unitList, dash, rekap, admin, ensure, rows: () => (D ? D.rows : []) };
 })();
 window.Review = Review;

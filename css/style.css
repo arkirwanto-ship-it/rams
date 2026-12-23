@@ -920,3 +920,91 @@ fieldset.rev-ready legend { padding: 0 6px; }
 .sidebar .sb-brand .tile.solid { --ta: #0A93A6; --tb: #036377; --tr: 0, 40, 56; }
 .sb-tog, .sb-user .icon-btn { color: var(--side-text); }
 .sb-user { background: rgba(0, 30, 44, .32); }
+
+/* ---------------- V1.4: Historical Maintenance per unit ---------------- */
+.seg.km-mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.unit-sum { grid-column: 1 / -1; display: grid; gap: 12px; border-left: 4px solid #C26A00; }
+.unit-sum .us-h { display: flex; align-items: center; gap: 12px; }
+.unit-sum .us-h > div { flex: 1; min-width: 0; }
+.unit-sum h3 { margin: 0; font-size: 18px; line-height: 24px; color: var(--primary); }
+.unit-sum .us-h .cap { margin: 0; }
+.unit-sum .us-kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.unit-sum .us-kv > div { background: var(--surface-muted); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.unit-sum dt { font-size: 12px; color: var(--text-2); }
+.unit-sum dd { margin: 2px 0 0; font-weight: 700; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.unit-sum dd.num { font-size: 20px; line-height: 26px; }
+@media (max-width: 720px) { .unit-sum .us-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .unit-sum .us-h { flex-wrap: wrap; } }
+
+/* ---------------- V1.4: denah rute aktual (DXF) ---------------- */
+.rm-aktual .rm-dasar { stroke: #13263F; stroke-opacity: .16; stroke-width: 11; stroke-linejoin: round; stroke-linecap: round; }
+.rm-aktual .rm-zona { stroke-width: 6; stroke-linejoin: round; stroke-linecap: butt; }
+.rm-aktual.rm-c .rm-dasar { stroke-width: 8; } .rm-aktual.rm-c .rm-zona { stroke-width: 4.5; }
+.rm-aktual .rm-cabang { fill: none; stroke: #9AA8B8; stroke-width: 1.6; stroke-dasharray: 3 2.5; stroke-linejoin: round; }
+.rm-aktual .rm-heat { stroke: #C26A00; stroke-width: 11; stroke-linejoin: round; stroke-linecap: round; }
+.rm-aktual.rm-c .rm-heat { stroke-width: 8; }
+.rm-aktual .rm-mark { stroke: #C26A00; stroke-opacity: .55; stroke-width: 14; stroke-linejoin: round; stroke-linecap: round; }
+.rm-aktual.rm-c .rm-mark { stroke-width: 10; }
+.rm-aktual .rm-pin { fill: #C26A00; stroke: #fff; stroke-width: 2; }
+.rm-aktual .rm-batas { fill: #fff; stroke: #13263F; stroke-width: 1.2; }
+.rm-aktual .rm-patok { fill: #13263F; }
+.rm-aktual .rm-t { font-size: 10px; font-weight: 700; fill: #13263F; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.rm-aktual .rm-t.rm-zl { font-size: 10px; fill: #1B365D; letter-spacing: .5px; }
+.rm-aktual .rm-t.rm-km { font-weight: 600; fill: #4A5866; }
+.rm-aktual.rm-c .rm-t { font-size: 13px; stroke-width: 3.5px; }
+.rm-aktual .rm-lead { stroke: #8A97A6; stroke-width: .8; stroke-dasharray: 2 2; }
+.rm-aktual .rm-jbt { fill: #fff; stroke: #1B365D; stroke-width: 1.6; }
+.rm-aktual .rm-fas { fill: #057C8E; stroke: #fff; stroke-width: 1.6; }
+.rm-aktual .rm-lbl { font-size: 10.5px; fill: #13263F; text-anchor: middle; font-weight: 600; }
+.rm-aktual .rm-lbl.j { font-weight: 500; fill: #4A5866; }
+.rm-aktual .rm-utara path { fill: none; stroke: #4A5866; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rm-aktual .rm-utara text { font-size: 10px; font-weight: 700; fill: #4A5866; text-anchor: middle; }
+.rm-aktual .rm-area { fill: rgba(194,106,0,.2); stroke: #C26A00; stroke-width: 2.5; }
+.routemap polyline.rm-hit { stroke: transparent; stroke-width: 20; cursor: pointer; stroke-linecap: butt; }
+.routemap polyline.rm-hit:hover { stroke: rgba(194,106,0,.28); }
+.rm-scroll .routemap.rm-aktual { min-width: 760px; }
+.rm-scroll.compact .routemap.rm-aktual { min-width: 0; }
+
+/* ---------------- V1.4: halaman masuk berlatar foto road maintenance ----------------
+   Foto di tengah dibiarkan terlihat (roller & badan jalan); teks ada di pita atas (logo) dan pita bawah (fitur) yang digelapkan
+   dengan nada palet petrol (#003952) sehingga kontras teks putih tetap tinggi di semua ukuran layar. */
+.auth-brand {
+  background:
+    linear-gradient(180deg, rgba(0,40,58,.86) 0%, rgba(0,40,58,.38) 18%, rgba(0,40,58,0) 34%, rgba(0,40,58,0) 46%, rgba(0,40,58,.72) 66%, rgba(0,36,52,.94) 100%),
+    linear-gradient(90deg, rgba(0,57,82,.42) 0%, rgba(0,57,82,.12) 55%, rgba(5,124,142,.10) 100%),
+    url('../img/login-bg.jpg') 40% 52% / cover no-repeat,
+    #003952;
+}
+.auth-brand .brand-mid { margin: auto 0 0; padding-bottom: 4px; }
+.auth-brand .eyebrow { background: rgba(0,40,58,.55); border-color: rgba(242,179,92,.7); backdrop-filter: blur(2px); }
+.auth-brand .feats span { color: #D3E3EA; }
+.auth-brand .feats .fi { background: rgba(0,40,58,.55); border-color: rgba(255,255,255,.22); }
+.auth-brand .top .nm span { color: #D3E3EA; }
+.auth-brand .top .nm b, .auth-brand .top .nm span, .auth-brand .feats b { text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.auth-brand .foto-ket { position: absolute; right: 16px; bottom: 12px; font-size: 11px; color: rgba(255,255,255,.72); }
+@media (max-width: 900px) {
+  .auth-brand {
+    min-height: 168px; justify-content: flex-start;
+    background:
+      linear-gradient(180deg, rgba(0,40,58,.9) 0%, rgba(0,40,58,.7) 55%, rgba(0,40,58,.5) 80%, rgba(0,40,58,.6) 100%),
+      url('../img/login-bg.jpg') 40% 58% / cover no-repeat,
+      #003952;
+  }
+  .auth-brand .foto-ket { display: none; }
+}
+
+/* ---------------- V1.4: bilah filter bergradasi palet sidebar ----------------
+   Gelap petrol di kiri → teal di kanan (sebaran sama dengan sidebar). Ujung kanan berhenti di #046E81 (bukan #057C8E)
+   agar teks putih di tombol/pil tetap ≥ 4,5:1 di seluruh lebar bilah. */
+.card.fbar { background: linear-gradient(90deg, #003952 0%, #003A53 20%, #01465E 50%, #02556B 74%, #046E81 100%); box-shadow: 0 6px 18px rgba(0,57,82,.22); }
+.fbar .period-sum, .fbar .period .field.sm > span, .fbar .field-note, .fbar .cap { color: rgba(255,255,255,.9); }
+.fbar .cb-btn.ph .cb-t { color: rgba(255,255,255,.88); }
+.fbar .fb-km .in::placeholder { color: rgba(255,255,255,.8); }
+.fbar .seg button { color: rgba(255,255,255,.92); }
+.fbar .seg button[aria-pressed="true"] { color: #003952; }
+.fbar .cb-btn:focus-visible, .fbar .seg button:focus-visible, .fbar-tog:focus-visible { box-shadow: 0 0 0 3px rgba(173,226,235,.95); }
+
+/* ---------------- V1.4: Heat Map gravel W1 s/d week terakhir (gulir horizontal, kolom area & Σ tetap) ---------------- */
+.grv-hm-scroll { position: relative; overscroll-behavior-x: contain; }
+.grv-hm th.hm-a { position: sticky; left: 0; z-index: 2; background: var(--surface, #fff); text-align: left; padding-right: 10px; box-shadow: 6px 0 6px -6px rgba(16,38,74,.25); }
+.grv-hm .hm-s { position: sticky; right: 0; z-index: 2; background: var(--surface, #fff); box-shadow: -6px 0 6px -6px rgba(16,38,74,.25); }
+.grv-hm thead th.hm-s { color: var(--text); }

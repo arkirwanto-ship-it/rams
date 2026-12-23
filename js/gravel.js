@@ -296,15 +296,20 @@
     ws.forEach((w, i) => { if (i % step === 0) s += '<text x="' + X(i) + '" y="' + (Hh - 8) + '" class="ax" text-anchor="middle">W' + w.w + '</text>'; s += '<rect class="hit" x="' + (X(i) - (W - L) / n / 2) + '" y="' + T + '" width="' + (W - L) / n + '" height="' + (Hh - T - B) + '" data-tip="<b>Akhir W' + w.w + '</b> (' + fTgl(ends[i]) + ')<br>Sisa ' + fm3(vals[i]) + '"/>'; });
     return s + '</svg>';
   }
-  function heat(H, rows, sampai, f) {
-    const wE = Wk.of(sampai), ws = []; let c = wE;
-    for (let i = 0; i < 12; i++) { ws.unshift(c); c = Wk.of(Wk.s(new Date(Wk.d(Wk.range(c.y, c.w)[0]) - 864e5))); }
+  // V1.4: kolom week mengikuti periode filter (bawaan 1 Jan s/d hari ini = W1 s/d week berjalan), maks. 60 week; digulir ke week terbaru
+  function heatWeeks(dari, sampai) {
+    const wE = Wk.of(sampai), kS = (w => Wk.key(w.y, w.w))(Wk.of(dari || sampai)), ws = []; let c = wE;
+    for (let i = 0; i < 60; i++) { ws.unshift(c); if (Wk.key(c.y, c.w) <= kS) break; c = Wk.of(Wk.s(new Date(Wk.d(Wk.range(c.y, c.w)[0]) - 864e5))); }
+    return ws;
+  }
+  function heat(H, rows, dari, sampai, f) {
+    const ws = heatWeeks(dari, sampai);
     const keys = ws.map(w => Wk.key(w.y, w.w)), grid = {};
     rows.forEach(r => { if (!pakai(r) || (f.mat && r[G.mat] !== f.mat) || (f.sumber && (f.sumber === 'LH') !== (r[G.jenis] === 'Langsung Hampar'))) return; const k = wkOf(r); if (keys.indexOf(k) < 0) return; const g = grid[r[G.area]] || (grid[r[G.area]] = {}); g[k] = (g[k] || 0) + r[G.vol]; });
     const areas = Grv.meta().area.filter(a => !f.area || a === f.area), mx = Math.max.apply(null, areas.map(a => Math.max.apply(null, keys.map(k => (grid[a] || {})[k] || 0))).concat([1]));
     const col = v => { if (!v) return '#F1F4F8'; const t = Math.min(1, v / mx); return t > .75 ? '#8A4500' : t > .5 ? '#C26A00' : t > .25 ? '#E9A55A' : '#F6D6AE'; };
-    return '<div class="hm-scroll"><table class="hm grv-hm"><thead><tr><th></th>' + ws.map(w => '<th>W' + w.w + '</th>').join('') + '<th>Σ</th></tr></thead><tbody>' +
-      areas.map(a => { const tot = keys.reduce((s, k) => s + ((grid[a] || {})[k] || 0), 0); return '<tr><th>' + esc(a) + '</th>' + keys.map((k, i) => { const v = (grid[a] || {})[k] || 0; return '<td style="background:' + col(v) + '"' + (v / mx > .5 ? ' class="dk"' : '') + ' data-tip="<b>' + esc(a) + '</b> · W' + ws[i].w + '<br>' + fm3(v) + '">' + (v ? f0(v) : '') + '</td>'; }).join('') + '<td class="tot">' + (tot ? f0(tot) : '–') + '</td></tr>'; }).join('') +
+    return '<div class="hm-scroll grv-hm-scroll"><table class="hm grv-hm"><thead><tr><th class="hm-a"></th>' + ws.map(w => '<th>W' + w.w + '</th>').join('') + '<th class="hm-s">Σ</th></tr></thead><tbody>' +
+      areas.map(a => { const tot = keys.reduce((s, k) => s + ((grid[a] || {})[k] || 0), 0); return '<tr><th class="hm-a">' + esc(a) + '</th>' + keys.map((k, i) => { const v = (grid[a] || {})[k] || 0; return '<td style="background:' + col(v) + '"' + (v / mx > .5 ? ' class="dk"' : '') + ' data-tip="<b>' + esc(a) + '</b> · W' + ws[i].w + '<br>' + fm3(v) + '">' + (v ? f0(v) : '') + '</td>'; }).join('') + '<td class="tot hm-s">' + (tot ? f0(tot) : '–') + '</td></tr>'; }).join('') +
       '</tbody></table></div><div class="hm-leg"><span><i style="background:#F1F4F8"></i>0</span><span><i style="background:#F6D6AE"></i>rendah</span><span><i style="background:#E9A55A"></i></span><span><i style="background:#C26A00"></i></span><span><i style="background:#8A4500"></i>tertinggi (' + fm3(mx) + ')</span></div>';
   }
 
@@ -373,7 +378,7 @@
       stk.map(s => { const z = status(s.sisa, menipis); return '<tr><td><b>' + esc(s.a) + '</b></td><td>' + esc(s.m) + '</td><td class="r num">' + fNum(s.x.awal, 0) + '</td><td class="r num">' + fNum(s.x.supply, 0) + '</td><td class="r num">' + fNum(s.x.lh, 0) + '</td><td class="r num">' + fNum(s.x.pakai, 0) + '</td><td class="r num">' + fNum(s.x.langsirK, 0) + '</td><td class="r num">' + fNum(s.x.adj, 0) + '</td><td class="r num"><b>' + fNum(s.sisa, 1) + '</b></td><td><span class="pill ' + z[1] + '">' + z[0] + '</span></td><td class="r num">' + (s.est === null || s.sisa <= 1 ? '–' : fNum(s.est, 1) + ' wk') + '</td></tr>'; }).join('') +
       '<tr class="tot"><td colspan="2"><b>Σ Total</b></td><td class="r num">' + fNum(T.awal, 0) + '</td><td class="r num">' + fNum(T.supply, 0) + '</td><td class="r num">' + fNum(T.lh, 0) + '</td><td class="r num">' + fNum(T.pakai, 0) + '</td><td class="r num">' + fNum(T.langsirK, 0) + '</td><td class="r num">' + fNum(T.adj, 0) + '</td><td class="r num"><b>' + fNum(T.sisa, 1) + '</b></td><td colspan="2"></td></tr></tbody></table></div>' +
       '<p class="cap" style="margin:8px 0 0">Sisa = stock awal + supply + langsung hampar − penggunaan − langsir keluar + adjust. Est. cukup = sisa ÷ rata² keluar 4 week terakhir (perkiraan kasar, sensitif terhadap week yang belum diinput).</p></section>' +
-      '<section class="card"><div class="card-h"><h2 class="t-md">Heat Map penggunaan per area stock</h2><span class="cap">12 week s/d W' + H.wEnd.w + ' · m³</span></div>' + heat(H, rows, V.sampai, f) + '</section>' +
+      '<section class="card"><div class="card-h"><h2 class="t-md">Heat Map penggunaan per area stock</h2><span class="cap">' + (ws => 'W' + ws[0].w + (ws[0].y !== ws[ws.length - 1].y ? ' ' + ws[0].y : '') + ' – W' + ws[ws.length - 1].w + ' · ' + ws.length + ' week · m³')(heatWeeks(V.dari, V.sampai)) + '</span></div>' + heat(H, rows, V.dari, V.sampai, f) + '</section>' +
       '<section class="charts2 eq"><article class="card"><div class="card-h"><h2 class="t-md">Top 10 Km jalan</h2><span class="cap">Penggunaan periode</span></div><div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>#</th><th>Km</th><th>Zona</th><th class="r">LPA</th><th class="r">LPC</th><th class="r">Total</th></tr></thead><tbody>' +
       (topKm.length ? topKm.map((x, i) => '<tr><td>' + (i + 1) + '</td><td class="num"><b>Km ' + x.k + '</b></td><td>' + zonePill(x.k * 1000 + 1) + '</td><td class="r num">' + f0(x.LPA) + '</td><td class="r num">' + f0(x.LPC) + '</td><td class="r num"><b>' + f0(x.t) + '</b></td></tr>').join('') : '<tr><td colspan="6" class="cap">Belum ada penggunaan di jalan.</td></tr>') + '</tbody></table></div></article>' +
       '<article class="card"><div class="card-h"><h2 class="t-md">Titik di luar jalan</h2><span class="cap">Kategori dari Master</span></div><div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Titik</th><th>Kategori</th><th class="r">LPA</th><th class="r">LPC</th><th class="r">Total</th></tr></thead><tbody>' +
@@ -388,6 +393,7 @@
           (bisa ? '<div class="ar-a"><button type="button" class="btn btn-sm btn-sec" data-ed="' + esc(r[G.id]) + '">' + ic('pencil', 's16') + ' Ubah</button><button type="button" class="btn btn-sm btn-ghost" data-cx="' + esc(r[G.id]) + '">Batalkan</button></div>' : '') + '</div>';
       }).join('') + (!recs.length ? '<p class="cap">Tidak ada transaksi pada periode & filter ini.</p>' : '') + '</div>' +
       (recs.length > V.lim ? '<button class="btn btn-sm btn-ghost btn-block" id="grvMore" style="margin-top:8px">Tampilkan ' + Math.min(30, recs.length - V.lim) + ' lagi</button>' : '') + '</section>';
+    { const hs = body.querySelector('.grv-hm-scroll'); if (hs) hs.scrollLeft = hs.scrollWidth; } // V1.4: tampilkan week terbaru lebih dulu
     body.onclick = e => {
       if (e.target.closest('#grvMore')) { V.lim += 30; draw(); return; }
       const ed = e.target.closest('[data-ed]'), cx = e.target.closest('[data-cx]');

@@ -142,7 +142,7 @@ const Session = {
   // begitu online, server menolak token lama → layar masuk, lalu antrean dikirim atas nama pengguna yang sama.
   get() { const s = LS.get('sess'); if (!s) return null; if (s.exp > Date.now()) return s; return navigator.onLine === false ? Object.assign({}, s, { stale: true }) : null; },
   raw() { return LS.get('sess'); },
-  set(s) { LS.set('sess', { token: s.token, exp: s.exp, user: s.user, mustChange: !!s.mustChange }); },
+  set(s) { LS.set('sess', { token: s.token, exp: s.exp, user: s.user, mustChange: !!s.mustChange, pinNrp: !!s.pinNrp }); },
   clear() { LS.del('sess'); }
 };
 
@@ -286,6 +286,19 @@ const LANDMARKS = [
   { m: 0, l: 'Tuhup Port' }, { m: 36000, l: 'AKT' }, { m: 46000, l: 'Haju Junction' }, { m: 53500, l: 'Beriwit Bridge' },
   { m: 61500, l: 'River A Bridge' }, { m: 65500, l: 'Babao Bridge' }, { m: 75000, l: 'Lampunut Bridge' }, { m: 78000, l: 'CHPP' }
 ];
+/** V1.4: No. unit dalam bentuk kunci perbandingan ("gd  35" → "GD 35") dan daftar unit dari Ringkasan_Unit ("GD 35, CP 08"). */
+function unitKey(u) { return String(u || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
+function unitsOf(v) { return String(v || '').split(',').map(unitKey).filter(Boolean); }
+/** V1.4: ringkasan jejak unit atas semua laporan yang cocok — sama dengan ringkasUnit_ di backend. */
+function ringkasUnit(hits) {
+  const hari = {}, kat = {}, km = new Array(79).fill(0), area = {};
+  hits.forEach(r => {
+    hari[r[DS.tgl]] = 1; kat[r[DS.kat]] = (kat[r[DS.kat]] || 0) + 1;
+    if (r[DS.lok]) { const a = String(r[DS.lok]).replace(/\s+/g, ' ').trim(); area[a] = (area[a] || 0) + 1; return; }
+    kmList(r[DS.min], r[DS.max]).forEach(k => { if (k >= 0 && k <= 78) km[k]++; });
+  });
+  return { hari: Object.keys(hari).length, kat, km, area, awal: hits.length ? hits[hits.length - 1][DS.tgl] : '', akhir: hits.length ? hits[0][DS.tgl] : '' };
+}
 function zoneOf(m, tgl) { m = +m; const zs = zonesAt(tgl); for (const z of zs) if (m >= z.a && m < z.b) return z.k; return m >= 78000 ? zs[zs.length - 1].k : ''; }
 function zonesIn(a, b, tgl) { b = b == null ? a : b; const lo = Math.min(a, b), hi = Math.max(a, b); return Array.from(new Set(zonesAt(tgl).filter(z => z.a <= hi && z.b > lo).map(z => z.k))); }
 function zonePill(a, b, tgl) { return zonesIn(+a, b == null ? +a : +b, tgl).map(z => { const c = ZONE_STYLE[z] || ZONE_STYLE.SHR; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join(' '); }
@@ -293,8 +306,96 @@ function zonePill(a, b, tgl) { return zonesIn(+a, b == null ? +a : +b, tgl).map(
 function zoneRanges(tgl) { const o = {}; const f = m => m % 1000 ? sta(m) : m / 1000; zonesAt(tgl).forEach(z => { (o[z.k] = o[z.k] || []).push(f(z.a) + '–' + f(z.b)); }); Object.keys(o).forEach(k => { o[k] = o[k].join(', '); }); return o; }
 /** Segmen yang digabung bila zona bersebelahan sama (untuk denah & label batas). */
 function zonesMerged(tgl) { const out = []; zonesAt(tgl).forEach(z => { const l = out[out.length - 1]; if (l && l.k === z.k && l.b === z.a) l.b = z.b; else out.push({ a: z.a, b: z.b, k: z.k }); }); return out; }
-/** Denah rute skematis Km 0–78. opt: { mark: [staMin, staMax], counts: [79], onKm: true } */
+/** V1.4: titik acuan yang ditampilkan di denah rute aktual (nama di DXF → label pendek, jenis penanda). Yang tidak terdaftar tidak digambar. */
+const RUTE_ACUAN = {
+  'Front Dumping Tuhup': ['Tuhup', 'f'], 'KM 6 Bridge': ['Jbt Km 6', 'j'], 'KM 11 Bridge': ['Jbt Km 11', 'j'], 'KM 13 Bridge': ['Jbt Km 13', 'j'],
+  'CSA 27': ['CSA 27', 'f'], 'Pitstop KM 39': ['Pitstop 39', 'f'], 'Talakon Bridge': ['Talakon', 'j'], 'CSA 46': ['Haju · CSA 46', 'f'],
+  'Briwit Bridge': ['Beriwit', 'j'], 'Menara Api Bridge': ['Menara Api', 'j'], 'CSA 61': ['CSA 61', 'f'], 'Babao Bridge': ['Babao', 'j'],
+  'Lampunut Bridge': ['Lampunut', 'j'], 'MCR CHPP': ['CHPP', 'f']
+};
+/** Posisi STA perkiraan untuk nama area di luar jalan (pin di denah): cocok nama fasilitas di DXF, atau angka Km di nama (Waterfill 42 → Km 42). */
+function staArea(nm) {
+  const n = normArea(nm); if (!n) return null;
+  const R = window.RUTE, f = R && R.acuan.find(a => normArea(a.n) === n || normArea(a.n.replace(/^Workshop MIA$/i, 'Workshop HIA')) === n);
+  if (f) return f.sta;
+  const m = String(nm).match(/(\d{1,2})\s*$/); return m && +m[1] <= 78 ? +m[1] * 1000 + 500 : null;
+}
+/** Denah rute Km 0–78. V1.4: memakai geometri aktual (window.RUTE dari DXF) bila tersedia; tanpa itu jatuh ke denah skematis.
+ *  opt: { compact, mark: [staMin, staMax], onKm, zones | tgl, heat: [79 angka], area: 'nama area' } */
 function routeMap(opt) {
+  opt = opt || {};
+  const R = window.RUTE;
+  if (!R || !R.main || R.main.length < 2) return routeMapSkema(opt);
+  const C = !!opt.compact, W = C ? 520 : 1000, pad = C ? 10 : 18, b = R.bbox, k = (W - 2 * pad) / (b[2] - b[0]);
+  const top = C ? 16 : 40, plotH = (b[3] - b[1]) * k, H = Math.round(top + plotH + (C ? 10 : 36));
+  const X = u => pad + (u - b[0]) * k, Y = v => top + (v - b[1]) * k, P = (u, v) => X(u).toFixed(1) + ',' + Y(v).toFixed(1);
+  const M0 = R.main, sMax = M0[M0.length - 1][2];
+  const at = st => { st = Math.max(0, Math.min(sMax, st)); let lo = 0, hi = M0.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (M0[m][2] <= st) lo = m; else hi = m; } const p = M0[lo], q = M0[hi], t = q[2] === p[2] ? 0 : (st - p[2]) / (q[2] - p[2]); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+  const seg = (a, z) => { const o = [at(a)]; M0.forEach(p => { if (p[2] > a && p[2] < z) o.push(p); }); o.push(at(z)); return o.map(p => P(p[0], p[1])).join(' '); };
+  const line = (a, z, st, tt) => '<polyline points="' + seg(a, z) + '" fill="none" ' + st + (tt ? '><title>' + tt + '</title></polyline>' : '/>');
+  const halo = (x, y, tx, a) => '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" class="rm-t' + (a ? ' ' + a : '') + '">' + tx + '</text>';
+  let s = '<svg class="routemap rm-aktual' + (C ? ' rm-c' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Denah rute aktual Tuhup–CHPP Km 0 sampai 78 dengan zona SHR, UHR, LNR; utara ke kanan">';
+  // cabang & jalur lain (konteks)
+  (R.cabang || []).forEach(c => { s += '<polyline points="' + c.map(p => P(p[0], p[1])).join(' ') + '" class="rm-cabang"/>'; });
+  // badan jalan + zona
+  s += line(0, sMax, 'class="rm-dasar"');
+  const zs = opt.zones || zonesMerged(opt.tgl);
+  zs.forEach(z => { const c = ZONE_STYLE[z.k] || ZONE_STYLE.SHR; s += line(z.a, Math.min(z.b, 78000), 'stroke="' + c.bg + '" class="rm-zona"', z.k + ' · STA ' + sta(z.a) + ' – ' + sta(z.b)); });
+  // jejak unit (V1.4): intensitas oranye per Km
+  if (opt.heat) {
+    const mx = Math.max.apply(null, opt.heat.concat([1]));
+    opt.heat.forEach((n, km) => { if (n) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-heat" stroke-opacity="' + (0.35 + 0.65 * n / mx).toFixed(2) + '"', 'Km ' + km + ' · ' + n + ' aktivitas'); });
+  }
+  if (opt.mark) {
+    const a = Math.min(opt.mark[0], opt.mark[1]), z = Math.max(opt.mark[0], opt.mark[1]) + 1, c = at((a + z) / 2);
+    s += line(a, z, 'class="rm-mark"') + '<circle cx="' + X(c[0]).toFixed(1) + '" cy="' + Y(c[1]).toFixed(1) + '" r="' + (C ? 4 : 6) + '" class="rm-pin"/>';
+  }
+  // batas zona: garis putih melintang
+  zs.slice(1).forEach(z => { const p = at(z.a); s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (C ? 2.2 : 3) + '" class="rm-batas"><title>Batas zona STA ' + sta(z.a) + '</title></circle>'; });
+  // label zona di tengah rentang yang cukup panjang
+  zs.forEach(z => { if (z.b - z.a < (C ? 9000 : 4000)) return; const p = at((z.a + Math.min(z.b, 78000)) / 2); s += halo(X(p[0]), Y(p[1]) + (C ? 13 : 19), z.k, 'rm-zl'); });
+  // patok Km
+  const step = C ? 20 : 10;
+  for (let km = 0; km <= 78; km += step) { const p = at(km * 1000); s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (C ? 1.8 : 2.4) + '" class="rm-patok"/>' + halo(X(p[0]), Y(p[1]) - (C ? 6 : 8), C ? String(km) : 'Km ' + km, 'rm-km'); }
+  { const p = at(78000); s += halo(X(p[0]), Y(p[1]) - (C ? 6 : 8), C ? '78' : 'Km 78', 'rm-km'); }
+  // titik acuan (denah penuh): label di lajur atas / bawah, dipilih agar tidak bertumpuk
+  if (!C) {
+    const lanes = { t: [], b: [] }, L = [];
+    R.acuan.forEach(a => { const d = RUTE_ACUAN[a.n]; if (d) L.push({ x: X(a.u), y: Y(a.v), l: d[0], j: d[1], n: a.n, sta: a.sta }); });
+    // jembatan yang hampir segaris (rute berbelok ke utara) digabung jadi satu label, mis. "Jbt Km 11 · 13"
+    L.sort((p, q) => p.x - q.x);
+    for (let i = L.length - 1; i > 0; i--) {
+      const p = L[i - 1], q = L[i];
+      if (p.j === 'j' && q.j === 'j' && Math.abs(p.x - q.x) < 14) {
+        const [a1, b1] = p.sta <= q.sta ? [p, q] : [q, p];
+        s += '<rect x="' + (b1.x - 3.5).toFixed(1) + '" y="' + (b1.y - 3.5).toFixed(1) + '" width="7" height="7" rx="1.5" class="rm-jbt"><title>' + esc(b1.n) + ' · STA ' + sta(b1.sta) + '</title></rect>';
+        a1.l = /^Jbt Km \d+$/.test(a1.l) && /^Jbt Km \d+$/.test(b1.l) ? a1.l + ' · ' + b1.l.replace('Jbt Km ', '') : a1.l + ' · ' + b1.l;
+        L.splice(i - 1, 2, a1);
+      }
+    }
+    L.forEach(p => {
+      // label dicoba di lajur yang lebih dekat ke titiknya; bila bertumpuk, digeser kiri/kanan (maks. 96 px) atau pindah lajur
+      const w = p.l.length * 6.2 + 10, free = (ln, x1) => !lanes[ln].some(r => x1 < r[1] + 6 && x1 + w > r[0] - 6);
+      const pref = p.y - top < plotH / 2 ? ['t', 'b'] : ['b', 't'];
+      let ln = null, x1 = 0;
+      for (const l of pref) { for (const d of [0, 16, -16, 32, -32, 48, -48, 64, -64, 80, -80, 96, -96]) { const x = Math.max(4, Math.min(W - 4 - w, p.x - w / 2 + d)); if (free(l, x)) { ln = l; x1 = x; break; } } if (ln) break; }
+      const mk = p.j === 'j' ? '<rect x="' + (p.x - 3.5).toFixed(1) + '" y="' + (p.y - 3.5).toFixed(1) + '" width="7" height="7" rx="1.5" class="rm-jbt"><title>' + esc(p.n) + ' · STA ' + sta(p.sta) + '</title></rect>'
+        : '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="4" class="rm-fas"><title>' + esc(p.n) + ' · STA ' + sta(p.sta) + '</title></circle>';
+      if (!ln) { s += mk; return; } // tidak ada tempat label: penanda saja (nama tampil saat disentuh)
+      lanes[ln].push([x1, x1 + w]);
+      const ly = ln === 't' ? 14 : H - 8, ey = ln === 't' ? 20 : H - 20, lx = x1 + w / 2;
+      s += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + lx.toFixed(1) + '" y2="' + ey + '" class="rm-lead"/>' +
+        mk + '<text x="' + lx.toFixed(1) + '" y="' + ly + '" class="rm-lbl' + (p.j === 'j' ? ' j' : '') + '">' + esc(p.l) + '</text>';
+    });
+    s += '<g class="rm-utara" transform="translate(' + (W - 34) + ',' + (top + plotH - 4) + ')"><path d="M0 0h18m-5-4 5 4-5 4"/><text x="9" y="-6">U</text></g>';
+  }
+  // area di luar jalan terpilih (mode Area)
+  if (opt.area) { const st = staArea(opt.area); if (st != null) { const p = at(st); s += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (C ? 5 : 8) + '" class="rm-area"><title>' + esc(opt.area) + ' (posisi perkiraan)</title></circle>'; } }
+  if (opt.onKm) for (let km = 0; km <= 78; km++) s += line(km * 1000, Math.min(78000, km * 1000 + 1000), 'class="rm-hit" data-km="' + km + '"', 'Km ' + km + ' · ' + zoneOf(km * 1000 + 1, opt.tgl));
+  return s + '</svg>';
+}
+/** Denah rute skematis Km 0–78 (V1.0–V1.3; cadangan bila data rute aktual tidak termuat). */
+function routeMapSkema(opt) {
   opt = opt || {};
   const W = opt.compact ? 520 : 1000, H = opt.compact ? 62 : 118, X = m => 12 + (W - 24) * m / 78000, y0 = opt.compact ? 22 : 46, th = opt.compact ? 22 : 18, fs = opt.compact ? 12 : 10;
   let s = '<svg class="routemap" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Denah rute Km 0 sampai 78 dengan zona SHR, UHR, LNR">';

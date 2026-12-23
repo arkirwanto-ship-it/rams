@@ -306,7 +306,8 @@
       '<section class="card fbar" aria-label="Filter Historical Air"><div class="filters" id="airF">' + periodField(V.dari, V.sampai) +
 
       '<label class="field"><span>Waterfill</span><select class="in" name="wf">' + opt('', 'Semua waterfill', !V.wf) + wfsAll.map(w => opt(w.k, w.k, V.wf === w.k)).join('') + '</select></label>' +
-      '<div class="field fb-keep"><span>&nbsp;</span><button type="button" class="btn btn-sec" id="airX">' + ic('download', 's16') + ' Unduh Excel</button></div>' +
+      '<div class="field fb-keep"><span>&nbsp;</span>' + (App.rc === 'ADM' ? '<button type="button" class="btn btn-sec" id="airP" title="Samakan pagu data satu tanggal dengan pagu Master">' + ic('flag', 's16') + ' Koreksi pagu</button> ' : '') +
+      '<button type="button" class="btn btn-sec" id="airX">' + ic('download', 's16') + ' Unduh Excel</button></div>' +
       '</div></section><div id="airBody" class="stack"><div class="card"><div class="sk" style="height:180px"></div></div></div>');
     setDeskSub('Pemakaian air waterfill harian dibanding pagu · data sejak ' + fTgl('2026-08-01'));
     const f = $('#airF');
@@ -316,7 +317,40 @@
       if (n === 'wf') draw(); else { clearTimeout(V.lt); V.lt = setTimeout(load, 0); } // dari & sampai berubah bersamaan → muat sekali
     });
     $('#airX').onclick = ekspor;
+    if ($('#airP')) $('#airP').onclick = () => koreksiPagu(V.sampai);
     load();
+  }
+  /** V1.4 (Admin): pagu tiap baris disalin saat input; sheet ini menyamakan pagu satu tanggal dengan Master (atau angka yang diketik). */
+  async function koreksiPagu(tgl0) {
+    const el = openSheet('<h2 class="h-sm">' + ic('flag', 's16') + ' Koreksi pagu air per tanggal</h2>' +
+      '<p class="b-md muted" style="margin:4px 0 12px">Pagu disalin ke setiap data saat diinput, jadi perubahan Master tidak mengubah data lama. Pilih tanggal, periksa, lalu terapkan.</p>' +
+      '<label class="field"><span>Tanggal</span><input class="in" type="date" id="apT" value="' + esc(tgl0 || todayWIB()) + '" max="' + todayWIB() + '"></label><div id="apB" style="margin-top:12px"></div>', { label: 'Koreksi pagu air' });
+    const t = el.querySelector('#apT'), box = el.querySelector('#apB');
+    const muat = async () => {
+      box.innerHTML = '<div class="sk" style="height:120px"></div>';
+      try {
+        const r = await api('air.pagu', { tanggal: t.value, dry: true });
+        if (!r.items.length) { box.innerHTML = '<div class="banner info">' + ic('alert') + '<span>Belum ada data air pada ' + fTgl(t.value) + '.</span></div>'; return; }
+        box.innerHTML = '<div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Waterfill</th><th class="r">Volume</th><th class="r">Pagu tersimpan</th><th class="r">Pagu baru (m³)</th></tr></thead><tbody>' +
+          r.items.map(x => '<tr><td><b>' + esc(x.wf) + '</b></td><td class="r num">' + fNum(x.volume, 1) + '</td><td class="r num">' + fNum(x.lama) + '</td><td class="r"><input class="in num ap-in" inputmode="decimal" data-wf="' + esc(x.wf) + '" value="' + x.baru + '" style="width:100px;text-align:right"></td></tr>').join('') +
+          '<tr class="tot"><td><b>Total</b></td><td></td><td class="r num"><b>' + fNum(r.totalLama) + '</b></td><td class="r num"><b id="apTot">' + fNum(r.totalBaru) + '</b></td></tr></tbody></table></div>' +
+          '<p class="cap" style="margin:8px 0">Pagu Master saat ini: <b>' + fNum(r.totalMaster) + ' m³</b> untuk ' + Air.wf().length + ' waterfill aktif.' +
+          (r.belumInput.length ? ' <b>Belum ada data: ' + esc(r.belumInput.join(', ')) + '</b> — pagunya tidak ikut terhitung sampai HM-nya diinput.' : '') + '</p>' +
+          '<div id="apE"></div><button class="btn btn-primary btn-block" id="apGo">Terapkan pagu baru</button>';
+        const sum = () => { let v = 0; box.querySelectorAll('.ap-in').forEach(i => { v += parseFloat(String(i.value).replace(',', '.')) || 0; }); box.querySelector('#apTot').textContent = fNum(Math.round(v * 100) / 100); };
+        box.querySelectorAll('.ap-in').forEach(i => i.addEventListener('input', sum));
+        box.querySelector('#apGo').onclick = async () => {
+          const pagu = {}; box.querySelectorAll('.ap-in').forEach(i => { pagu[i.dataset.wf] = parseFloat(String(i.value).replace(',', '.')); });
+          const b = box.querySelector('#apGo'); b.disabled = true;
+          try {
+            const x = await api('air.pagu', { tanggal: t.value, pagu });
+            closeSheet(); toast('Pagu ' + fTgl(t.value) + ': ' + fNum(x.totalLama) + ' → ' + fNum(x.totalBaru) + ' m³ (' + x.diubah + ' data).');
+            Object.keys(Air.cache).forEach(k => delete Air.cache[k]); load(true);
+          } catch (ex) { b.disabled = false; box.querySelector('#apE').innerHTML = '<div class="ferr">' + esc(ex.fields ? Object.values(ex.fields).join(' ') : ex.message) + '</div>'; }
+        };
+      } catch (ex) { box.innerHTML = '<div class="ferr">' + esc(ex.message) + '</div>'; }
+    };
+    t.addEventListener('change', muat); muat();
   }
   async function load(force) {
     const k = V.dari + '|' + V.sampai, c = Air.cache[k];
