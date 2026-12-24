@@ -2,7 +2,7 @@
 'use strict';
 
 // Indeks kolom baris dataset (sama dengan backend Laporan.gs)
-const DS = { id: 0, tgl: 1, shift: 2, gl: 3, kat: 4, min: 5, max: 6, unit: 7, menit: 8, foto: 9, st: 10, ts: 11, u: 12, ket: 13, kj: 14, lok: 15 }; // lok: lokasi lain (V1.1)
+const DS = { id: 0, tgl: 1, shift: 2, gl: 3, kat: 4, min: 5, max: 6, unit: 7, menit: 8, foto: 9, st: 10, ts: 11, u: 12, ket: 13, kj: 14, lok: 15, ref: 16 }; // lok: lokasi lain (V1.1)
 const KM_MAX = 78;
 // Breakdown unit (Historical BD) — sama dengan backend Config.gs
 const BD_JENIS = 'Unit Breakdown';
