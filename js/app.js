@@ -297,7 +297,7 @@ async function refreshBoot() {
     if (ds && window.Review) await Review.dsApply(ds);
     if (!CAN.ds(App.rc) && dsLama) { if (!window.Review) await loadReview().catch(() => { }); if (window.Review) await Review.hapus(); } // V1.4.3: izin ditutup → data rekap di perangkat ikut dihapus
     Alerts.refresh(true);
-    if (first || ['input'].indexOf(App.route) < 0) router();
+    if (first || ['input'].indexOf(App.route) < 0) router(); else Peta.ulang(); // V1.5.2: ikon unit di peta Input mengikuti rencana terbaru
   } catch (e) {
     if (e.code === 'NET' && App.boot) { toast('Mode offline: menampilkan data tersimpan di perangkat.', 'warn'); return; }
     if (e.code === 'GANTI_PIN') { s.mustChange = true; Session.set(s); router(); return; }
@@ -662,7 +662,7 @@ async function viewInput(params) {
     (F.editId ? '' : heroInput()) +
     (F.editId ? '' : '<div class="card progress-card" id="prog"></div>') +
     (F.editId ? '<div class="banner info">' + ic('pencil') + '<span><b>Mode ubah</b> · ' + esc(F.editId) + (F.owner && F.owner !== Session.get().user.username ? ' · milik ' + esc(nameOf(F.owner)) : '') + '</span><button class="btn btn-sm btn-sec" id="fBatalEdit">Batal ubah</button></div>' : '') +
-    '<section class="card" style="padding:12px">' + tabs + '</section>' + DopUI.pilihRencana(F) +
+    '<section class="card" style="padding:12px">' + tabs + '</section><div id="dpWrap">' + DopUI.pilihRencana(F) + '</div>' +
     '<form id="fLap" class="input-layout" novalidate><div class="form-cols"><div class="stack">' +
     // 1 Waktu & kategori
     '<section class="card"><div class="card-h"><h2 class="t-md">' + (isBd ? 'Waktu' : 'Waktu &amp; Kategori') + '</h2></div>' +
@@ -679,7 +679,7 @@ async function viewInput(params) {
       ? '<label class="field"><span>' + (isBd ? 'Lokasi unit' : 'Area pekerjaan') + ' <b class="req">*</b></span><select class="in" name="lokasiLain" data-combo data-combo-free data-ph="Pilih atau ketik nama area">' + areaOpts(F.lokasiLain) + '</select><div data-err="lokasiLain"></div></label>' +
         '<p class="cap" style="margin:6px 0 0">Pilih dari daftar (Workshop, CSA, Waterfill, Parking Bay, dst.) atau ketik nama area baru. Laporan di area tidak dihitung di statistik per Km.</p>'
       : (isBd ? '<div class="sta-row one">' + staBox('Posisi unit', 'kmAwal', 'mAwal') + '</div>' : '<div class="sta-row">' + staBox('STA awal', 'kmAwal', 'mAwal') + staBox('STA akhir', 'kmAkhir', 'mAkhir') + '</div>') +
-        '<div class="rm-scroll compact" id="staMap" style="margin-top:12px"></div>' +
+        '<div class="pt pt-sta" id="staMap"></div>' +
         '<p class="cap" style="margin:6px 0 0">Km 0–78, meter 0–999. Contoh: 12+300 diisi Km 12, meter 300. Pilih <b>Area di luar jalan</b> bila ' + (isBd ? 'unit' : 'pekerjaan') + ' tidak di jalan hauling.</p>') + '</section>' +
     // 3 Unit (harian)
     (isBd ? '' : '<section class="card"><div class="card-h"><h2 class="t-md">Unit</h2><span class="cap" id="unitCount"></span></div><div class="stack" id="units"></div><div data-err="units"></div>' +
@@ -770,7 +770,7 @@ async function viewInput(params) {
     clearErr(n); upd();
     if (!Object.keys(Form.errs).length) $('#fErrTop').innerHTML = '';
   });
-  f.addEventListener('change', e => { const n = e.target.name; if (n === 'lokasiLain') { F.lokasiLain = e.target.value; clearErr('lokasiLain'); staPrev(); upd(); return; } if (n === 'tanggal' || n === 'shift') { F[n] = e.target.value; if (n === 'shift' && !isBd) { const j = SHIFT_JAM[F.shift]; if (j) F.kendala.forEach(k => { if (k.auto) { k.mulai = j[0]; k.selesai = j[1]; } }); renderKendala(); } if ((n === 'tanggal' || n === 'shift') && isBd) renderKendala(); upd(); } });
+  f.addEventListener('change', e => { const n = e.target.name; if (n === 'lokasiLain') { F.lokasiLain = e.target.value; clearErr('lokasiLain'); staPrev(); upd(); return; } if (n === 'tanggal' || n === 'shift') { F[n] = e.target.value; if (n === 'shift' && !isBd) { const j = SHIFT_JAM[F.shift]; if (j) F.kendala.forEach(k => { if (k.auto) { k.mulai = j[0]; k.selesai = j[1]; } }); renderKendala(); } if (isBd) renderKendala(); else { const w = $('#dpWrap'); if (w) w.innerHTML = DopUI.pilihRencana(F); } upd(); } });
   if ($('#kat')) $('#kat').onclick = e => {
     const b = e.target.closest('[data-kat]'); if (!b) return;
     F.kategori = b.dataset.kat;
@@ -784,9 +784,9 @@ async function viewInput(params) {
     const lo = Math.min(a, b), hi = Math.max(a, b), valid = ok && hi <= 78000 && +F.mAwal <= 999 && (isBd || +F.mAkhir <= 999);
     const zs = valid ? Array.from(new Set(zonesAt(F.tanggal).filter(z => z.a < Math.max(hi, lo + 1) && z.b > lo && z.k !== 'NA').map(z => z.k))) : []; // V1.3: segmen versi tanggal laporan
     const kl = valid ? kmList(lo, hi, F.tanggal) : [], lewat = valid && bypassAt(F.tanggal) && (staLewat(a) || staLewat(b)); // V1.4.1
-    if (lewat) { $('#staPrev').textContent = STA_BYPASS_PESAN; const mp = $('#staMap'); if (mp) mp.innerHTML = routeMap({ compact: true, tgl: F.tanggal }); return; }
+    if (lewat) { $('#staPrev').textContent = STA_BYPASS_PESAN; const mp = $('#staMap'); if (mp) Peta.pasang(mp, 'sta', { tgl: F.tanggal }); return; }
     $('#staPrev').textContent = valid ? 'STA ' + staR(lo, hi) + (isBd ? '' : ' · Km ' + (kl.length > 3 ? kl[0] + '–' + kl[kl.length - 1] : kl.join(', '))) + (zs.length ? ' · ' + zs.join(' / ') : '') : 'STA belum lengkap';
-    const mp = $('#staMap'); if (mp) mp.innerHTML = routeMap({ compact: true, mark: valid ? [lo, hi] : null, tgl: F.tanggal });
+    const mp = $('#staMap'); if (mp) Peta.pasang(mp, 'sta', { mark: valid ? [lo, hi] : null, markTeks: valid ? (hi - lo > 1 ? sta(lo) + ' – ' + sta(hi) : sta(lo)) : '', tgl: F.tanggal });
   }
   // unit
   function renderUnits() {
@@ -1184,10 +1184,10 @@ function viewKm(params) {
   const sv = segAt(), zr = zoneRanges();
   const page = shell('km',
     '<section class="card"><div class="card-h"><h2 class="t-md">' + ic('map', 's16') + ' Denah rute Tuhup – CHPP</h2><span class="cap" id="kZone"></span></div>' +
-    '<div class="rm-scroll" id="kMap"></div>' +
+    '<div class="pt pt-km" id="kMap"></div>' +
     '<div class="rm-legend">' + ['UHR', 'SHR', 'LNR', 'BYPASS'].filter(z => zr[z]).map(z => '<span><i style="background:' + ZONE_STYLE[z].bg + '"></i>' + z + ' · ' + zr[z] + '</span>').join('') +
     (isBypassSeg(sv.seg) ? '<span><i class="lg-lama"></i>Jalur lama Km 27–36 tidak dipakai · 32+000 langsung 36+000</span>' : '') +
-    '<span>' + (sv.mulai > '2000-01-01' ? 'Segmen berlaku sejak ' + fTgl(sv.mulai) + ' · ' : '') + 'Ketuk denah untuk memilih Km · ' + (window.RUTE ? 'rute aktual dari peta DXF (utara ke kanan)' : 'posisi jembatan & junction perkiraan dari peta') + '</span></div></section>' +
+    '<span>' + (sv.mulai > '2000-01-01' ? 'Segmen berlaku sejak ' + fTgl(sv.mulai) + ' · ' : '') + 'Geser untuk memindah, cubit atau tombol + dan − untuk memperbesar, ketuk jalan untuk memilih Km · ' + (window.RUTE ? 'rute aktual dari peta DXF (utara ke kanan)' : 'posisi jembatan & junction perkiraan dari peta') + '</span></div></section>' +
     '<div class="km-layout"><aside class="km-side"><section class="card"><div class="seg km-mode" role="group" aria-label="Jenis lokasi" style="width:100%;margin-bottom:12px">' +
     [['km', 'Km jalan'], ['area', 'Area luar jalan'], ['unit', 'Per unit']].map(x => '<button type="button" data-kmode="' + x[0] + '" aria-pressed="' + (KmView.mode === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
     '<div id="kModeKm"' + (KmView.mode === 'km' ? '' : ' hidden') + '><span class="l-md">Pilih Segmen Km (0 – 78)</span><div class="stepper" style="margin-top:8px">' +
@@ -1203,10 +1203,12 @@ function viewKm(params) {
     '<p class="cap" id="kCap" style="margin:12px 0 0" aria-live="polite"></p><p class="cap desk-only" style="margin:8px 0 0">Satu aktivitas tampil di setiap Km yang dilewati. Laporan di area luar jalan tidak punya Km — pilih <b>Area luar jalan</b>. <b>Per unit</b> menampilkan semua laporan harian yang memakai unit itu. Ketuk kartu untuk detail &amp; foto.</p></aside><div class="cards" id="kList"></div></div>');
   const inp = $('#kIn'), sel = $('#kArea'), selU = $('#kUnit');
   const clamp = v => Math.max(0, Math.min(78, Math.round(+v || 0)));
+  const pilihKm = km => { inp.value = km; if (KmView.mode !== 'km') setMode('km'); else show(); };
+  const peta = o => Peta.pasang($('#kMap'), 'km', Object.assign({ onKm: pilihKm }, o));
   const map = () => {
-    if (KmView.mode === 'area') { $('#kMap').innerHTML = routeMap({ onKm: true, area: KmView.area }); $('#kZone').innerHTML = ic('pin', 's16') + ' ' + esc(KmView.area || 'Pilih area'); return; }
-    if (KmView.mode === 'unit') { const c = _kmCache[kmKey({ unit: KmView.unit })]; $('#kMap').innerHTML = routeMap({ onKm: true, heat: c && c.ringkas ? c.ringkas.km : null }); $('#kZone').innerHTML = ic('truck', 's16') + ' ' + esc(unitKey(KmView.unit) || 'Pilih unit'); return; }
-    const km = clamp(inp.value); $('#kMap').innerHTML = routeMap({ onKm: true, mark: [km * 1000, km * 1000 + 999] }); $('#kZone').innerHTML = 'Km ' + km + ' ' + zonePill(km * 1000 + 1);
+    if (KmView.mode === 'area') { peta({ area: KmView.area }); $('#kZone').innerHTML = ic('pin', 's16') + ' ' + esc(KmView.area || 'Pilih area'); return; }
+    if (KmView.mode === 'unit') { const c = _kmCache[kmKey({ unit: KmView.unit })]; peta({ heat: c && c.ringkas ? c.ringkas.km : null }); $('#kZone').innerHTML = ic('truck', 's16') + ' ' + esc(unitKey(KmView.unit) || 'Pilih unit'); return; }
+    const km = clamp(inp.value); peta({ mark: [km * 1000, km * 1000 + 999], markTeks: 'Km ' + km }); $('#kZone').innerHTML = 'Km ' + km + ' ' + zonePill(km * 1000 + 1);
   };
   const show = () => {
     if (KmView.mode === 'area') { KmView.area = sel.value; LS.set('lastArea', KmView.area); map(); loadKm({ area: KmView.area }); return; }
@@ -1215,7 +1217,6 @@ function viewKm(params) {
   };
   const setMode = m => { KmView.mode = m; LS.set('kmMode', m); $$('[data-kmode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kmode === m)); $('#kModeKm').hidden = m !== 'km'; $('#kModeArea').hidden = m !== 'area'; $('#kModeUnit').hidden = m !== 'unit'; show(); };
   $$('[data-kmode]').forEach(b => b.onclick = () => { if (KmView.mode !== b.dataset.kmode) setMode(b.dataset.kmode); });
-  $('#kMap').onclick = e => { const h = e.target.closest('[data-km]'); if (!h) return; inp.value = h.dataset.km; if (KmView.mode !== 'km') setMode('km'); else show(); };
   const step = d => { inp.value = clamp(+inp.value + d); show(); };
   $('#kMin').onclick = () => step(-1); $('#kPlus').onclick = () => step(1);
   $('#kGo').onclick = show;
@@ -1238,7 +1239,7 @@ async function loadKm(q) {
   const current = () => { const ki = $('#kIn'); return App.route === 'km' && !!ki && ck === kmKey(KmView.mode === 'unit' ? { unit: KmView.unit } : KmView.mode === 'area' ? { area: KmView.area } : { km: Math.max(0, Math.min(78, +ki.value || 0)) }); };
   const render = d => {
     if (!list || !current()) return;
-    if (unit && d.ringkas) { const m = $('#kMap'); if (m) m.innerHTML = routeMap({ onKm: true, heat: d.ringkas.km }); }
+    if (unit && d.ringkas) { const m = $('#kMap'); if (m) Peta.pasang(m, 'km', { heat: d.ringkas.km }); }
     cap.textContent = d.rows.length ? d.rows.length + (per ? ' aktivitas ' + fTgl(KmView.dari) + ' – ' + fTgl(KmView.sampai) : ' aktivitas terbaru') + ' ' + tempat + (d.total > d.rows.length ? ' (dari ' + d.total + ')' : '') : '';
     list.innerHTML = d.rows.length ? d.rows.map(r => '<article class="card lcard click" tabindex="0" role="button" data-id="' + esc(r[DS.id]) + '" data-ck="' + esc(ck) + '"><div class="lc-head">' + catTile(r[DS.kat], 'soft', 'lg') + '<div><div class="row between wrap" style="align-items:flex-start"><h3>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.shift]) + '</h3><span class="pill p-info">' + esc(mLabel('KATEGORI', r[DS.kat])) + '</span></div>' + lapCardBody(r, { gl: true }).replace(/<p class="meta"><b[^<]*<\/b> · /, '<p class="meta">') + '</div></div></article>').join('')
       : '<div class="card"><div class="empty">' + ic('pin') + '<h3>Belum ada aktivitas</h3><p class="b-md">Tidak ada aktivitas aktif ' + esc(tempat) + (per ? ' pada periode ini' : '') + '.</p></div></div>';

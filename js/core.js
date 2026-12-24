@@ -345,15 +345,9 @@ function staArea(nm) {
   if (f) return f.sta;
   const m = String(nm).match(/(\d{1,2})\s*$/); return m && +m[1] <= 78 ? +m[1] * 1000 + 500 : null;
 }
-/** Denah rute Km 0–78. V1.4: memakai geometri aktual (window.RUTE dari DXF) bila tersedia; tanpa itu jatuh ke denah skematis.
- *  opt: { compact, mark: [staMin, staMax], onKm, zones | tgl, heat: [79 angka], area: 'nama area' } */
-function routeMap(opt) {
-  opt = opt || {};
+/** V1.5.2: jalur rute sesuai versi segmen → titik [u, v, STA] (M0) dan posisi satu STA (at). Dipakai denah statis (routeMap) dan peta interaktif (peta.js). */
+function ruteJalur(opt) {
   const R = window.RUTE;
-  if (!R || !R.main || R.main.length < 2) return routeMapSkema(opt);
-  const C = !!opt.compact, W = C ? 520 : 1000, pad = C ? 10 : 18, b = R.bbox, k = (W - 2 * pad) / (b[2] - b[0]);
-  const top = C ? 16 : 40, plotH = (b[3] - b[1]) * k, H = Math.round(top + plotH + (C ? 10 : 36));
-  const X = u => pad + (u - b[0]) * k, Y = v => top + (v - b[1]) * k, P = (u, v) => X(u).toFixed(1) + ',' + Y(v).toFixed(1);
   // V1.4.1: versi bypass → jalur virtual: jalan utama s/d titik masuk bypass, garis bypass (STA masuk → 32+000), lalu potongan pendek
   // titik keluar → patok 36 (STA 32+000–36+000 yang tidak dipakai), lalu jalan utama sejak 36+000. Data lama tetap ber-STA jalur lama.
   const zs = opt.zones || zonesMerged(opt.tgl);
@@ -367,6 +361,18 @@ function routeMap(opt) {
   }
   const sMax = M0[M0.length - 1][2], skipKm = km => byp && km >= BYPASS_LEWAT[0] / 1000 && km < BYPASS_LEWAT[1] / 1000;
   const at = st => { st = Math.max(0, Math.min(sMax, st)); let lo = 0, hi = M0.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (M0[m][2] <= st) lo = m; else hi = m; } const p = M0[lo], q = M0[hi], t = q[2] === p[2] ? 0 : (st - p[2]) / (q[2] - p[2]); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+  return { R, zs, byp, M0, sMax, skipKm, at };
+}
+/** Denah rute Km 0–78. V1.4: memakai geometri aktual (window.RUTE dari DXF) bila tersedia; tanpa itu jatuh ke denah skematis.
+ *  opt: { compact, mark: [staMin, staMax], onKm, zones | tgl, heat: [79 angka], area: 'nama area' } */
+function routeMap(opt) {
+  opt = opt || {};
+  const R = window.RUTE;
+  if (!R || !R.main || R.main.length < 2) return routeMapSkema(opt);
+  const C = !!opt.compact, W = C ? 520 : 1000, pad = C ? 10 : 18, b = R.bbox, k = (W - 2 * pad) / (b[2] - b[0]);
+  const top = C ? 16 : 40, plotH = (b[3] - b[1]) * k, H = Math.round(top + plotH + (C ? 10 : 36));
+  const X = u => pad + (u - b[0]) * k, Y = v => top + (v - b[1]) * k, P = (u, v) => X(u).toFixed(1) + ',' + Y(v).toFixed(1);
+  const { zs, byp, M0, sMax, skipKm, at } = ruteJalur(opt);
   const seg = (a, z) => { const o = [at(a)]; M0.forEach(p => { if (p[2] > a && p[2] < z) o.push(p); }); o.push(at(z)); return o.map(p => P(p[0], p[1])).join(' '); };
   const line = (a, z, st, tt) => '<polyline points="' + seg(a, z) + '" fill="none" ' + st + (tt ? '><title>' + tt + '</title></polyline>' : '/>');
   const halo = (x, y, tx, a) => '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" class="rm-t' + (a ? ' ' + a : '') + '">' + tx + '</text>';

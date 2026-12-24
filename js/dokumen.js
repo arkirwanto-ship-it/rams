@@ -18,7 +18,7 @@ window.Dok = (() => {
   /** Laporan di luar rencana menjadi lembar tersendiri di bagian akhir (hanya bila semua area diunduh). */
   function lembar(d) {
     const L = d.areas.map(a => a);
-    if (d.luar && d.luar.length) L.push({ area: 'DI LUAR RENCANA', pengawas: '-', kode: '', dibuat: '', dilaporkan: '', waktu: '', catatan: '', luar: true, jobs: d.luar.map((x, i) => ({ no: i + 1, kerja: x.kerja + ' (tidak ada di rencana)', lokasi: '-', unit: '-', tm: '', ket: '', st: 'OK', status: 'Terlaksana', aktual: [x.lokasi + ' | ' + x.unit, 'Pelapor: ' + x.oleh], catatan: x.catatan, foto: [] })) });
+    if (d.luar && d.luar.length) L.push({ area: 'DI LUAR RENCANA', pengawas: '-', kode: '', dibuat: '', dilaporkan: '', waktu: '', catatan: '', luar: true, jobs: d.luar.map((x, i) => ({ no: i + 1, kerja: x.kerja + ' (tidak ada di rencana)', lokasi: '-', unit: '-', tm: '', ket: '', st: 'OK', status: 'Terlaksana', aktual: x.aktual || [x.lokasi + ' | ' + x.unit, 'Pelapor: ' + x.oleh], catatan: x.catatan, foto: [] })) });
     return L;
   }
 
