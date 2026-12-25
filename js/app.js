@@ -178,9 +178,9 @@ async function bellSheet() {
       : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Semua laporan terkirim</b></span></div>') +
     (la.length ? it(tile('drop', laErr ? 'red' : 'blue', 'soft', 'md'), 'Penggunaan air: ' + (laErr ? laErr + ' gagal kirim' : '') + (laErr && la.length - laErr ? ' · ' : '') + (la.length - laErr ? (la.length - laErr) + ' menunggu kirim' : ''), 'Ketuk untuk melihat antrean air', 'data-b="airq"') : '') +
     (lg.length ? it(tile('gravel', lgErr ? 'red' : 'orange', 'soft', 'md'), 'Gravel: ' + (lgErr ? lgErr + ' gagal kirim' : '') + (lgErr && lg.length - lgErr ? ' · ' : '') + (lg.length - lgErr ? (lg.length - lgErr) + ' menunggu kirim' : ''), 'Ketuk untuk melihat antrean gravel', 'data-b="grvq"') : '') + '</div>' +
-    '<p class="sr-group">Unit masih breakdown · aktual saat ini</p><div class="ilist">' +
-    (Alerts.masih.length ? Alerts.masih.map(m => it(tile('wrench', 'red', 'soft', 'md'), esc(m.unit) + ' <span class="m" style="font-weight:500">' + esc(tipeUnit(m.unit)) + '</span>', esc(m.last[BD.komp] || 'Komponen belum diisi') + ' · sejak ' + (m.last[BD.a] ? fJamTgl(m.last[BD.a]) : fTgl(m.last[BD.tmul] || m.last[BD.tgl])) + ' · ' + fMenit(m.menit), 'data-unit="' + esc(m.unit) + '"')).join('')
-      : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD</b></span></div>') + '</div>';
+    '<p class="sr-group">Unit masih breakdown / servis · aktual saat ini</p><div class="ilist">' +
+    (Alerts.masih.length ? Alerts.masih.map(m => it(tile('wrench', isServis(m.last) ? 'blue' : 'red', 'soft', 'md'), esc(m.unit) + ' <span class="m" style="font-weight:500">' + esc(tipeUnit(m.unit)) + '</span>', esc(m.last[BD.komp] || 'Komponen belum diisi') + ' · sejak ' + (m.last[BD.a] ? fJamTgl(m.last[BD.a]) : fTgl(m.last[BD.tmul] || m.last[BD.tgl])) + ' · ' + fMenit(m.menit), 'data-unit="' + esc(m.unit) + '"')).join('')
+      : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD atau diservis</b></span></div>') + '</div>';
   const el = openSheet(html, { label: 'Notifikasi' });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-b],[data-unit]'); if (!b) return;
@@ -626,7 +626,7 @@ function keLaporan(j) {
 }
 // Tab jenis input: Laporan Harian · Laporan BD · Penggunaan Air (V1.2) · Gravel (V1.2 b2)
 function inputTabs(aktif, edit) {
-  const T = [['HARIAN', 'clipboard', 'navy', 'Laporan Harian', 'Aktivitas maintenance + kendala'], ['BD', 'wrench', 'red', 'Laporan BD', 'Unit breakdown saja, tanpa aktivitas']];
+  const T = [['HARIAN', 'clipboard', 'navy', 'Laporan Harian', 'Aktivitas maintenance + kendala'], ['BD', 'wrench', 'red', 'Laporan BD / Servis', 'Unit breakdown atau servis berkala']];
   if (!edit) T.push(['AIR', 'drop', 'blue', 'Penggunaan Air', 'HM meter waterfill harian'], ['GRAVEL', 'gravel', 'orange', 'Gravel', 'Supply & penggunaan gravel']);
   return '<div class="lap-tabs" role="group" aria-label="Jenis input">' + T.map(t =>
     '<button type="button" class="' + (t[0] === 'BD' ? 'bd' : t[0] === 'AIR' ? 'air' : t[0] === 'GRAVEL' ? 'grv' : '') + '" data-jenis="' + t[0] + '" aria-pressed="' + (aktif === t[0]) + '"' + (edit && aktif !== t[0] ? ' disabled' : '') + '>' + tile(t[1], t[2], aktif === t[0] ? 'solid' : 'soft', 'md') + '<span><b>' + t[3] + '</b><small>' + t[4] + '</small></span></button>').join('') + '</div>';
@@ -686,8 +686,8 @@ async function viewInput(params) {
     '<button type="button" class="btn btn-dash" id="addUnit" style="margin-top:12px">' + ic('plus') + ' Tambah unit</button></section>') +
     '</div><div class="stack">' +
     // 4 Kendala / Unit BD
-    (isBd ? '<section class="card"><div class="card-h"><h2 class="t-md">Unit Breakdown</h2><span class="cap num" id="kendTot"></span></div><div class="stack" id="kendala"></div><div data-err="kendala"></div>' +
-      '<button type="button" class="btn btn-dash" id="addKend" style="margin-top:12px">' + ic('plus') + ' Tambah unit BD</button></section>'
+    (isBd ? '<section class="card"><div class="card-h"><h2 class="t-md">Unit Breakdown / Servis</h2><span class="cap num" id="kendTot"></span></div><div class="stack" id="kendala"></div><div data-err="kendala"></div>' +
+      '<button type="button" class="btn btn-dash" id="addKend" style="margin-top:12px">' + ic('plus') + ' Tambah unit</button></section>'
       : '<section class="card"><div class="card-h"><h2 class="t-md">Kendala (opsional)</h2><span class="cap num" id="kendTot"></span></div><div class="stack" id="kendala"></div>' +
       '<button type="button" class="btn btn-dash" id="addKend" style="margin-top:12px">' + ic('plus') + ' Tambah kendala</button></section>') +
     // 5 Foto & keterangan
@@ -696,9 +696,9 @@ async function viewInput(params) {
     '<div class="thumbs" id="thumbs" style="margin:12px 0"></div>' +
     '<label class="field"><div class="row between"><span class="l-md">Keterangan</span><span class="cap num" id="ketCount"></span></div><textarea class="in" name="keterangan" maxlength="500" rows="3" placeholder="' + (isBd ? 'Catatan tambahan, mis. menunggu mekanik / suku cadang.' : 'Uraian singkat pekerjaan, kondisi jalan, dsb.') + '">' + esc(F.keterangan) + '</textarea><div data-err="keterangan"></div></label></section>' +
     '</div></div>' +
-    '<aside class="sum-panel"><section class="card sum-card desk-only" aria-label="Ringkasan laporan"><div class="card-h"><h2 class="t-md">' + (isBd ? 'Ringkasan Laporan BD' : 'Ringkasan Laporan') + '</h2><span class="pill p-info" id="sumReady"></span></div><dl class="sum" id="sum"></dl></section>' +
+    '<aside class="sum-panel"><section class="card sum-card desk-only" aria-label="Ringkasan laporan"><div class="card-h"><h2 class="t-md">' + (isBd ? 'Ringkasan BD / Servis' : 'Ringkasan Laporan') + '</h2><span class="pill p-info" id="sumReady"></span></div><dl class="sum" id="sum"></dl></section>' +
     '<div id="fErrTop"></div>' +
-    '<button type="submit" class="btn btn-primary btn-lg btn-save" id="fSave">' + (F.editId ? 'Simpan Perubahan' : isBd ? 'Kirim Laporan BD' : 'Simpan Laporan') + '</button>' +
+    '<button type="submit" class="btn btn-primary btn-lg btn-save" id="fSave">' + (F.editId ? 'Simpan Perubahan' : isBd ? 'Kirim Laporan' : 'Simpan Laporan') + '</button>' +
     '<button type="button" class="btn btn-ghost btn-block" id="fReset">' + ic('trash', 's16') + (F.editId ? ' Batal ubah' : ' Kosongkan form') + '</button>' +
     '</aside></form>');
   $$('[data-lok]', page).forEach(b => b.onclick = () => { if (F.lokMode === b.dataset.lok) return; F.lokMode = b.dataset.lok; Form.errs = {}; Form.persist(); viewInput({}); });
@@ -712,7 +712,8 @@ async function viewInput(params) {
   void title; void maxFoto; DopUI.pasangRencana(page, F);
   const f = $('#fLap');
   const KL = () => isBd ? F.bd : F.kendala; // daftar kendala aktif (harian) atau unit BD (laporan BD)
-  function bdOk(k) { return !!(k.no && k.komponen && String(k.ket || '').trim().length > 0 && (k.status || (isBd && !k.selesai))); }
+  const srv = k => k.komponen === BD_SERVIS; // V1.5.3 b2: servis berkala, uraian boleh kosong
+  function bdOk(k) { return !!(k.no && k.komponen && (srv(k) || String(k.ket || '').trim().length > 0) && (k.status || (isBd && !k.selesai))); }
   function renderSum() {
     const el = $('#sum'); if (!el) return;
     const lokLain = F.lokMode === 'LAIN';
@@ -728,7 +729,7 @@ async function viewInput(params) {
     const items = isBd ? [
       row('Tanggal & shift', F.tanggal ? esc(fTgl(F.tanggal)) + ' · ' + esc(mLabel('SHIFT', F.shift)) : '<span class="muted">Belum diisi</span>', !!(F.tanggal && F.shift)),
       row('Lokasi unit', lok, okSta),
-      row('Unit BD', bdUnits.length ? esc(bdUnits.join(', ')) + ' · ' + (F.bd.some(k => !k.selesai) ? F.bd.filter(k => !k.selesai).length + ' masih BD' + (kTot ? ' · ' + fMenit(kTot) + ' selesai' : '') : fMenit(kTot)) + (kOk ? '' : '<br><span class="cap" style="color:var(--on-accent-c)">Lengkapi komponen, uraian, jam & status</span>') : '<span class="muted">Belum ada unit</span>', bdLengkap),
+      row(F.bd.length && F.bd.every(srv) ? 'Unit servis' : 'Unit BD', bdUnits.length ? esc(bdUnits.join(', ')) + ' · ' + (F.bd.some(k => !k.selesai) ? F.bd.filter(k => !k.selesai).length + ' belum ready' + (kTot ? ' · ' + fMenit(kTot) + ' selesai' : '') : fMenit(kTot)) + (kOk ? '' : '<br><span class="cap" style="color:var(--on-accent-c)">Lengkapi komponen, uraian, jam & status</span>') : '<span class="muted">Belum ada unit</span>', bdLengkap),
       row('Foto', (F.photos.length + F.fotoLama.length) + ' dari ' + setNum('MAKS_FOTO', 3), true)
     ] : [
       row('Tanggal & shift', F.tanggal ? esc(fTgl(F.tanggal)) + ' · ' + esc(mLabel('SHIFT', F.shift)) : '<span class="muted">Belum diisi</span>', !!(F.tanggal && F.shift)),
@@ -746,8 +747,8 @@ async function viewInput(params) {
     const pg = $('#prog');
     if (pg) {
       const flags = flagsW.concat([F.photos.length + F.fotoLama.length > 0]);
-      const labs = isBd ? ['Waktu', 'Lokasi', 'Unit BD', 'Foto'] : ['Waktu', 'Kategori', 'Lokasi', 'Unit', 'Foto'];
-      pg.innerHTML = '<div class="row between" style="font-size:13px;font-weight:600"><span>' + (isBd ? 'Laporan BD baru' : 'Laporan baru') + '</span><span style="color:' + (wajib === nW ? 'var(--on-success-c)' : 'var(--on-accent-c)') + '">' + wajib + ' dari ' + nW + ' isian wajib</span></div>' +
+      const labs = isBd ? ['Waktu', 'Lokasi', 'Unit', 'Foto'] : ['Waktu', 'Kategori', 'Lokasi', 'Unit', 'Foto'];
+      pg.innerHTML = '<div class="row between" style="font-size:13px;font-weight:600"><span>' + (isBd ? 'Laporan BD / servis baru' : 'Laporan baru') + '</span><span style="color:' + (wajib === nW ? 'var(--on-success-c)' : 'var(--on-accent-c)') + '">' + wajib + ' dari ' + nW + ' isian wajib</span></div>' +
         '<div class="bars" style="grid-template-columns:repeat(' + flags.length + ',1fr)">' + flags.map(f => '<span class="' + (f ? 'ok' : '') + '"></span>').join('') + '</div>' +
         '<div class="labs" style="grid-template-columns:repeat(' + flags.length + ',1fr)">' + labs.map(l => '<span>' + l + '</span>').join('') + '</div>';
     }
@@ -816,7 +817,7 @@ async function viewInput(params) {
   // V1.2: unit yang masih BD (dari Laporan BD / laporan sebelumnya) otomatis masuk kendala laporan harian
   function syncBdOtomatis(notify) {
     if (isBd) return;
-    const map = {}; BdAktif.rows().forEach(r => { map[r[BD.unit]] = r; });
+    const map = {}; BdAktif.rows().forEach(r => { if (!map[r[BD.unit]] || isServis(map[r[BD.unit]])) map[r[BD.unit]] = r; }); // BD didahulukan dari servis
     const pilih = F.units.map(u => u.no).filter(Boolean);
     F.kendala = F.kendala.filter(k => !k.auto || pilih.indexOf(k.no) >= 0);
     const jam = SHIFT_JAM[F.shift] || ['', ''], baru = [];
@@ -830,7 +831,7 @@ async function viewInput(params) {
         refBd: bdLive(r) ? r[BD.idk] : '', auto: true, sejak: r[BD.a] || 0 });
       baru.push(no);
     });
-    if (baru.length && notify) toast(baru.join(', ') + ' masih BD — otomatis masuk kendala.', 'info', 5000);
+    if (baru.length && notify) toast(baru.join(', ') + (baru.every(n => isServis(map[n])) ? ' masih diservis' : ' masih BD') + ' — otomatis masuk kendala.', 'info', 5000);
   }
   // kendala
   function durasi(k) {
@@ -848,8 +849,8 @@ async function viewInput(params) {
   function tglSelesaiBd(k) { if (k.tglSelesaiSet && k.tglSelesai) return k.tglSelesai; const t = tglMulaiBd(k); return t && jamValid(k.mulai) && jamValid(k.selesai) && k.selesai < k.mulai ? tglPlus(t, 1) : t; }
   function bdLiveMin(k) { const t = F.jenis === 'BD' ? tglMulaiBd(k) : F.tanggal; if (!t || !jamValid(k.mulai)) return 0; const p = t.split('-'); return Math.max(0, (Date.now() + (window.CLOCK_OFF || 0) - (Date.UTC(+p[0], p[1] - 1, +p[2], +k.mulai.slice(0, 2), +k.mulai.slice(3)) - 7 * 3600e3)) / 60000); }
   function sejak(k) { const t = F.jenis === 'BD' ? tglMulaiBd(k) : F.tanggal; return (t !== F.tanggal ? fTgl(t) + ' ' : '') + esc(k.mulai); }
-  function kPill(k) { return F.jenis !== 'BD' ? '' : k.kondisi === 'READY' ? '<span class="pill p-ok">Sudah ready</span>' : '<span class="pill p-err">Masih BD</span>'; }
-  function kDur(k) { const d = durasi(k); return F.jenis === 'BD' && jamValid(k.mulai) && k.kondisi !== 'READY' ? '<b style="color:var(--on-error-c)">Berjalan sejak ' + sejak(k) + ' · ' + fDur(bdLiveMin(k)) + '</b>' : d === null ? 'Durasi: —' : 'Durasi: ' + (F.jenis === 'BD' ? fDur(d) + ' (' + fTgl(tglMulaiBd(k)) + ' ' + esc(k.mulai) + ' → ' + fTgl(tglSelesaiBd(k)) + ' ' + esc(k.selesai) + ')' : fMenit(d) + (k.selesai < k.mulai ? ' (melewati tengah malam)' : '')); }
+  function kPill(k) { return F.jenis !== 'BD' ? '' : k.kondisi === 'READY' ? '<span class="pill p-ok">Sudah ready</span>' : srv(k) ? '<span class="pill p-info">Masih diservis</span>' : '<span class="pill p-err">Masih BD</span>'; }
+  function kDur(k) { const d = durasi(k); return F.jenis === 'BD' && jamValid(k.mulai) && k.kondisi !== 'READY' ? '<b style="color:' + (srv(k) ? '#1D5FA8' : 'var(--on-error-c)') + '">Berjalan sejak ' + sejak(k) + ' · ' + fDur(bdLiveMin(k)) + '</b>' : d === null ? 'Durasi: —' : 'Durasi: ' + (F.jenis === 'BD' ? fDur(d) + ' (' + fTgl(tglMulaiBd(k)) + ' ' + esc(k.mulai) + ' → ' + fTgl(tglSelesaiBd(k)) + ' ' + esc(k.selesai) + ')' : fMenit(d) + (k.selesai < k.mulai ? ' (melewati tengah malam)' : '')); }
   // perbarui satu baris tanpa merender ulang (fokus tidak pindah saat mengetik jam)
   function updKRow(row) { const k = KL()[+row.dataset.i]; if (!k) return; const tmi = row.querySelector('[data-k=tglMulai]'); if (tmi && !k.tglMulaiSet) tmi.value = tglMulaiBd(k); const tsi = row.querySelector('[data-k=tglSelesai]'); if (tsi) { if (!k.tglSelesaiSet) tsi.value = tglSelesaiBd(k); tsi.min = tglMulaiBd(k); } row.classList.toggle('ongoing', F.jenis === 'BD' && k.kondisi !== 'READY'); const dd = row.querySelector('.kdur'); if (dd) dd.innerHTML = kDur(k); const pp = row.querySelector('.kpill'); if (pp) pp.innerHTML = kPill(k);
     const tot = KL().reduce((s, x) => s + (durasi(x) || 0), 0); $('#kendTot').textContent = tot ? 'Total ' + fMenit(tot) : ''; }
@@ -857,46 +858,47 @@ async function viewInput(params) {
     const unitOpts = F.units.filter(u => u.no).map(u => u.no);
     const lain = M('UNIT').map(u => u.k).filter(k => unitOpts.indexOf(k) < 0);
     $('#kendala').innerHTML = KL().length ? KL().map((k, i) => {
-      const d = durasi(k), isBd = k.jenis === BD_JENIS || F.jenis === 'BD';
+      const isBd = k.jenis === BD_JENIS || F.jenis === 'BD', sv = isBd && srv(k), kt = sv ? 'servis' : 'breakdown';
       const unitSel = F.jenis === 'BD'
-        ? '<label class="field sm"><span>No. unit yang breakdown <b class="req">*</b></span><select class="in" data-k="no"><option value="">Pilih unit</option>' +
+        ? '<label class="field sm"><span>No. unit yang ' + (sv ? 'diservis' : 'breakdown') + ' <b class="req">*</b></span><select class="in" data-k="no"><option value="">Pilih unit</option>' +
           M('TIPE_UNIT').map(t => '<optgroup label="' + esc(t.l) + '">' + M('UNIT').filter(u => u.g === t.k).map(u => { const dipakai = u.k !== k.no && F.bd.some(x => x.no === u.k); return '<option value="' + esc(u.k) + '"' + (u.k === k.no ? ' selected' : '') + (dipakai ? ' disabled' : '') + '>' + esc(u.l) + (dipakai ? ' (sudah dicatat)' : '') + '</option>'; }).join('') + '</optgroup>').join('') + '</select></label>'
         : isBd
-        ? '<label class="field sm"><span>No. unit yang breakdown <b class="req">*</b></span><select class="in" data-k="no"' + (k.auto ? ' disabled' : '') + '><option value="">Pilih unit</option>' +
+        ? '<label class="field sm"><span>No. unit yang ' + (sv ? 'diservis' : 'breakdown') + ' <b class="req">*</b></span><select class="in" data-k="no"' + (k.auto ? ' disabled' : '') + '><option value="">Pilih unit</option>' +
           (unitOpts.length ? '<optgroup label="Unit di laporan ini">' + unitOpts.map(n => '<option' + (n === k.no ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>' : '') +
           '<optgroup label="Unit lain">' + lain.map(n => '<option' + (n === k.no ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup></select></label>'
         : '<label class="field sm"><span>No. unit terkait (opsional)</span><select class="in" data-k="no"><option value="">Semua unit / cuaca</option>' + unitOpts.map(n => '<option' + (n === k.no ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>';
       const bdBox = isBd ? '<div class="bd-box">' +
-        '<p class="l-sm" style="margin:0;color:var(--on-accent-c)">' + ic('truck', 's16') + ' Detail breakdown — tampil di Historical BD</p>' +
-        '<label class="field sm"><span>Komponen yang rusak <b class="req">*</b></span><select class="in" data-k="komponen"><option value="">Pilih komponen</option>' + M('KOMPONEN_BD').map(c => '<option' + (c.k === k.komponen ? ' selected' : '') + ' value="' + esc(c.k) + '">' + esc(c.l) + '</option>').join('') + '</select></label>' +
-        '<label class="field sm"><span>Uraian kerusakan <b class="req">*</b> <span class="cap num" style="float:right">' + String(k.ket || '').length + ' / 300</span></span><textarea class="in" rows="2" maxlength="300" data-k="ket" placeholder="Contoh: Selang hidrolik lift cylinder kiri pecah, oli bocor, blade tidak bisa naik">' + esc(k.ket || '') + '</textarea></label>' +
-        '<label class="field sm"><span>Tindakan / perbaikan (opsional)</span><input class="in" maxlength="200" data-k="tindakan" value="' + esc(k.tindakan || '') + '" placeholder="Contoh: Ganti selang oleh mekanik, unit ditarik ke workshop"></label>' +
+        '<p class="l-sm" style="margin:0;color:var(--on-accent-c)">' + ic('truck', 's16') + ' Detail ' + kt + ' — tampil di Historical BD' + (sv ? ', mengurangi PA' : '') + '</p>' +
+        (F.jenis === 'BD' && sv ? '' : '<label class="field sm"><span>Komponen yang rusak <b class="req">*</b></span><select class="in" data-k="komponen"><option value="">Pilih komponen</option>' + (F.jenis === 'BD' ? M('KOMPONEN_BD').filter(c => c.k !== BD_SERVIS) : kompBd()).map(c => '<option' + (c.k === k.komponen ? ' selected' : '') + ' value="' + esc(c.k) + '">' + esc(c.l) + '</option>').join('') + '</select></label>') +
+        '<label class="field sm"><span>' + (sv ? 'Jenis servis (opsional)' : 'Uraian kerusakan <b class="req">*</b>') + ' <span class="cap num" style="float:right">' + String(k.ket || '').length + ' / 300</span></span><textarea class="in" rows="2" maxlength="300" data-k="ket" placeholder="' + (sv ? 'Contoh: Servis 250 jam, ganti oli mesin dan filter' : 'Contoh: Selang hidrolik lift cylinder kiri pecah, oli bocor, blade tidak bisa naik') + '">' + esc(k.ket || '') + '</textarea></label>' +
+        '<label class="field sm"><span>Tindakan / perbaikan (opsional)</span><input class="in" maxlength="200" data-k="tindakan" value="' + esc(k.tindakan || '') + '" placeholder="' + (sv ? 'Contoh: Ada rembesan oli' : 'Contoh: Ganti selang oleh mekanik, unit ditarik ke workshop') + '"></label>' +
         (F.jenis === 'BD'
           // V1.3: Laporan BD — kondisi sekarang: Masih BD (berjalan) atau Sudah ready (tanggal & jam ready, boleh jauh di masa lalu)
           ? '<div class="field sm bd-stfield"><span>Kondisi unit sekarang <b class="req">*</b></span><div class="grid2 tight" role="radiogroup" aria-label="Kondisi unit sekarang">' +
-            [['BD', 'Masih BD'], ['READY', 'Sudah ready']].map(x => '<button type="button" class="chip" role="radio" data-kond="' + x[0] + '" aria-pressed="' + ((k.kondisi || 'BD') === x[0]) + '" aria-checked="' + ((k.kondisi || 'BD') === x[0]) + '"><span>' + x[1] + '</span>' + ((k.kondisi || 'BD') === x[0] ? ic('check', 's16') : '') + '</button>').join('') + '</div></div>' +
+            [['BD', sv ? 'Masih servis' : 'Masih BD'], ['READY', 'Sudah ready']].map(x => '<button type="button" class="chip" role="radio" data-kond="' + x[0] + '" aria-pressed="' + ((k.kondisi || 'BD') === x[0]) + '" aria-checked="' + ((k.kondisi || 'BD') === x[0]) + '"><span>' + x[1] + '</span>' + ((k.kondisi || 'BD') === x[0] ? ic('check', 's16') : '') + '</button>').join('') + '</div></div>' +
             (k.kondisi === 'READY'
               ? '<div class="grid2 tight"><label class="field sm"><span>Tanggal ready <b class="req">*</b></span><input class="in" type="date" data-k="tglSelesai" value="' + esc(tglSelesaiBd(k)) + '" min="' + esc(tglMulaiBd(k)) + '" max="' + todayWIB() + '"></label>' +
                 '<label class="field sm"><span>Jam ready <b class="req">*</b></span>' + jamIn('data-k="selesai" aria-label="Jam unit ready, format JJ:MM"', k.selesai) + '</label></div>'
-              : '<div class="banner err bd-ongo" style="margin:0">' + ic('clock') + '<span><b>Unit masih BD</b> — durasi dihitung terus sampai unit ditandai <b>Unit ready</b> di Historical BD. Pilih <b>Sudah ready</b> bila unit sudah normal (untuk BD lama, isi tanggal ready-nya).</span></div>')
+              : '<div class="banner ' + (sv ? 'info' : 'err') + ' bd-ongo" style="margin:0">' + ic('clock') + '<span><b>Unit masih ' + (sv ? 'diservis' : 'BD') + '</b> — durasi dihitung terus sampai unit ditandai <b>Unit ready</b> di Historical BD. Pilih <b>Sudah ready</b> bila unit sudah normal (untuk ' + (sv ? 'servis' : 'BD') + ' lama, isi tanggal ready-nya).</span></div>')
           : '<div class="field sm bd-stfield"><span>Status unit di akhir shift <b class="req">*</b></span><div class="grid2 tight" role="radiogroup">' +
             Object.keys(BD_STATUS).map(st => '<button type="button" class="chip" role="radio" data-st="' + st + '" aria-pressed="' + (k.status === st) + '" aria-checked="' + (k.status === st) + '"><span>' + BD_STATUS[st] + '</span>' + (k.status === st ? ic('check', 's16') : '') + '</button>').join('') + '</div>' +
             (k.status === 'BD' ? '<span class="cap">Isi jam selesai = jam akhir shift. Shift berikutnya mencatat lanjutan BD unit ini.</span>' : '') + '</div>') + '</div>' : '';
-      return '<div class="sub' + (isBd ? ' is-bd' : '') + (F.jenis === 'BD' && k.kondisi !== 'READY' ? ' ongoing' : '') + '" data-i="' + i + '">' + (F.jenis === 'BD'
-        ? '<div class="row between"><b class="l-md">' + tile('wrench', 'red', 'soft', 'sm') + ' Unit BD ' + (i + 1) + (k.no ? ' · ' + esc(k.no) : '') + '</b>' + '<span class="kpill">' + kPill(k) + '</span></div>'
-        : (k.auto ? '<div class="auto-note">' + ic('link', 's16') + '<span><b>Otomatis</b> · ' + esc(k.no) + ' masih BD' + (k.sejak ? ' sejak ' + fJamTgl(k.sejak) : '') + (k.refBd ? '. Pilih <b>Sudah normal</b> bila unit ready di shift ini — BD berjalan ditutup otomatis pada jam selesai.' : '.') + '</span></div>' : '') +
+      return '<div class="sub' + (isBd ? ' is-bd' : '') + (F.jenis === 'BD' && k.kondisi !== 'READY' ? ' ongoing' : '') + (sv ? ' is-sv' : '') + '" data-i="' + i + '">' + (F.jenis === 'BD'
+        ? '<div class="row between"><b class="l-md">' + tile('wrench', sv ? 'blue' : 'red', 'soft', 'sm') + ' Unit ' + (sv ? 'servis ' : 'BD ') + (i + 1) + (k.no ? ' · ' + esc(k.no) : '') + '</b>' + '<span class="kpill">' + kPill(k) + '</span></div>'
+        : (k.auto ? '<div class="auto-note">' + ic('link', 's16') + '<span><b>Otomatis</b> · ' + esc(k.no) + (sv ? ' masih diservis' : ' masih BD') + (k.sejak ? ' sejak ' + fJamTgl(k.sejak) : '') + (k.refBd ? '. Pilih <b>Sudah normal</b> bila unit ready di shift ini — ' + (sv ? 'servis' : 'BD') + ' berjalan ditutup otomatis pada jam selesai.' : '.') + '</span></div>' : '') +
           '<label class="field sm"><span>Jenis kendala</span><select class="in" data-k="jenis"' + (k.auto ? ' disabled' : '') + '><option value="">Pilih jenis</option>' + M('KENDALA').map(j => '<option' + (j.k === k.jenis ? ' selected' : '') + ' value="' + esc(j.k) + '">' + esc(j.l) + '</option>').join('') + '</select></label>') +
-        (F.jenis === 'BD' ? unitSel : '') +
+        (F.jenis === 'BD' ? '<div class="field sm"><span>Unit berhenti karena <b class="req">*</b></span><div class="grid2 tight" role="radiogroup" aria-label="Unit berhenti karena">' +
+          [['BD', 'Breakdown'], ['SV', 'Servis berkala']].map(x => { const on = (x[0] === 'SV') === sv; return '<button type="button" class="chip" role="radio" data-henti="' + x[0] + '" aria-pressed="' + on + '" aria-checked="' + on + '"><span>' + x[1] + '</span>' + (on ? ic('check', 's16') : '') + '</button>'; }).join('') + '</div></div>' + unitSel : '') +
         (F.jenis === 'BD'
-          ? '<p class="l-sm bd-mulai-h">' + ic('calendar', 's16') + ' Mulai breakdown <span class="cap" style="font-weight:500">— boleh jauh sebelum tanggal laporan (BD lama yang belum diinput)</span></p>' +
-            '<div class="grid2 tight"><label class="field sm"><span>Tanggal mulai BD <b class="req">*</b></span><input class="in" type="date" data-k="tglMulai" value="' + esc(tglMulaiBd(k)) + '" max="' + esc(tglPlus(F.tanggal || todayWIB(), SHIFT_JAM[F.shift] && SHIFT_JAM[F.shift][1] < SHIFT_JAM[F.shift][0] ? 1 : 0)) + '"></label>' +
+          ? '<p class="l-sm bd-mulai-h">' + ic('calendar', 's16') + ' Mulai ' + kt + ' <span class="cap" style="font-weight:500">— boleh jauh sebelum tanggal laporan (' + (sv ? 'servis' : 'BD') + ' lama yang belum diinput)</span></p>' +
+            '<div class="grid2 tight"><label class="field sm"><span>Tanggal mulai ' + (sv ? 'servis' : 'BD') + ' <b class="req">*</b></span><input class="in" type="date" data-k="tglMulai" value="' + esc(tglMulaiBd(k)) + '" max="' + esc(tglPlus(F.tanggal || todayWIB(), SHIFT_JAM[F.shift] && SHIFT_JAM[F.shift][1] < SHIFT_JAM[F.shift][0] ? 1 : 0)) + '"></label>' +
             '<label class="field sm"><span>Jam mulai <b class="req">*</b></span>' + jamIn('data-k="mulai" aria-label="Jam mulai breakdown, format JJ:MM"', k.mulai) + '</label></div>'
           : '<div class="grid2 tight"><label class="field sm"><span>Jam mulai <b class="req">*</b></span>' + jamIn('data-k="mulai" aria-label="Jam mulai, format JJ:MM"', k.mulai) + '</label><label class="field sm"><span>Jam selesai <b class="req">*</b></span>' + jamIn('data-k="selesai" aria-label="Jam selesai, format JJ:MM"', k.selesai) + '</label></div>') +
         (F.jenis === 'BD' ? '' : unitSel) + bdBox +
         (isBd ? '' : '<label class="field sm"><span>Keterangan (opsional)</span><input class="in" maxlength="300" data-k="ket" value="' + esc(k.ket || '') + '" placeholder="Contoh: hujan lebat, jalan licin"></label>') +
         '<div class="row between"><span class="cap num kdur">' + kDur(k) + '</span>' +
         '<button type="button" class="btn btn-sm btn-danger" data-del="' + i + '">' + (F.jenis === 'BD' ? 'Hapus unit' : 'Hapus kendala') + '</button></div><div data-err="kendala.' + i + '"></div></div>';
-    }).join('') : '<p class="cap" style="margin:0">' + (F.jenis === 'BD' ? 'Belum ada unit. Tekan Tambah unit BD.' : 'Tidak ada kendala. Tambahkan bila ada hujan, unit breakdown, atau hambatan lain.') + '</p>';
+    }).join('') : '<p class="cap" style="margin:0">' + (F.jenis === 'BD' ? 'Belum ada unit. Tekan Tambah unit.' : 'Tidak ada kendala. Tambahkan bila ada hujan, unit breakdown, atau hambatan lain.') + '</p>';
     const tot = KL().reduce((s, k) => s + (durasi(k) || 0), 0);
     $('#kendTot').textContent = tot ? 'Total ' + fMenit(tot) : '';
     showErrs();
@@ -919,6 +921,8 @@ async function viewInput(params) {
   $('#kendala').addEventListener('click', e => {
     const kd0 = e.target.closest('[data-kond]');
     if (kd0) { const i = +kd0.closest('[data-i]').dataset.i, k = KL()[i]; k.kondisi = kd0.dataset.kond; k.status = k.kondisi === 'READY' ? 'RFU' : 'BD'; if (k.kondisi === 'BD') { k.selesai = ''; k.tglSelesai = ''; k.tglSelesaiSet = false; } clearErr('kendala.' + i); renderKendala(); upd(); return; }
+    const hn = e.target.closest('[data-henti]');
+    if (hn) { const i = +hn.closest('[data-i]').dataset.i, k = KL()[i], s = hn.dataset.henti === 'SV'; if (s !== srv(k)) k.komponen = s ? BD_SERVIS : ''; clearErr('kendala.' + i); renderKendala(); upd(); return; }
     const st = e.target.closest('[data-st]');
     if (st) { const i = +st.closest('[data-i]').dataset.i; KL()[i].status = st.dataset.st; clearErr('kendala.' + i); renderKendala(); upd(); return; }
     const d = e.target.closest('[data-del]'); if (!d) return; const kd = KL()[+d.dataset.del]; if (kd && kd.auto) (F.bdSkip = F.bdSkip || []).push(kd.no); KL().splice(+d.dataset.del, 1); renderKendala(); upd();
@@ -976,7 +980,7 @@ async function viewInput(params) {
       if (staLewat(+F.kmAwal * 1000 + +F.mAwal)) e.mAwal = STA_BYPASS_PESAN;
       if (!isBd && !e.kmAkhir && !e.mAkhir && staLewat(+F.kmAkhir * 1000 + +F.mAkhir)) e.mAkhir = STA_BYPASS_PESAN;
     }
-    if (isBd && !F.bd.length) e.kendala = 'Tambahkan minimal satu unit breakdown.';
+    if (isBd && !F.bd.length) e.kendala = 'Tambahkan minimal satu unit.';
     if (!isBd && !F.units.length) e.units = 'Tambahkan minimal satu unit.';
     if (!isBd) F.units.forEach((u, i) => { if (!u.tipe) e['units.' + i] = 'Pilih tipe unit.'; else if (!u.no) e['units.' + i] = 'Pilih No. unit.'; });
     KL().forEach((k, i) => {
@@ -984,18 +988,18 @@ async function viewInput(params) {
       const d = durasi(k);
       const readyMs = isBd && k.kondisi === 'READY' && jamValid(k.selesai) ? (t => Date.UTC(+t.slice(0, 4), t.slice(5, 7) - 1, +t.slice(8, 10), +k.selesai.slice(0, 2), +k.selesai.slice(3)) - 7 * 3600e3)(tglSelesaiBd(k)) : 0;
       if (!k.jenis) e['kendala.' + i] = 'Pilih jenis kendala.';
-      else if (isBd && !jamValid(k.mulai)) e['kendala.' + i] = 'Isi jam mulai breakdown (format JJ:MM, mis. 07:30).';
+      else if (isBd && !jamValid(k.mulai)) e['kendala.' + i] = 'Isi jam mulai ' + (srv(k) ? 'servis' : 'breakdown') + ' (format JJ:MM, mis. 07:30).';
       else if (isBd && k.kondisi === 'READY' && !jamValid(k.selesai)) e['kendala.' + i] = 'Isi jam unit ready (format JJ:MM, mis. 15:30).';
-      else if (isBd && k.kondisi === 'READY' && !d) e['kendala.' + i] = 'Waktu ready harus sesudah mulai BD.';
+      else if (isBd && k.kondisi === 'READY' && !d) e['kendala.' + i] = 'Waktu ready harus sesudah mulai ' + (srv(k) ? 'servis' : 'BD') + '.';
       else if (isBd && readyMs > Date.now() + (window.CLOCK_OFF || 0) + 10 * 60e3) e['kendala.' + i] = 'Waktu ready tidak boleh di masa depan.';
       else if (isBd && d > 366 * 1440) e['kendala.' + i] = 'Durasi BD lebih dari 1 tahun. Periksa tanggal mulai dan ready.';
       else if (k.selesai && !jamValid(k.selesai)) e['kendala.' + i] = 'Jam selesai tidak valid (format JJ:MM).';
       else if (!isBd && (!jamValid(k.mulai) || !jamValid(k.selesai))) e['kendala.' + i] = 'Jam mulai dan jam selesai wajib diisi berpasangan (format JJ:MM).';
       else if (k.selesai && !d) e['kendala.' + i] = 'Durasi kendala harus lebih dari 0 menit.';
       else if (k.jenis === BD_JENIS) {
-        if (!k.no) e['kendala.' + i] = 'Breakdown: pilih No. unit yang rusak.';
+        if (!k.no) e['kendala.' + i] = srv(k) ? 'Servis: pilih No. unit.' : 'Breakdown: pilih No. unit yang rusak.';
         else if (!k.komponen) e['kendala.' + i] = 'Breakdown: pilih komponen yang rusak.';
-        else if (!String(k.ket || '').trim()) e['kendala.' + i] = 'Breakdown: tuliskan uraian kerusakan.';
+        else if (!srv(k) && !String(k.ket || '').trim()) e['kendala.' + i] = 'Breakdown: tuliskan uraian kerusakan.';
         else if (isBd && k.tglMulai && k.tglMulai > F.tanggal) e['kendala.' + i] = 'Tanggal mulai BD tidak boleh sesudah tanggal laporan.';
         else if (!k.status && !(isBd && !k.selesai)) e['kendala.' + i] = 'Breakdown: pilih status unit di akhir shift.';
         else if (isBd && !k.selesai && k.status === 'RFU') e['kendala.' + i] = 'Unit sudah normal: isi jam selesai.';
@@ -1027,7 +1031,7 @@ async function viewInput(params) {
     const wasEdit = !!F.editId;
     await Outbox.add(item);
     await Form.clear();
-    toast(navigator.onLine ? (wasEdit ? 'Perubahan dikirim...' : isBd ? 'Laporan BD dikirim...' : 'Laporan dikirim...') : 'Tidak ada sinyal. Laporan disimpan di perangkat dan dikirim otomatis.', navigator.onLine ? 'info' : 'warn', 2500);
+    toast(navigator.onLine ? (wasEdit ? 'Perubahan dikirim...' : isBd ? 'Laporan BD / servis dikirim...' : 'Laporan dikirim...') : 'Tidak ada sinyal. Laporan disimpan di perangkat dan dikirim otomatis.', navigator.onLine ? 'info' : 'warn', 2500);
     if (wasEdit) go(App.rc === 'ADM' ? 'rekap' : 'mine'); else if (App.route === 'input') { viewInput({}); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   };
   $('#fReset').onclick = async () => {
@@ -1053,9 +1057,9 @@ function editInfo(r, editJam) {
 function lapCardBody(r, opt) {
   opt = opt || {};
   const bd = isLapBd(r);
-  return '<p class="meta"><b style="color:' + (bd ? 'var(--on-error-c)' : 'var(--text)') + '">' + esc(bd ? 'Laporan BD' : mLabel('KATEGORI', r[DS.kat])) + '</b> · <span class="sta">' + esc(lokasiLap(r)) + '</span> ' + (r[DS.lok] ? '' : zonePill(r[DS.min], r[DS.max], r[DS.tgl])) + '</p>' +
+  return '<p class="meta"><b style="color:' + (bd ? 'var(--on-error-c)' : 'var(--text)') + '">' + esc(bd ? 'Laporan BD / Servis' : mLabel('KATEGORI', r[DS.kat])) + '</b> · <span class="sta">' + esc(lokasiLap(r)) + '</span> ' + (r[DS.lok] ? '' : zonePill(r[DS.min], r[DS.max], r[DS.tgl])) + '</p>' +
     (opt.gl ? '<p class="meta">Pelapor: ' + esc(nameOf(r[DS.gl])) + '</p>' : '') +
-    '<p class="meta">' + (bd ? 'Unit BD: ' : 'Unit: ') + esc(r[DS.unit] || '-') + '</p>' +
+    '<p class="meta">' + 'Unit: ' + esc(r[DS.unit] || '-') + '</p>' +
     '<div class="tags">' + (bd ? '<span class="pill p-err">' + ic('wrench', 's16') + ' BD: ' + fMenit(r[DS.menit]) + '</span>' : r[DS.menit] ? '<span class="pill p-warn">' + ic('clock', 's16') + ' Kendala: ' + fMenit(r[DS.menit]) + '</span>' : '<span class="pill p-lock">Kendala: tidak ada</span>') +
     '<span class="pill p-info">' + ic('image', 's16') + ' ' + r[DS.foto] + ' Foto</span></div>';
 }
@@ -1126,7 +1130,7 @@ const _detailCache = {};
 async function showDetail(r, opt) {
   opt = opt || {};
   const head = '<div class="row between"><span class="idtag">' + esc(r[DS.id]) + '</span><button class="icon-btn" data-d="close" aria-label="Tutup detail">' + ic('x') + '</button></div>' +
-    '<h2 class="h-sm" style="margin:4px 0 12px">' + esc(isLapBd(r) ? 'Laporan BD (tanpa aktivitas maintenance)' : mLabel('KATEGORI', r[DS.kat])) + '</h2>' +
+    '<h2 class="h-sm" style="margin:4px 0 12px">' + esc(isLapBd(r) ? 'Laporan BD / Servis (tanpa aktivitas maintenance)' : mLabel('KATEGORI', r[DS.kat])) + '</h2>' +
     (r[DS.st] !== 'Aktif' ? '<div class="banner err" style="margin-bottom:12px">' + ic('alert') + '<span>Laporan dibatalkan</span></div>' : '') +
     '<div class="kv"><div><span>Tanggal</span><strong>' + fTgl(r[DS.tgl]) + ' · ' + esc(r[DS.shift]) + '</strong></div><div><span>' + (isLapBd(r) ? 'Lokasi unit' : 'STA') + '</span><strong>' + (r[DS.lok] ? esc(r[DS.lok]) : staR(r[DS.min], r[DS.max]) + ' ' + zonePill(r[DS.min], r[DS.max], r[DS.tgl])) + '</strong></div>' +
     '<div><span>Pelapor</span><strong>' + esc(nameOf(r[DS.gl])) + '</strong></div><div><span>Unit</span><strong>' + esc(r[DS.unit] || '-') + '</strong></div>' +
@@ -1154,8 +1158,8 @@ async function showDetail(r, opt) {
     if (!$('#dBody')) return;
     $('#dBody').innerHTML =
       '<div class="stack sm"><h3 class="l-md c-primary" style="margin:0">Kendala</h3>' + (d.kendala.length ? d.kendala.map(k => k.jenis === BD_JENIS
-        ? '<div class="bd-box"><p class="b-md" style="margin:0"><b>' + ic('truck', 's16') + ' Breakdown ' + esc(k.no || '-') + '</b> · <span class="num">' + esc(k.mulai) + ' – ' + (k.selesai ? esc(k.selesai) + (k.tglSelesai ? ' (' + fTgl(k.tglSelesai) + ')' : '') + '</span> (' + fMenit(k.durasi) + ')' : 'sekarang</span> <b style="color:var(--on-error-c)">masih berjalan</b>') + (k.status ? ' <span class="pill ' + (k.status === 'BD' ? 'p-err' : 'p-ok') + '">' + esc(BD_STATUS[k.status] || k.status) + '</span>' : '') + '</p>' +
-          (k.komponen ? '<p class="b-md" style="margin:0"><b>Komponen:</b> ' + esc(k.komponen) + '</p>' : '') + (k.ket ? '<p class="b-md" style="margin:0"><b>Kerusakan:</b> ' + esc(k.ket) + '</p>' : '') + (k.tindakan ? '<p class="b-md" style="margin:0"><b>Tindakan:</b> ' + esc(k.tindakan) + '</p>' : '') + '</div>'
+        ? '<div class="bd-box"><p class="b-md" style="margin:0"><b>' + ic('truck', 's16') + (k.komponen === BD_SERVIS ? ' Servis berkala ' : ' Breakdown ') + esc(k.no || '-') + '</b> · <span class="num">' + esc(k.mulai) + ' – ' + (k.selesai ? esc(k.selesai) + (k.tglSelesai ? ' (' + fTgl(k.tglSelesai) + ')' : '') + '</span> (' + fMenit(k.durasi) + ')' : 'sekarang</span> <b style="color:var(--on-error-c)">masih berjalan</b>') + (k.status ? ' <span class="pill ' + (k.status === 'BD' ? 'p-err' : 'p-ok') + '">' + esc(BD_STATUS[k.status] || k.status) + '</span>' : '') + '</p>' +
+          (k.komponen && k.komponen !== BD_SERVIS ? '<p class="b-md" style="margin:0"><b>Komponen:</b> ' + esc(k.komponen) + '</p>' : '') + (k.ket && k.ket !== BD_SERVIS ? '<p class="b-md" style="margin:0"><b>' + (k.komponen === BD_SERVIS ? 'Servis' : 'Kerusakan') + ':</b> ' + esc(k.ket) + '</p>' : '') + (k.tindakan ? '<p class="b-md" style="margin:0"><b>Tindakan:</b> ' + esc(k.tindakan) + '</p>' : '') + '</div>'
         : '<p class="b-md" style="margin:0">' + esc(mLabel('KENDALA', k.jenis)) + (k.no ? ' (' + esc(k.no) + ')' : '') + ' · <span class="num">' + esc(k.mulai) + ' – ' + esc(k.selesai) + '</span> (' + fMenit(k.durasi) + ')' + (k.ket ? ' — ' + esc(k.ket) : '') + '</p>').join('') : '<p class="b-md muted" style="margin:0">Tidak ada kendala</p>') +
       '<h3 class="l-md c-primary" style="margin:8px 0 0">Keterangan</h3><p class="b-md" style="margin:0;white-space:pre-line">' + (d.row[DS.ket] ? esc(d.row[DS.ket]) : '<span class="muted">—</span>') + '</p>' +
       (d.alasanBatal ? '<p class="b-md" style="margin:0"><b>Alasan batal:</b> ' + esc(d.alasanBatal) + '</p>' : '') +
@@ -1278,7 +1282,8 @@ const BdView = { dari: '', sampai: '', unit: '', tipe: '', komp: '', st: '', q: 
 function tipeUnit(no) { const m = ((App.boot && App.boot.master) || []).find(x => x.j === 'UNIT' && x.k === no); return m ? m.g : ''; }
 async function viewBd(params) {
   const V = BdView;
-  if (!V.dari) { V.dari = todayWIB(-29); V.sampai = todayWIB(); }
+  if (!V.dari) [V.dari, V.sampai] = periodeAwal('bulan');
+  if (!V.pa) V.pa = LS.get('bdPa') === 'S1' ? 'S1' : '24'; // V1.5.3: jam operasi untuk PA, diingat per perangkat
   if (params && params.unit) V.unit = params.unit;
   V.lim = 30; V.ulim = 6;
   const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
@@ -1288,7 +1293,7 @@ async function viewBd(params) {
     periodField(V.dari, V.sampai) +
     '<label class="field"><span>Tipe unit</span><select class="in" name="tipe">' + opt('', 'Semua tipe', !V.tipe) + M('TIPE_UNIT', true).map(t => opt(t.k, t.l, V.tipe === t.k)).join('') + '</select></label>' +
     '<label class="field"><span>No. unit</span><select class="in" name="unit">' + opt('', 'Semua unit', !V.unit) + M('UNIT', true).filter(u => !V.tipe || u.g === V.tipe).map(u => opt(u.k, u.l, V.unit === u.k)).join('') + '</select></label>' +
-    '<label class="field"><span>Komponen</span><select class="in" name="komp">' + opt('', 'Semua komponen', !V.komp) + M('KOMPONEN_BD', true).map(c => opt(c.k, c.l, V.komp === c.k)).join('') + '</select></label>' +
+    '<label class="field"><span>Komponen</span><select class="in" name="komp">' + opt('', 'Semua komponen', !V.komp) + kompBd(true).map(c => opt(c.k, c.l, V.komp === c.k)).join('') + '</select></label>' +
     '<label class="field"><span>Status</span><select class="in" name="st">' + opt('', 'Semua status', !V.st) + Object.keys(BD_STATUS).map(k => opt(k, BD_STATUS[k], V.st === k)).join('') + '</select></label>' +
     '<label class="field"><span>Cari uraian</span><input class="in" type="search" name="q" value="' + esc(V.q) + '" placeholder="mis. hidrolik, ban, selang"></label>' +
     '</div></section><div id="bdBody" class="stack"><div class="card"><div class="sk" style="height:160px"></div></div></div>');
@@ -1301,7 +1306,6 @@ async function viewBd(params) {
   });
   f.querySelector('[name=q]').addEventListener('input', debounce(e => { V.q = e.target.value; V.lim = 30; drawBd(); }, 200));
   $('.qchips').onclick = e => { const b = e.target.closest('[data-qst]'); if (!b) return; V.st = b.dataset.qst; V.lim = 30; f.querySelector('[name=st]').value = V.st; drawBd(); };
-  setDeskSub('Riwayat breakdown unit dari laporan harian & laporan BD · BD yang mulai ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai));
   loadBd();
 }
 async function loadBd(force) {
@@ -1311,9 +1315,9 @@ async function loadBd(force) {
   try { const r = await Promise.all([bdRange(V.dari, V.sampai, true), BdAktif.refresh(true)]); if (App.route === 'bd') drawBd(r[0]); }
   catch (e) { if (!c && $('#bdBody')) $('#bdBody').innerHTML = '<div class="banner err">' + ic('alert') + '<span>' + esc(e.message) + '</span></div>'; }
 }
-function bdFiltered(d) {
+function bdFiltered(rows) {
   const V = BdView, q = V.q.trim().toLowerCase();
-  return d.rows.filter(r => (!V.unit || r[BD.unit] === V.unit) && (!V.tipe || tipeUnit(r[BD.unit]) === V.tipe) && (!V.komp || r[BD.komp] === V.komp) && (!V.st || r[BD.st] === V.st) &&
+  return rows.filter(r => (!V.unit || r[BD.unit] === V.unit) && (!V.tipe || tipeUnit(r[BD.unit]) === V.tipe) && (!V.komp || r[BD.komp] === V.komp) && (!V.st || r[BD.st] === V.st) &&
     (!q || (r[BD.uraian] + ' ' + r[BD.tindakan] + ' ' + r[BD.komp] + ' ' + r[BD.unit] + ' ' + (r[BD.lok] || '')).toLowerCase().indexOf(q) >= 0));
 }
 const bdCanReady = () => CAN.input(App.rc) || App.rc === 'ADM';
@@ -1321,66 +1325,97 @@ function fDur(m) { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60),
 function drawBd(d) {
   const V = BdView, body = $('#bdBody'); if (!body) return;
   d = d || V.cache[V.dari + '|' + V.sampai]; if (!d) return;
-  const rows = bdFiltered(d);
+  const rows = bdFiltered(d.rows), lint = bdFiltered(d.lintas || []); // lint: mulai di luar periode, sebagian jamnya di dalam periode (V1.5.3)
   BdView.last = rows;
+  setDeskSub('Breakdown, servis, dan PA unit · ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai));
   $$('.qchips button').forEach(x => x.setAttribute('aria-pressed', x.dataset.qst === V.st));
-  // ringkasan per unit (baris urut terbaru → status terakhir = kemunculan pertama)
-  const per = {};
-  rows.forEach(r => {
-    const u = r[BD.unit] || '(tanpa No.)', m = bdMenit(r);
-    const p = per[u] || (per[u] = { unit: u, n: 0, menit: 0, komp: {}, last: r });
-    p.n++; p.menit += m; p.komp[r[BD.komp] || '—'] = (p.komp[r[BD.komp] || '—'] || 0) + m;
+  // Ringkasan per unit (baris urut terbaru → status terakhir = kemunculan pertama). V1.5.3: waktu BD = bagian yang jatuh di periode ini.
+  const per = {}, wPa = { 24: PA.jendela(V.dari, V.sampai, '24'), S1: PA.jendela(V.dari, V.sampai, 'S1') }, win = wPa['24'];
+  rows.concat(lint).forEach(r => {
+    const u = r[BD.unit] || '(tanpa No.)', p = per[u] || (per[u] = { unit: u, n: 0, nS: 0, rows: [], komp: {}, last: null, lastS: null }), sv = isServis(r);
+    p.rows.push(r); if (sv) { p.nS++; p.lastS = p.lastS || r; } else { p.n++; p.last = p.last || r; }
+    p.komp[r[BD.komp] || '—'] = (p.komp[r[BD.komp] || '—'] || 0) + PA.menitBd([r], win);
   });
-  const units = Object.values(per).sort((a, b) => b.menit - a.menit);
-  const tot = units.reduce((s, u) => s + u.menit, 0);
+  // PA selalu dari SEMUA catatan BD unit itu, tidak ikut filter komponen / status / pencarian
+  const semua = {}, saring = !!(V.komp || V.st || V.q.trim());
+  // Sebelum laporan pertama RAMS, unit tanpa catatan BD tidak bisa dianggap 100% siap
+  const pra = !d.awal || V.sampai < d.awal;
+  d.rows.concat(d.lintas || []).forEach(r => (semua[r[BD.unit]] = semua[r[BD.unit]] || []).push(r));
+  const units = Object.values(per);
+  // menit = tidak siap (BD + servis, tumpang tindih dihitung sekali); mBd = breakdown saja (V1.5.3 b2)
+  units.forEach(u => { u.menit = PA.menitBd(u.rows, win); u.mBd = PA.menitBd(u.rows.filter(r => !isServis(r)), win); u.mS = PA.menitBd(u.rows.filter(isServis), win); });
+  const nol = saring || !d.lintas ? [] : M('UNIT').filter(u => !per[u.k] && (!V.tipe || u.g === V.tipe) && (!V.unit || u.k === V.unit)).map(u => u.k);
+  if (V.unit && nol.length) units.push({ unit: V.unit, n: 0, nS: 0, rows: [], menit: 0, mBd: 0, mS: 0, komp: {}, last: null, lastS: null });
+  units.forEach(u => { u.mode = PA.selalu24(u.unit) ? '24' : V.pa; u.h = PA.hitung(semua[u.unit] || [], wPa[u.mode]); u.hS = (semua[u.unit] || []).some(isServis); if (pra && !u.rows.length) u.h.pa = null; });
+  units.sort((a, b) => b.menit - a.menit);
+  // Kartu angka: breakdown saja, kecuali filter komponen dipilih Servis Berkala
+  const fs = V.komp === BD_SERVIS, pilihan = r => isServis(r) === fs, stR = rows.filter(pilihan), stL = lint.filter(pilihan), totS = units.reduce((s, u) => s + u.mS, 0);
+  const tot = units.reduce((s, u) => s + (fs ? u.mS : u.mBd), 0), kena = units.filter(u => u.rows.length).length, adaS = totS > 0;
   // V1.2: "Masih BD" & "Sedang breakdown" = kondisi aktual sekarang, tidak terikat periode filter
   const cocok = r => (!V.tipe || tipeUnit(r[BD.unit]) === V.tipe) && (!V.unit || r[BD.unit] === V.unit);
   const aktif = BdAktif.rows().filter(cocok);
-  const masih = aktif.map(r => ({ unit: r[BD.unit], last: r }));
+  const masih = aktif.filter(r => !isServis(r)).map(r => ({ unit: r[BD.unit], last: r })), srvKini = aktif.filter(isServis);
   const note = d.from && V.dari < d.from ? '<div class="banner info">' + ic('clock') + '<span>Data BD tersedia mulai ' + fTgl(d.from) + '. Catatan lebih lama ada di spreadsheet (sheet Kendala).</span></div>' : '';
-  if (!d.rows.length && !aktif.length) { body.innerHTML = note + '<div class="card"><div class="empty">' + ic('wrench') + '<h3>Tidak ada breakdown</h3><p class="b-md">Belum ada catatan unit breakdown pada ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai) + '.</p></div></div>'; return; }
+  if (!d.rows.length && !(d.lintas || []).length && !aktif.length) { body.innerHTML = note + '<div class="card"><div class="empty">' + ic('wrench') + '<h3>Tidak ada breakdown atau servis</h3><p class="b-md">Belum ada catatan pada ' + fTgl(V.dari) + ' – ' + fTgl(V.sampai) + '.</p></div></div>'; return; }
   const maxM = Math.max.apply(null, units.map(u => u.menit).concat([1]));
   const stat = (lab, val, sub, cls) => '<div class="bd-stat' + (cls ? ' ' + cls : '') + '"><span class="lab">' + lab + '</span><b class="num">' + val + '</b><span class="bd-sub">' + sub + '</span></div>';
-  const stPill = r => bdLive(r) ? '<span class="pill p-err"><i class="live-dot"></i>Berjalan</span>' : '<span class="pill ' + (r[BD.st] === 'BD' ? 'p-err' : r[BD.st] ? 'p-ok' : 'p-lock') + '">' + esc(r[BD.st] === 'BD' ? 'Masih BD' : r[BD.st] === 'RFU' ? 'Normal' : '—') + '</span>';
+  const stPill = r => isServis(r) ? (bdLive(r) ? '<span class="pill p-info">Servis berjalan</span>' : '<span class="pill ' + (r[BD.st] === 'BD' ? 'p-info' : 'p-ok') + '">' + (r[BD.st] === 'BD' ? 'Masih diservis' : 'Servis selesai') + '</span>') : bdLive(r) ? '<span class="pill p-err"><i class="live-dot"></i>Berjalan</span>' : '<span class="pill ' + (r[BD.st] === 'BD' ? 'p-err' : r[BD.st] ? 'p-ok' : 'p-lock') + '">' + esc(r[BD.st] === 'BD' ? 'Masih BD' : r[BD.st] === 'RFU' ? 'Normal' : '—') + '</span>';
   // V1.3: tampilkan tanggal mulai BD (dasar periode) dan tanggal ready bila berbeda hari
   const tPendek = t => fTgl(t).replace(' ' + todayWIB().slice(0, 4), '');
   const jamTxt = r => { const t0 = bdTglMulai(r), t1 = r[BD.b] ? new Date(r[BD.b] + 7 * 3600e3).toISOString().slice(0, 10) : '';
     return tPendek(t0) + ' ' + esc(r[BD.mulai]) + ' → ' + (bdLive(r) ? 'sekarang' : (t1 && t1 !== t0 ? tPendek(t1) + ' ' : '') + esc(r[BD.selesai])); };
   const live = aktif.slice().sort((a, b) => (a[BD.a] || 0) - (b[BD.a] || 0));
   const recs = rows.slice(0, V.lim);
+  // V1.5.3: PA per unit
+  const adaPa = !!d.lintas && units.some(u => u.unit !== '(tanpa No.)'), wtSaja = units.length > 0 && units.every(u => PA.selalu24(u.unit)), jam = m => { const h = Math.round(m / 6) / 10; return h >= 100 ? fNum(h) : fNum(h, h % 1 ? 1 : 0); };
+  const paKol = u => !d.lintas || u.unit === '(tanpa No.)' ? '' : '<span class="bd-pa">PA' + (V.pa === 'S1' ? ' ' + (u.mode === 'S1' ? '06–18' : '24 jam') : '') + ' <b class="num">' + PA.teks(u.h.pa) + '</b></span>' +
+    (u.h.pa == null ? '' : '<span class="m num">' + (u.hS ? 'Henti ' : 'BD ') + jam(u.h.bd) + ' dari ' + jam(u.h.total) + ' j</span>');
+  const ujung = w => fJamTgl(w[0][0]) + ' – ' + (w[w.length - 1][1] >= Date.now() + (window.CLOCK_OFF || 0) - 6e4 ? 'sekarang' : fJamTgl(w[w.length - 1][1]));
+  const paKet = !adaPa ? '' : '<div class="bd-ket"><p>' + (!win.length ? 'PA belum bisa dihitung: hari operasi baru mulai pukul 06:00.' : '<b>PA = (jam periode − jam BD − jam servis) ÷ jam periode.</b> Periode ' + ujung(win) + '.') + '</p>' +
+    (d.awal && d.awal > V.dari ? '<p class="awas">Laporan pertama di RAMS tanggal ' + fTgl(d.awal) + '. Sebelum itu hanya BD dan servis yang diinput susulan yang terhitung, jadi PA bisa terlalu tinggi.</p>' : '') +
+    (V.pa === 'S1' && !wtSaja ? '<p>06–18 = hanya jam 06:00–18:00 tiap hari. Water Truck tetap 24 jam.</p>' : '') +
+    (saring ? '<p>PA memakai semua catatan BD dan servis unit, tidak ikut filter komponen, status, dan pencarian.</p>' : '') +
+    (Object.values(semua).some(l => l.some(r => r[BD.b] && r[BD.pa] > r[BD.b])) ? '<p>Jeda antara dua laporan shift yang mencatat unit masih BD (paling lama 24 jam) ikut dihitung sebagai BD.</p>' : '') +
+    (d.rows.concat(d.lintas || []).some(isServis) ? '<p>Henti = BD + servis, jam yang bersamaan dihitung sekali. Servis mengurangi PA hanya bila dicatat lewat Input → Laporan BD / Servis.</p>'
+      : '<p class="awas">Belum ada servis berkala yang tercatat di periode ini. Bila ada unit yang diservis, catat lewat Input → Laporan BD / Servis agar PA tidak terlalu tinggi.</p>') + '</div>';
+  const rec = r => '<details class="bd-rec ' + (isServis(r) ? 'bd-sv' : r[BD.st] === 'BD' ? 'bad' : r[BD.st] ? 'good' : '') + '"><summary><span class="tx"><b>' + esc(r[BD.unit] || '—') + '</b> <span class="m">· ' + esc(r[BD.komp] || 'Komponen —') + '</span><br>' +
+    '<span class="m num">' + jamTxt(r) + (bdTglMulai(r) < tglPlus(r[BD.tgl], -1) ? ' · dilaporkan ' + tPendek(r[BD.tgl]) : '') + '</span></span>' +
+    '<span class="bd-r">' + stPill(r) + '<b class="num">' + fDur(bdMenit(r)) + '</b></span>' + ic('chevd', 'chev') + '</summary>' +
+    '<div class="bd-more"><p><b>' + (isServis(r) ? 'Servis' : 'Kerusakan') + '</b>' + (uraianBd(r) ? esc(uraianBd(r)) : '<span class="muted">tidak diuraikan</span>') + '</p>' +
+    (r[BD.tindakan] ? '<p><b>Tindakan</b>' + esc(r[BD.tindakan]) + '</p>' : '') +
+    '<p><b>Lokasi</b>' + esc(lokasiBd(r)) + '</p><p><b>Pelapor</b>' + esc(nameOf(r[BD.gl])) + ' · <span class="idtag">' + esc(r[BD.lap]) + '</span></p>' +
+    (r[BD.jamLap] && (bdLive(r) || r[BD.ready]) ? '<p><b>Laporan shift</b>' + esc(r[BD.mulai]) + '–' + esc(r[BD.jamLap]) + ' (jam kendala laporan) · unit masih ' + (isServis(r) ? 'diservis' : 'BD') + ' di akhir shift</p>' : '') +
+    ((r[BD.ready] || (r[BD.tsel] && r[BD.st] === 'RFU')) && r[BD.b] ? '<p><b>Unit ready</b>' + fJamTgl(r[BD.b]) + ' · total ' + fDur(r[BD.menit]) + '</p>' : '') +
+    (bdCanReady() ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (bdLive(r) ? '<button type="button" class="btn btn-primary" style="flex:1 1 160px" data-ready="' + esc(r[BD.idk]) + '">' + ic('check', 's16') + ' Tandai unit ready</button>' : '') +
+      '<button type="button" class="btn btn-sec" style="flex:1 1 120px" data-revisi="' + esc(r[BD.idk]) + '">' + ic('pencil', 's16') + ' Revisi</button></div>' : '') + '</div></details>';
   body.innerHTML = note +
     '<section class="card bd-stats">' +
-    stat('Total waktu BD', fNum(tot / 60, 1) + ' j', fNum(rows.length) + ' catatan') +
-    stat('Unit terdampak', fNum(units.length), 'dari ' + M('UNIT', true).length + ' unit') +
-    stat('Masih BD saat ini', fNum(masih.length), masih.length ? esc(masih.slice(0, 3).map(u => u.unit).join(', ')) + (masih.length > 3 ? ', …' : '') : 'semua normal', masih.length ? 'bad' : 'good') +
-    stat('Rata-rata', fDur(tot / Math.max(1, rows.length)), 'per catatan') + '</section>' +
-    (live.length ? '<section class="card bd-live"><div class="card-h"><h2 class="t-md"><i class="live-dot"></i> Sedang breakdown</h2><span class="cap">Aktual saat ini · tidak terikat periode</span></div><div class="ilist">' +
-      live.map(r => '<div class="it bd-lv">' + tile('wrench', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(r[BD.unit]) + '</b> <span class="m">' + esc(r[BD.komp]) + '</span><br><span class="m">' + esc(lokasiBd(r)) + ' · sejak ' + fJamTgl(r[BD.a]) + '</span></span>' +
-        '<span class="bd-run">' + (bdLive(r) ? '<b class="num" data-live="' + r[BD.a] + '">' + fDur(bdMenit(r)) + '</b>' : '<span class="pill p-err">Masih BD</span>') + (bdLive(r) && bdCanReady() ? '<button type="button" class="btn btn-sm btn-primary" data-ready="' + esc(r[BD.idk]) + '">' + ic('check', 's16') + ' Unit ready</button>' : '') + '</span></div>').join('') + '</div></section>' : '') +
-    '<section class="bd-layout"><article class="card"><div class="card-h"><h2 class="t-md">Per unit</h2><span class="cap">Urut total waktu BD</span></div>' +
-    '<div class="ilist bd-units">' + units.slice(0, V.ulim || 6).map(u => { const kd = Object.keys(u.komp).sort((a, b) => u.komp[b] - u.komp[a])[0];
-      return '<button type="button" class="it" data-unit="' + esc(u.unit) + '"><span class="bd-dot ' + (u.last[BD.st] === 'BD' ? 'bad' : 'good') + '" aria-hidden="true"></span><span class="tx"><b>' + esc(u.unit) + '</b> <span class="m">' + esc(tipeUnit(u.unit) || '') + ' · ' + u.n + '×</span><br>' +
-        '<span class="bd-bar"><i style="width:' + Math.max(3, u.menit / maxM * 100) + '%"></i></span><span class="m">' + esc(kd) + '</span></span><span class="num bd-tot">' + fDur(u.menit) + '</span></button>'; }).join('') + '</div>' +
-    (units.length > (V.ulim || 6) ? '<button class="btn btn-sm btn-ghost btn-block" id="bdUMore" style="margin-top:6px">Lihat semua ' + units.length + ' unit</button>' : '') +
+    stat('Total waktu ' + (fs ? 'servis' : 'BD'), fNum(tot / 60, 1) + ' j', fNum(stR.length) + ' catatan' + (stL.length ? ' + ' + fNum(stL.length) + ' lintas periode' : '') + (adaS && !fs ? ' · servis ' + fNum(totS / 60, 1) + ' j' : '')) +
+    stat('Unit terdampak', fNum(kena), 'dari ' + M('UNIT', true).length + ' unit') +
+    stat('Masih BD saat ini', fNum(masih.length), (masih.length ? esc(masih.slice(0, 3).map(u => u.unit).join(', ')) + (masih.length > 3 ? ', …' : '') : srvKini.length ? 'tidak ada BD' : 'semua normal') + (srvKini.length ? ' · ' + srvKini.length + ' diservis' : ''), masih.length ? 'bad' : 'good') +
+    stat('Rata-rata', fDur(stR.reduce((s, r) => s + bdMenit(r), 0) / Math.max(1, stR.length)), 'per catatan ' + (fs ? 'servis' : 'BD')) + '</section>' +
+    (live.length ? '<section class="card bd-live"><div class="card-h"><h2 class="t-md"><i class="live-dot"></i> Sedang breakdown' + (srvKini.length ? ' / servis' : '') + '</h2><span class="cap">Aktual saat ini · tidak terikat periode</span></div><div class="ilist">' +
+      live.map(r => '<div class="it bd-lv' + (isServis(r) ? ' bd-sv' : '') + '">' + tile('wrench', isServis(r) ? 'blue' : 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(r[BD.unit]) + '</b> <span class="m">' + esc(r[BD.komp]) + '</span><br><span class="m">' + esc(lokasiBd(r)) + ' · sejak ' + fJamTgl(r[BD.a]) + '</span></span>' +
+        '<span class="bd-run">' + (bdLive(r) ? '<b class="num" data-live="' + r[BD.a] + '">' + fDur(bdMenit(r)) + '</b>' : '<span class="pill ' + (isServis(r) ? 'p-info">Masih diservis' : 'p-err">Masih BD') + '</span>') + (bdLive(r) && bdCanReady() ? '<button type="button" class="btn btn-sm btn-primary" data-ready="' + esc(r[BD.idk]) + '">' + ic('check', 's16') + ' Unit ready</button>' : '') + '</span></div>').join('') + '</div></section>' : '') +
+    '<section class="bd-layout"><article class="card"><div class="card-h bd-uh"><h2 class="t-md">Per unit</h2>' +
+    (adaPa && !wtSaja ? '<div class="seg sm" role="group" aria-label="Jam operasi untuk PA">' + [['24', '24 jam'], ['S1', '06:00–18:00']].map(x => '<button type="button" data-pa="' + x[0] + '" aria-pressed="' + (V.pa === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' : adaPa ? '<span class="pill p-info">PA 24 jam</span>' : '') +
+    '</div><p class="cap bd-us">' + (adaS ? 'Urut waktu tidak siap di periode ini <span class="bd-lg"><i></i>BD <i class="s"></i>Servis</span>' : 'Urut total waktu BD di periode ini') + (d.lintas ? '' : ' · PA perlu backend V1.5.3') + '</p>' +
+    '<div class="ilist bd-units">' + units.slice(0, V.ulim || 6).map(u => { const kd = Object.keys(u.komp).filter(k => k !== BD_SERVIS || !u.n).sort((a, b) => u.komp[b] - u.komp[a])[0];
+      return '<button type="button" class="it" data-unit="' + esc(u.unit) + '"><span class="bd-dot ' + (u.last && u.last[BD.st] === 'BD' ? 'bad' : u.lastS && u.lastS[BD.st] === 'BD' ? 'bd-sv' : 'good') + '" aria-hidden="true"></span><span class="tx"><b>' + esc(u.unit) + '</b> <span class="m">' + esc(tipeUnit(u.unit) || '') + (u.n ? ' · ' + u.n + '×' : u.nS ? ' · ' + u.nS + '× servis' : '') + '</span><br>' +
+        '<span class="bd-bar">' + (u.mBd ? '<i style="width:' + Math.max(3, u.mBd / maxM * 100) + '%"></i>' : '') + (u.menit - u.mBd >= 1 ? '<i class="s" style="width:' + Math.max(3, (u.menit - u.mBd) / maxM * 100) + '%"></i>' : '') + '</span><span class="m">' + esc(kd || 'Tanpa catatan BD/servis di periode ini') + (u.n && u.nS ? ' · <span class="nw">servis ' + fDur(u.mS) + '</span>' : '') + '</span></span><span class="bd-kol"><span class="num bd-tot">' + fDur(u.menit) + '</span>' + paKol(u) + '</span></button>'; }).join('') + '</div>' +
+    (units.length > (V.ulim || 6) ? '<button class="btn btn-sm btn-ghost btn-block" id="bdUMore" style="margin-top:6px">Lihat semua ' + units.length + ' unit</button>'
+      : adaPa && !V.unit && nol.length && win.length && !pra ? '<p class="bd-nol"><b>' + nol.length + ' unit lain tanpa catatan BD/servis (PA 100%):</b> ' + nol.map(x => esc(x).replace(/ /g, '&nbsp;')).join(', ') + '</p>' : '') + paKet +
     (V.unit ? '<button class="btn btn-sm btn-sec btn-block" id="bdAll" style="margin-top:8px">Tampilkan semua unit</button>' : '') + '</article>' +
-    '<article class="card"><div class="card-h"><h2 class="t-md">Catatan breakdown <span class="cap">(' + fNum(rows.length) + ')</span></h2>' +
+    '<article class="card"><div class="card-h"><h2 class="t-md">Catatan ' + (rows.concat(lint).some(isServis) ? 'BD & servis' : 'breakdown') + ' <span class="cap">(' + fNum(rows.length) + ')</span></h2>' +
     (CAN.ds(App.rc) ? '<button class="btn btn-sm btn-sec" id="bdXls">' + ic('download', 's16') + ' Excel</button>' : '') + '</div>' +
-    '<div class="bd-recs">' + recs.map(r =>
-      '<details class="bd-rec ' + (r[BD.st] === 'BD' ? 'bad' : r[BD.st] ? 'good' : '') + '"><summary><span class="tx"><b>' + esc(r[BD.unit] || '—') + '</b> <span class="m">· ' + esc(r[BD.komp] || 'Komponen —') + '</span><br>' +
-      '<span class="m num">' + jamTxt(r) + (bdTglMulai(r) < tglPlus(r[BD.tgl], -1) ? ' · dilaporkan ' + tPendek(r[BD.tgl]) : '') + '</span></span>' +
-      '<span class="bd-r">' + stPill(r) + '<b class="num">' + fDur(bdMenit(r)) + '</b></span>' + ic('chevd', 'chev') + '</summary>' +
-      '<div class="bd-more"><p><b>Kerusakan</b>' + (r[BD.uraian] ? esc(r[BD.uraian]) : '<span class="muted">tidak diuraikan</span>') + '</p>' +
-      (r[BD.tindakan] ? '<p><b>Tindakan</b>' + esc(r[BD.tindakan]) + '</p>' : '') +
-      '<p><b>Lokasi</b>' + esc(lokasiBd(r)) + '</p><p><b>Pelapor</b>' + esc(nameOf(r[BD.gl])) + ' · <span class="idtag">' + esc(r[BD.lap]) + '</span></p>' +
-      (r[BD.jamLap] && (bdLive(r) || r[BD.ready]) ? '<p><b>Laporan shift</b>' + esc(r[BD.mulai]) + '–' + esc(r[BD.jamLap]) + ' (jam kendala laporan) · unit masih BD di akhir shift</p>' : '') +
-      ((r[BD.ready] || (r[BD.tsel] && r[BD.st] === 'RFU')) && r[BD.b] ? '<p><b>Unit ready</b>' + fJamTgl(r[BD.b]) + ' · total ' + fDur(r[BD.menit]) + '</p>' : '') +
-      (bdCanReady() ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (bdLive(r) ? '<button type="button" class="btn btn-primary" style="flex:1 1 160px" data-ready="' + esc(r[BD.idk]) + '">' + ic('check', 's16') + ' Tandai unit ready</button>' : '') +
-        '<button type="button" class="btn btn-sec" style="flex:1 1 120px" data-revisi="' + esc(r[BD.idk]) + '">' + ic('pencil', 's16') + ' Revisi</button></div>' : '') + '</div></details>').join('') +
+    '<div class="bd-recs">' + recs.map(rec).join('') +
     (rows.length > V.lim ? '<button class="btn btn-sec btn-block" id="bdMore">Tampilkan ' + Math.min(30, rows.length - V.lim) + ' lagi · ' + (rows.length - V.lim) + ' tersisa</button>' : '') +
-    (!rows.length ? '<div class="empty">' + ic('search') + '<p class="b-md">Tidak ada catatan yang cocok dengan filter.</p></div>' : '') + '</div></article></section>';
+    (lint.length ? '<p class="bd-grp">Mulai di luar periode ini <span class="cap">(' + fNum(lint.length) + ') · jam yang jatuh di periode ini ikut dihitung</span></p>' + lint.map(rec).join('') : '') +
+    (!rows.length && !lint.length ? '<div class="empty">' + ic('search') + '<p class="b-md">Tidak ada catatan yang cocok dengan filter.</p></div>' : '') + '</div></article></section>';
   body.onclick = e => {
-    const rd = e.target.closest('[data-ready]'); if (rd) { e.preventDefault(); bdReadySheet(rows.concat(BdAktif.rows()).find(r => r[BD.idk] === rd.dataset.ready)); return; }
-    const rv = e.target.closest('[data-revisi]'); if (rv) { e.preventDefault(); bdRevisiSheet(rows.concat(BdAktif.rows()).find(r => r[BD.idk] === rv.dataset.revisi)); return; }
+    const rd = e.target.closest('[data-ready]'); if (rd) { e.preventDefault(); bdReadySheet(rows.concat(lint, BdAktif.rows()).find(r => r[BD.idk] === rd.dataset.ready)); return; }
+    const rv = e.target.closest('[data-revisi]'); if (rv) { e.preventDefault(); bdRevisiSheet(rows.concat(lint, BdAktif.rows()).find(r => r[BD.idk] === rv.dataset.revisi)); return; }
+    const jp = e.target.closest('[data-pa]'); if (jp) { V.pa = jp.dataset.pa; LS.set('bdPa', V.pa); drawBd(); const f = $('[data-pa="' + V.pa + '"]'); if (f) f.focus({ preventScroll: true }); return; }
     const u = e.target.closest('[data-unit]'); if (u) { BdView.unit = u.dataset.unit; BdView.tipe = ''; viewBd({}); return; }
     if (e.target.closest('#bdAll')) { BdView.unit = ''; viewBd({}); return; }
     if (e.target.closest('#bdMore')) { BdView.lim += 30; drawBd(); return; }
@@ -1396,10 +1431,10 @@ function bdRevisiSheet(r) {
   const sudahReady = (r[BD.ready] || (r[BD.tsel] && r[BD.st] === 'RFU')) && r[BD.b];
   const rd = sudahReady ? new Date(r[BD.b] + 7 * 3600e3).toISOString() : '';
   const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
-  const el = openSheet('<div class="row between" style="margin-bottom:4px"><h2 class="h-sm">Revisi BD · ' + esc(r[BD.unit]) + '</h2><button class="icon-btn" data-x aria-label="Tutup">' + ic('x') + '</button></div>' +
+  const el = openSheet('<div class="row between" style="margin-bottom:4px"><h2 class="h-sm">Revisi ' + (isServis(r) ? 'servis' : 'BD') + ' · ' + esc(r[BD.unit]) + '</h2><button class="icon-btn" data-x aria-label="Tutup">' + ic('x') + '</button></div>' +
     '<p class="b-md muted" style="margin:0 0 12px">' + fTgl(r[BD.tgl]) + ' · ' + esc(r[BD.shift]) + ' · ' + esc(nameOf(r[BD.gl])) + '. Perubahan tercatat di Audit Log.</p>' +
     '<form id="fRev" class="stack" novalidate>' +
-    '<label class="field"><span>Komponen</span><select class="in" name="komponen">' + M('KOMPONEN_BD').map(m => opt(m.k, m.l, m.k === r[BD.komp])).join('') + '</select></label>' +
+    '<label class="field"><span>Komponen</span><select class="in" name="komponen">' + kompBd().map(m => opt(m.k, m.l, m.k === r[BD.komp])).join('') + '</select></label>' +
     '<label class="field"><span>Uraian kerusakan</span><textarea class="in" name="uraian" rows="2" maxlength="300">' + esc(r[BD.uraian]) + '</textarea></label>' +
     '<label class="field"><span>Tindakan</span><input class="in" name="tindakan" maxlength="200" value="' + esc(r[BD.tindakan]) + '"></label>' +
     '<div class="grid2 tight">' + (r[BD.lapBd] ? '<label class="field"><span>Tanggal mulai BD</span><input class="in" type="date" name="tglMulai" value="' + esc(r[BD.tmul] || r[BD.tgl]) + '" max="' + esc(tglPlus(r[BD.tgl], 1)) + '"></label>' : '') +
@@ -1431,7 +1466,7 @@ function bdReadySheet(r) {
   if (!r) return;
   const now = new Date(Date.now() + (window.CLOCK_OFF || 0) + 7 * 3600e3), jam = String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0');
   const el = openSheet('<div class="row between" style="margin-bottom:4px"><h2 class="h-sm">Unit ready · ' + esc(r[BD.unit]) + '</h2><button class="icon-btn" data-x aria-label="Tutup">' + ic('x') + '</button></div>' +
-    '<p class="b-md muted" style="margin:0 0 12px">' + esc(r[BD.komp]) + ' · breakdown sejak ' + fJamTgl(r[BD.a]) + '. Isi waktu unit kembali siap operasi.</p>' +
+    '<p class="b-md muted" style="margin:0 0 12px">' + (isServis(r) ? 'Servis berkala' : esc(r[BD.komp]) + ' · breakdown') + ' sejak ' + fJamTgl(r[BD.a]) + '. Isi waktu unit kembali siap operasi.</p>' +
     '<form id="fReady" class="stack" novalidate><div class="grid2 tight"><label class="field"><span>Tanggal ready</span><input class="in" type="date" name="tanggal" value="' + todayWIB() + '" max="' + todayWIB() + '" min="' + bdTglMulai(r) + '"></label>' +
     '<label class="field"><span>Jam ready</span>' + jamIn('name="selesai" autofocus', jam) + '</label></div>' +
     '<label class="field"><span>Tindakan / perbaikan (opsional)</span><input class="in" name="tindakan" maxlength="200" placeholder="Contoh: ganti selang hidrolik, uji jalan OK"></label>' +
@@ -1440,7 +1475,7 @@ function bdReadySheet(r) {
   const f = el.querySelector('#fReady');
   const dur = () => { const t = f.tanggal.value, j = fmtJam(f.selesai.value, true); if (!t || !jamValid(j)) { el.querySelector('#rDur').textContent = ''; return; }
     const p = t.split('-'), b = Date.UTC(+p[0], p[1] - 1, +p[2], +j.slice(0, 2), +j.slice(3)) - 7 * 3600e3, m = (b - r[BD.a]) / 60000;
-    el.querySelector('#rDur').innerHTML = m > 0 ? 'Total durasi BD: <b>' + fDur(m) + '</b>' : '<span style="color:var(--on-error-c)">Waktu ready harus sesudah BD mulai.</span>'; };
+    el.querySelector('#rDur').innerHTML = m > 0 ? 'Total durasi ' + (isServis(r) ? 'servis' : 'BD') + ': <b>' + fDur(m) + '</b>' : '<span style="color:var(--on-error-c)">Waktu ready harus sesudah unit berhenti.</span>'; };
   f.addEventListener('input', dur); f.addEventListener('change', dur); dur();
   el.querySelector('[data-x]').onclick = closeSheet;
   f.onsubmit = async e => {
@@ -1462,7 +1497,7 @@ function bdReadySheet(r) {
 async function exportBd() {
   const rows = BdView.last || [];
   if (!rows.length) { toast('Tidak ada data untuk diekspor.', 'warn'); return; }
-  const data = rows.map(r => ({ 'Tanggal Mulai BD': bdTglMulai(r), 'Tanggal Laporan': r[BD.tgl], 'Shift': r[BD.shift], 'No. Unit': r[BD.unit], 'Tipe Unit': tipeUnit(r[BD.unit]), 'Komponen': r[BD.komp], 'Jam Mulai': r[BD.mulai], 'Jam Selesai': bdLive(r) ? 'masih BD' : r[BD.selesai], 'Tanggal Selesai': r[BD.tsel] || '',
+  const data = rows.map(r => ({ 'Tanggal Mulai BD': bdTglMulai(r), 'Tanggal Laporan': r[BD.tgl], 'Shift': r[BD.shift], 'No. Unit': r[BD.unit], 'Tipe Unit': tipeUnit(r[BD.unit]), 'Jenis': isServis(r) ? 'Servis' : 'Breakdown', 'Komponen': r[BD.komp], 'Jam Mulai': r[BD.mulai], 'Jam Selesai': bdLive(r) ? 'masih BD' : r[BD.selesai], 'Tanggal Selesai': r[BD.tsel] || '',
     'Durasi (menit)': bdMenit(r), 'Uraian Kerusakan': r[BD.uraian], 'Tindakan': r[BD.tindakan], 'Status Akhir Shift': BD_STATUS[r[BD.st]] || '', 'Lokasi': lokasiBd(r), 'Pelapor': nameOf(r[BD.gl]), 'ID Laporan': r[BD.lap] }));
   const name = 'Historical_BD_' + BdView.dari + '_sd_' + BdView.sampai;
   try {

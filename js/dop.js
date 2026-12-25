@@ -46,7 +46,7 @@ window.DopUI = (() => {
   const zona = j => j.seg.length ? Array.from(new Set([].concat.apply([], j.seg.map(s => zonesIn(s[0], s[1], j.tgl))))).slice(0, 3).map(z => { const c = ZONE_STYLE[z] || ZONE_STYLE.NA; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join('') : '';
   function rincian(j) {
     const u = j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)) : j.unit;
-    return '<div class="dp-meta">' + (u.length ? '<span class="dp-units">' + u.map(x => '<i' + ((j.bd || []).indexOf(x) >= 0 ? ' class="bd" title="Unit breakdown"' : '') + '>' + esc(x) + '</i>').join('') + '</span>' : '') +
+    return '<div class="dp-meta">' + (u.length ? '<span class="dp-units">' + u.map(x => '<i' + ((j.bd || []).indexOf(x) >= 0 ? ' class="bd" title="Unit breakdown / servis"' : '') + '>' + esc(x) + '</i>').join('') + '</span>' : '') +
       (lokTeks(j) ? '<span>' + ic('pin', 's16') + '<b class="num">' + esc(lokTeks(j)) + '</b>' + zona(j) + '</span>' : '') + (j.tm ? '<span>' + ic('user', 's16') + 'Trafficman ' + esc(j.tm) + '</span>' : '') + '</div>' + (j.catatan ? '<p class="cap" style="margin:4px 0 0">' + esc(j.catatan) + '</p>' : '');
   }
 
@@ -69,7 +69,7 @@ window.DopUI = (() => {
   /** Hal yang perlu dilihat sebelum disimpan: unit ganda, unit masih BD, unit/lokasi/trafficman kosong. */
   function periksa(areas) {
     const dipakai = {}, bd = {}, tahu = {}; unitM().forEach(u => { tahu[unitKey(u)] = 1; });
-    BdAktif.rows().forEach(r => { bd[unitKey(r[BD.unit])] = r; });
+    BdAktif.rows().forEach(r => { const k = unitKey(r[BD.unit]); if (!bd[k] || isServis(bd[k])) bd[k] = r; }); // BD didahulukan dari servis
     areas.forEach((a, ai) => a.jobs.forEach((j, ji) => { if (j.jenis !== 'WTF') j.unit.forEach(u => { (dipakai[unitKey(u)] = dipakai[unitKey(u)] || []).push([ai, ji]); }); }));
     let n = 0;
     areas.forEach((a, ai) => a.jobs.forEach((j, ji) => {
@@ -79,7 +79,7 @@ window.DopUI = (() => {
           const k = unitKey(u);
           if (!tahu[k]) w.push({ t: 'warn', m: u + ' belum ada di Master unit' });
           if (dipakai[k].length > 1) w.push({ t: 'warn', m: u + ' juga dipakai di ' + dipakai[k].filter(x => x[0] !== ai || x[1] !== ji).map(x => (x[0] === ai ? 'no. ' + (x[1] + 1) : areas[x[0]].area + ' no. ' + (x[1] + 1))).join(', ') });
-          if (bd[k]) w.push({ t: 'warn', m: u + ' masih breakdown' + (bd[k][BD.a] ? ' sejak ' + fJamTgl(bd[k][BD.a]) : '') });
+          if (bd[k]) w.push({ t: 'warn', m: u + (isServis(bd[k]) ? ' masih diservis' : ' masih breakdown') + (bd[k][BD.a] ? ' sejak ' + fJamTgl(bd[k][BD.a]) : '') });
         });
         if (!j.unit.length) w.push({ t: 'info', m: 'Tanpa unit' });
         if (j.seg.some(s => s[0] > BYPASS_LEWAT[0] && s[1] < BYPASS_LEWAT[1]) && bypassAt(P.tgl)) w.push({ t: 'warn', m: 'STA 32+001 – 35+999 tidak dipakai lagi' });

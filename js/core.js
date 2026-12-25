@@ -6,9 +6,10 @@ const DS = { id: 0, tgl: 1, shift: 2, gl: 3, kat: 4, min: 5, max: 6, unit: 7, me
 const KM_MAX = 78;
 // Breakdown unit (Historical BD) — sama dengan backend Config.gs
 const BD_JENIS = 'Unit Breakdown';
+const BD_SERVIS = 'Servis Berkala'; // V1.5.3 b2: komponen khusus (sama dengan backend Config.gs) — mengurangi PA, bukan breakdown
 const BD_STATUS = { RFU: 'Sudah normal (RFU)', BD: 'Masih BD' };
 // Indeks kolom baris Historical BD (sama dengan backend Bd.gs)
-const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15, a: 16, b: 17, lok: 18, tsel: 19, tmul: 20, ready: 21, jamLap: 22, lapBd: 23 }; // a/b: mulai/selesai (ms, b=0 → masih berjalan)
+const BD = { idk: 0, lap: 1, tgl: 2, shift: 3, gl: 4, unit: 5, komp: 6, mulai: 7, selesai: 8, menit: 9, uraian: 10, tindakan: 11, st: 12, min: 13, max: 14, ts: 15, a: 16, b: 17, lok: 18, tsel: 19, tmul: 20, ready: 21, jamLap: 22, lapBd: 23, pa: 24 }; // a/b: mulai/selesai (ms, b=0 → masih berjalan)
 
 // ---------------------------------------------------------------- utilitas
 const $ = (s, el) => (el || document).querySelector(s);
@@ -479,7 +480,7 @@ function routeMapSkema(opt) {
 // Ditingkatkan otomatis untuk setiap .in di aplikasi:
 //  - tanggal & jam: tampilan "11 Nov 2026" / "09:15" (bukan format bawaan browser yang bisa berbeda locale), ikon, klik membuka pemilih
 //  - select di bilah filter: ditandai saat berisi pilihan (filter aktif)
-//  - tombol periode [data-preset]: status aktif mengikuti isian tanggal
+//  - tombol periode [data-pmode]: status aktif mengikuti isian tanggal
 const FieldUX = {
   fmt(el) {
     const v = el.value;
@@ -669,9 +670,13 @@ const Wk = {
   /** Daftar week terbaru dulu, sampai n week ke belakang. */
   list(n) { const out = []; let c = this.of(todayWIB()); for (let i = 0; i < n; i++) { out.push(c); const p = this.of(this.s(new Date(this.d(this.range(c.y, c.w)[0]) - 864e5))); if (p.y < 2025) break; c = p; } return out; }
 };
+/** Periode awal bila pengguna belum memilih: week atau bulan berjalan, s/d hari ini. */
+function periodeAwal(m) { const t = todayWIB(), w = Wk.of(t), r = m === 'week' ? [Wk.range(w.y, w.w)[0], t] : blnRange(t.slice(0, 7)); PMODE[r.join('|')] = m; return r; }
+// Mode terakhir untuk satu pasang tanggal, agar pilihan (mis. Bulan) tidak berubah menjadi Week saat halaman digambar ulang
+const PMODE = {};
 function blnRange(ym) { const y = +ym.slice(0, 4), m = +ym.slice(5, 7); const b = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); return [ym + '-01', b > todayWIB() ? todayWIB() : b]; }
 /**
- * Pemilih periode: tombol cepat (7/30/90 hari), Week (dari–s/d), Bulan, Kustom (tanggal dari/sampai).
+ * Pemilih periode: Week (dari–s/d), Bulan, Kustom (tanggal dari/sampai). V1.5.3: tombol 7/30/90 hari dihapus.
  * Isian tanggal dari/sampai tetap menjadi sumber nilai (nama/ID mengikuti pemanggil); Week/Bulan hanya mengisinya.
  * opt.terbaru = tambah pilihan "Terbaru" (tanpa batas tanggal; dari & sampai kosong).
  */
@@ -683,8 +688,7 @@ function periodField(dari, sampai, opt) {
   const bl = []; for (let i = 0; i < 24; i++) { const d = new Date(Date.UTC(+todayWIB().slice(0, 4), +todayWIB().slice(5, 7) - 1 - i, 1)); bl.push(d.toISOString().slice(0, 7)); }
   return '<div class="period"><div class="period-h"><span class="l-md">Periode</span><span class="cap period-sum num"></span></div>' +
     '<div class="seg seg-wrap" role="group" aria-label="Pilih periode">' + (opt.terbaru ? '<button type="button" data-pmode="terbaru">Terbaru</button>' : '') +
-    [7, 30, 90].map(n => '<button type="button" data-preset="' + n + '">' + n + ' hari</button>').join('') +
-    '<button type="button" data-pmode="week">Week</button><button type="button" data-pmode="bulan">Bulan</button><button type="button" data-pmode="custom" data-preset-custom>Kustom</button></div>' +
+    '<button type="button" data-pmode="week">Week</button><button type="button" data-pmode="bulan">Bulan</button><button type="button" data-pmode="custom">Kustom</button></div>' +
     '<div class="p-week grid2 tight" hidden><label class="field sm"><span>Dari week</span><select class="in p-w1">' + wOpt + '</select></label>' +
     '<label class="field sm"><span>S/d week</span><select class="in p-w2"><option value="">Sama (1 week)</option>' + wOpt + '</select></label></div>' +
     '<div class="p-bulan" hidden><label class="field sm"><span>Bulan</span><select class="in p-m">' + bl.map(m => '<option value="' + m + '">' + BULAN[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + '</option>').join('') + '</select></label></div>' +
@@ -694,8 +698,7 @@ function periodField(dari, sampai, opt) {
 /** Mode periode dari nilai tanggal (dipakai saat render ulang & setelah perubahan). */
 function periodMode(a, b, box) {
   if (!a && !b) return 'terbaru';
-  if (b === todayWIB()) for (const n of [7, 30, 90]) if (a === todayWIB(1 - n)) return 'p' + n;
-  const p = box && box.dataset.pm; if (p === 'custom') return 'custom';
+  const p = (box && box.dataset.pm) || PMODE[a + '|' + b]; if (p === 'custom') return 'custom';
   const wa = a && Wk.of(a), wb = b && Wk.of(b);
   if (wa && wb && Wk.range(wa.y, wa.w)[0] === a && (Wk.range(wb.y, wb.w)[1] === b || (b === todayWIB() && Wk.range(wb.y, wb.w)[1] > b))) return p === 'bulan' && blnMatch(a, b) ? 'bulan' : 'week';
   if (blnMatch(a, b)) return 'bulan';
@@ -705,7 +708,7 @@ function blnMatch(a, b) { return a && b && a.slice(8) === '01' && a.slice(0, 7) 
 function periodSync(box) {
   const ds = box.querySelectorAll('.p-custom input[type=date]'); if (ds.length < 2) return;
   const a = ds[0].value, b = ds[1].value, mode = periodMode(a, b, box);
-  box.querySelectorAll('[data-preset]').forEach(p => p.setAttribute('aria-pressed', mode === 'p' + p.dataset.preset));
+  if (box.dataset.pm && a && b) PMODE[a + '|' + b] = box.dataset.pm;
   box.querySelectorAll('[data-pmode]').forEach(p => p.setAttribute('aria-pressed', mode === p.dataset.pmode));
   const pw = box.querySelector('.p-week'), pb = box.querySelector('.p-bulan'), pc = box.querySelector('.p-custom');
   if (pw) pw.hidden = mode !== 'week'; if (pb) pb.hidden = mode !== 'bulan'; if (pc) pc.hidden = mode !== 'custom';
@@ -727,10 +730,9 @@ function periodSet(box, a, b) {
   periodSync(box);
 }
 document.addEventListener('click', e => {
-  const p = e.target.closest('[data-preset],[data-pmode]'); if (!p) return;
+  const p = e.target.closest('[data-pmode]'); if (!p) return;
   const box = p.closest('.period'); if (!box) return;
   const ds = box.querySelectorAll('.p-custom input[type=date]'); if (ds.length < 2) return;
-  if (p.dataset.preset) { box.dataset.pm = ''; periodSet(box, todayWIB(1 - +p.dataset.preset), todayWIB()); return; }
   const m = p.dataset.pmode;
   if (m !== 'custom' && periodMode(ds[0].value, ds[1].value, box) === m) return; // sudah di mode ini: pertahankan pilihan
   box.dataset.pm = m;
@@ -766,6 +768,42 @@ function lokasiLap(r) { return r[DS.lok] ? r[DS.lok] : 'STA ' + staR(r[DS.min], 
 function normArea(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
 /** V1.3: tanggal mulai BD (WIB) — dasar periode Historical BD. */
 function bdTglMulai(r) { return r[BD.a] ? new Date(r[BD.a] + 7 * 3600e3).toISOString().slice(0, 10) : r[BD.tgl]; }
+/**
+ * V1.5.3: Physical Availability (PA) = (jam periode − jam BD) ÷ jam periode.
+ *  - Hari operasi 06:00 s/d 06:00 hari berikutnya (sama dengan Shift 1 + Shift 2). mode '24' = 24 jam, 'S1' = hanya 06:00–18:00 tiap hari.
+ *  - Periode berjalan dihitung sampai waktu sekarang, bukan sampai akhir week/bulan.
+ *  - Catatan BD yang tumpang tindih digabung dulu, jadi satu jam tidak pernah dihitung dua kali.
+ */
+const PA = {
+  jam6(t) { return new Date(t + 'T06:00:00+07:00').getTime(); },
+  /** Potongan waktu operasi [mulai, selesai] dalam ms. */
+  jendela(dari, sampai, mode) {
+    const kini = Date.now() + (window.CLOCK_OFF || 0), out = [];
+    if (mode !== 'S1') { const a = PA.jam6(dari), b = Math.min(PA.jam6(sampai) + 864e5, kini); return b > a ? [[a, b]] : []; }
+    for (let t = PA.jam6(dari), z = PA.jam6(sampai); t <= z && t < kini; t += 864e5) out.push([t, Math.min(t + 12 * 36e5, kini)]);
+    return out;
+  },
+  gabung(l) { const o = []; l.filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]).forEach(x => { const z = o[o.length - 1]; if (z && x[0] <= z[1]) z[1] = Math.max(z[1], x[1]); else o.push([x[0], x[1]]); }); return o; },
+  /** Jam BD (menit) dari baris-baris catatan yang jatuh di dalam jendela. */
+  menitBd(rows, win) {
+    const kini = Date.now() + (window.CLOCK_OFF || 0);
+    const bd = PA.gabung(rows.filter(r => r[BD.a]).map(r => [r[BD.a], (r[BD.pa] === undefined ? r[BD.b] : r[BD.pa]) || kini]));
+    let ms = 0; bd.forEach(x => win.forEach(w => { const d = Math.min(x[1], w[1]) - Math.max(x[0], w[0]); if (d > 0) ms += d; })); return ms / 60000;
+  },
+  menit(win) { return win.reduce((s, w) => s + w[1] - w[0], 0) / 60000; },
+  /** { bd, total, pa } dalam menit; pa null bila periode belum punya jam. */
+  hitung(rows, win) { const total = PA.menit(win), bd = PA.menitBd(rows, win); return { bd, total, pa: total > 0 ? (total - bd) / total * 100 : null }; },
+  /** Water Truck beroperasi 2 shift: PA selalu 24 jam. */
+  selalu24(unit) { return tipeUnit(unit) === 'Water Truck' || /^WT\b/i.test(unit); },
+  /** Satu desimal; unit yang punya jam BD tidak pernah tampil 100%. */
+  teks(pa) { return pa == null ? '—' : pa >= 100 ? '100%' : fNum(Math.min(99.9, Math.round(pa * 10) / 10), 1) + '%'; }
+};
+/** V1.5.3 b2: catatan servis berkala (bukan breakdown). */
+function isServis(r) { return r[BD.komp] === BD_SERVIS; }
+/** Pilihan komponen BD + servis berkala. */
+function kompBd(all) { return M('KOMPONEN_BD', all).filter(c => c.k !== BD_SERVIS).concat([{ k: BD_SERVIS, l: BD_SERVIS }]); }
+/** Uraian; servis tanpa uraian tidak diulang dua kali. */
+function uraianBd(r) { return isServis(r) && r[BD.uraian] === BD_SERVIS ? '' : r[BD.uraian]; }
 function lokasiBd(r) { return r[BD.lok] ? r[BD.lok] : 'STA ' + staR(r[BD.min], r[BD.max]); }
 const LOKASI_SARAN = ['Workshop', 'Camp Haju', 'Port Tuhup', 'CHPP', 'Pit', 'Area parkir unit'];
 /** Isian jam ketik manual: "0730" → "07:30", keypad angka di HP. */

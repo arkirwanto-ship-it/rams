@@ -122,7 +122,7 @@ const Review = (() => {
   const DF = { dari: '', sampai: '', shift: '', kat: '' };
   async function dash() {
     await ensure();
-    if (!DF.dari) { DF.dari = todayWIB(-29); DF.sampai = todayWIB(); }
+    if (!DF.dari) [DF.dari, DF.sampai] = periodeAwal('bulan');
     const page = shell('dash', head('Dashboard Road Maintenance', '') +
       '<section class="card fbar no-print" aria-label="Filter Dashboard"><div class="filters">' +
       periodField(DF.dari, DF.sampai, { idDari: 'dDari', idSampai: 'dSampai' }) +
@@ -213,11 +213,12 @@ const Review = (() => {
       const bd = (await Promise.all([bdRange(DF.dari, DF.sampai), BdAktif.refresh()]))[0];
       if (!body.isConnected) return;
       // V1.2: unit masih BD = kondisi aktual sekarang (tidak dibatasi periode filter)
-      const masih = BdAktif.masih();
-      const sBd = new Array(nb).fill(0); bd.rows.forEach(r => { const i = bi(r[BD.tgl]); if (i >= 0) sBd[i]++; });
+      const semuaKini = BdAktif.masih(), masih = semuaKini.filter(m => !isServis(m.last)), nSrv = semuaKini.length - masih.length; // V1.5.3 b2: servis tidak dihitung BD
+      const daftar = masih.concat(semuaKini.filter(m => isServis(m.last)));
+      const sBd = new Array(nb).fill(0); bd.rows.forEach(r => { const i = isServis(r) ? -1 : bi(r[BD.tgl]); if (i >= 0) sBd[i]++; });
       const el = $('#kBd');
-      el.outerHTML = kpi('wrench', 'red', 'Unit masih BD', fNum(masih.length), sBd, '#C62828', masih.length ? '<b class="up-bad">' + esc(masih.slice(0, 3).map(m => m.unit).join(', ')) + (masih.length > 3 ? ', …' : '') + '</b>' : '<b class="up-good">Semua unit normal</b><span>' + fNum(bd.rows.length) + ' catatan BD</span>');
-      $('#bdList').innerHTML = masih.length ? masih.slice(0, 5).map(m => '<button class="it" data-bdunit="' + esc(m.unit) + '">' + tile('wrench', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(m.unit) + '</b> <span class="m">' + esc(tipeUnit(m.unit)) + '</span><br><span class="m">' + esc(m.last[BD.komp] || '—') + (m.last[BD.uraian] ? ' · ' + esc((String(m.last[BD.uraian]).length > 64 ? String(m.last[BD.uraian]).slice(0, 62).replace(/\s+\S*$/, '') + '…' : String(m.last[BD.uraian]))) : '') + '</span></span><span class="pill p-err">BD ' + fMenit(m.menit) + '</span></button>').join('')
+      el.outerHTML = kpi('wrench', 'red', 'Unit masih BD', fNum(masih.length), sBd, '#C62828', masih.length ? '<b class="up-bad">' + esc(masih.slice(0, 3).map(m => m.unit).join(', ')) + (masih.length > 3 ? ', …' : '') + '</b>' + (nSrv ? '<span>' + nSrv + ' unit diservis</span>' : '') : '<b class="up-good">' + (nSrv ? 'Tidak ada BD' : 'Semua unit normal') + '</b><span>' + (nSrv ? nSrv + ' unit diservis' : fNum(bd.rows.filter(r => !isServis(r)).length) + ' catatan BD') + '</span>');
+      $('#bdList').innerHTML = daftar.length ? daftar.slice(0, 5).map(m => '<button class="it" data-bdunit="' + esc(m.unit) + '">' + tile('wrench', isServis(m.last) ? 'blue' : 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(m.unit) + '</b> <span class="m">' + esc(tipeUnit(m.unit)) + '</span><br><span class="m">' + esc(m.last[BD.komp] || '—') + (t => t ? ' · ' + esc(t.length > 64 ? t.slice(0, 62).replace(/\s+\S*$/, '') + '…' : t) : '')(String(uraianBd(m.last) || '')) + '</span></span><span class="pill ' + (isServis(m.last) ? 'p-info">Servis ' : 'p-err">BD ') + fMenit(m.menit) + '</span></button>').join('')
         : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD</b><br><span class="m">Kondisi saat ini</span></span></div>';
     } catch (e) { const el = $('#bdList'); if (el) el.innerHTML = '<p class="cap">Data breakdown belum bisa dimuat: ' + esc(e.message) + '</p>'; }
   }
@@ -313,7 +314,7 @@ const Review = (() => {
   let lastRows = [];
   async function rekap() {
     await ensure();
-    if (!RF.dari) { RF.dari = todayWIB(-6); RF.sampai = todayWIB(); }
+    if (!RF.dari) [RF.dari, RF.sampai] = periodeAwal('week');
     const gls = Object.keys(App.boot.names || {}).sort();
     const page = shell('rekap', head('Rekap Aktivitas', 'Filter, telusuri, dan ekspor data pemeliharaan jalan tambang') +
       '<section class="card fbar no-print" aria-label="Filter Rekap"><div class="filters" id="rf">' +
@@ -340,7 +341,7 @@ const Review = (() => {
       renderRekapBody();
     };
     f.addEventListener('change', read);
-    $('#rReset').onclick = () => { Object.assign(RF, { dari: todayWIB(-6), sampai: todayWIB(), shift: '', kat: '', kmD: 0, kmS: 78, gl: '', unit: '', kend: '', batal: false, q: '', page: 1 }); rekap(); };
+    $('#rReset').onclick = () => { const w = periodeAwal('week'); Object.assign(RF, { dari: w[0], sampai: w[1], shift: '', kat: '', kmD: 0, kmS: 78, gl: '', unit: '', kend: '', batal: false, q: '', page: 1 }); rekap(); };
     $('#rQ').addEventListener('input', debounce(e => { RF.q = e.target.value; RF.page = 1; renderRekapBody(); }, 200));
     $('#rXls').onclick = exportXlsx;
     $('#rPdf').onclick = () => { $('#rPrintHead').innerHTML = '<h2 class="h-sm">Rekap Aktivitas RAMS</h2><p class="cap">' + esc(filterSummary()) + '</p>'; RF._print = true; renderRekapBody(); setTimeout(() => { window.print(); RF._print = false; renderRekapBody(); }, 150); };
