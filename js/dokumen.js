@@ -1,4 +1,4 @@
-/* RAMS V1.5 — dokumen PKH (Perintah Kerja Harian) & LPH (Laporan Pekerjaan Harian) dalam Excel dan PDF.
+/* HARPA (dulu RAMS) V1.5 — dokumen PKH (Perintah Kerja Harian) & LPH (Laporan Pekerjaan Harian) dalam Excel dan PDF.
    Susunan mengikuti form "Perintah Kerja Harian": instruksi kerja di kiri, laporan pelaksanaan di kanan, satu lembar per area pengawas.
    Dimuat hanya saat tombol unduh ditekan. Pustaka: ExcelJS 4.4.0 & jsPDF 4.2.1 (js/lib, lisensi MIT). */
 window.Dok = (() => {
@@ -91,7 +91,7 @@ window.Dok = (() => {
         fs.slice(i, i + 6).forEach((o, k) => { const cx = X0 + (k % 3) * 95.5, cy = Y0 + 9 + Math.floor(k / 3) * 93, W = 92, H = 83, s = Math.min(W / o.f.data.w, H / o.f.data.h), fw = o.f.data.w * s, fh = o.f.data.h * s; doc.setDrawColor('#BBBBBB'); kotak(cx, cy, W, H); doc.setDrawColor('#444444'); doc.addImage(o.f.data.url, 'JPEG', cx + (W - fw) / 2, cy + (H - fh) / 2, fw, fh, o.f.alias); fon('helvetica', 'normal', 7.5); doc.text(pecah(o.k, W).slice(0, 2), cx, cy + H + 3.6); });
       }
     });
-    fon('helvetica', 'normal', 5.8, '666666'); const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); fon('helvetica', 'normal', 5.8, '666666'); doc.text('Dibuat dari RAMS ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n, X0, BW + 2.8); }
+    fon('helvetica', 'normal', 5.8, '666666'); const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); fon('helvetica', 'normal', 5.8, '666666'); doc.text('Dibuat dari HARPA ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n, X0, BW + 2.8); }
     simpan(doc.output('blob'), nama + '.pdf');
   }
 
@@ -99,12 +99,12 @@ window.Dok = (() => {
   async function excel(d, nama) {
     await muat('js/lib/exceljs.min.js?v=4.4.0', () => window.ExcelJS);
     const [L1, L2] = await Promise.all([gambar('img/dok-alamtri.png'), gambar('img/dok-sms.png')]), K = kop(d), lph = d.jenis === 'LPH';
-    const wb = new ExcelJS.Workbook(); wb.creator = 'RAMS'; const g1 = wb.addImage({ base64: L1, extension: 'png' }), g2 = wb.addImage({ base64: L2, extension: 'png' });
+    const wb = new ExcelJS.Workbook(); wb.creator = 'HARPA'; const g1 = wb.addImage({ base64: L1, extension: 'png' }), g2 = wb.addImage({ base64: L2, extension: 'png' });
     const tipis = { style: 'thin', color: { argb: 'FF444444' } }, B = { top: tipis, left: tipis, bottom: tipis, right: tipis }, isi = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + c } });
     const kolF = 3, LB = [5, 30, 25, 18, 15, 15, 36, 34, 17, 17, 17], dipakai = {}; // foto: 3 kolom I–K
     lembar(d).forEach((a, ai) => {
       let nm = (ai + 1) + '. ' + a.area.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' '); nm = nm.slice(0, 31).trim(); if (dipakai[nm]) nm = nm.slice(0, 28) + ' ' + ai; dipakai[nm] = 1;
-      const ws = wb.addWorksheet(nm, { views: [{ showGridLines: false, state: 'frozen', ySplit: 6 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: .25, right: .25, top: .3, bottom: .35, header: .1, footer: .15 }, printTitlesRow: '1:6' }, headerFooter: { oddFooter: '&L&7Dibuat dari RAMS ' + (window.APP_VER || '') + '&R&7Halaman &P dari &N' } });
+      const ws = wb.addWorksheet(nm, { views: [{ showGridLines: false, state: 'frozen', ySplit: 6 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: .25, right: .25, top: .3, bottom: .35, header: .1, footer: .15 }, printTitlesRow: '1:6' }, headerFooter: { oddFooter: '&L&7Dibuat dari HARPA ' + (window.APP_VER || '') + '&R&7Halaman &P dari &N' } });
       ws.columns = LB.map(x => ({ width: x }));
       const sel = (r1, c1, r2, c2, v, o) => { o = o || {}; if (r1 !== r2 || c1 !== c2) ws.mergeCells(r1, c1, r2, c2); for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) ws.getCell(r, c).border = B; const s = ws.getCell(r1, c1); s.value = v; s.font = Object.assign({ name: o.f || 'Arial', size: o.s || 9, bold: !!o.b, italic: !!o.i }, o.w ? { color: { argb: 'FF' + o.w } } : {}); s.alignment = { horizontal: o.h || 'left', vertical: o.v || 'middle', wrapText: true, indent: o.n || 0 }; if (o.bg) s.fill = isi(o.bg); return s; };
       const TN = 'Times New Roman';
@@ -134,5 +134,5 @@ window.Dok = (() => {
     });
     simpan(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nama + '.xlsx');
   }
-  return { pdf, excel };
+  return { pdf, excel, alat: { muat, gambar, simpan, kop, tglDok, WARNA } }; // alat: dipakai js/subdok.js (V1.6)
 })();

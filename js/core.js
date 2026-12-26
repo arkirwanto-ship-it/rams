@@ -1,4 +1,4 @@
-/* RAMS — core.js: utilitas, ikon, API client, cache (localStorage + IndexedDB), toast, sheet. */
+/* HARPA (dulu RAMS) — core.js: utilitas, ikon, API client, cache (localStorage + IndexedDB), toast, sheet. */
 'use strict';
 
 // Indeks kolom baris dataset (sama dengan backend Laporan.gs)
@@ -95,6 +95,10 @@ const ICONS = {
   flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
   drop: '<path d="M12 2.7s6 6.6 6 11.3a6 6 0 0 1-12 0c0-4.7 6-11.3 6-11.3Z"/>',
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  ship: '<path d="M12 10.2V14"/><path d="M12 2v3"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.4 20A11.6 11.6 0 0 0 21 14l-8.2-3.6a2 2 0 0 0-1.6 0L3 14a11.6 11.6 0 0 0 2.8 7.8"/><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  sliders: '<path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h2"/><path d="M10 12h10"/><circle cx="8" cy="12" r="2"/><path d="M4 18h9"/><path d="M17 18h3"/><circle cx="15" cy="18" r="2"/>',
+  mega: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/>',
   sidebaro: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13 10l2 2-2 2"/>',
   segmen: '<path d="M3 17h4l3-10h4l3 10h4"/><path d="M12 7V4M7 21v-4M17 21v-4"/>'
@@ -237,6 +241,48 @@ function confirmSheet(title, body, okLabel, danger) {
   });
 }
 
+// Kunci penyimpanan perangkat tetap berawalan "rams" (LS 'rams:…', cache 'rams-foto', IndexedDB): bila diganti, draf dan antrean kirim di HP pengguna hilang.
+// ---------------------------------------------------------------- V1.6: foto dari kamera atau galeri
+/** Dua tombol foto. Pasang dengan pasangFoto(wadah, { sisa: () => n, tgl: () => 'yyyy-mm-dd', tambah: foto => … }). kecil = tombol ringkas (di kartu kegiatan). */
+function fotoTombol(kecil) {
+  const b = (j, ik, tx, x) => '<label class="btn ' + (kecil ? 'btn-sm btn-sec' : 'btn-dash') + '" data-ft="' + j + '">' + ic(ik, kecil ? 's16' : '') + ' <span>' + tx + '</span><input type="file" accept="image/*"' + x + ' class="sr" aria-label="' + (j === 'kamera' ? 'Ambil foto dengan kamera' : 'Pilih foto dari galeri') + '"></label>';
+  return '<div class="ft-2' + (kecil ? ' kecil' : '') + '">' + b('kamera', 'camera', 'Kamera', ' capture="environment"') + b('galeri', 'image', 'Galeri', ' multiple') + '</div>';
+}
+function fotoSisa(wadah, n) { $$('[data-ft]', wadah).forEach(l => { l.style.opacity = n > 0 ? 1 : .55; $('input', l).disabled = n <= 0; }); }
+function pasangFoto(wadah, o) {
+  wadah.addEventListener('change', async e => {
+    const l = e.target.closest('[data-ft]'); if (!l) return; const galeri = l.dataset.ft === 'galeri', kt = o.konteks ? o.konteks(l) : null, fs = Array.from(e.target.files || []); e.target.value = ''; if (!fs.length) return;
+    const sisa = o.sisa(), pakai = fs.slice(0, sisa); let gagal = 0; const beda = [];
+    if (fs.length > sisa) toast(sisa ? 'Hanya ' + sisa + ' foto pertama yang dipakai, batasnya tercapai.' : 'Batas jumlah foto tercapai.', 'warn');
+    for (const f of pakai) {
+      try {
+        const w = galeri ? await fotoWaktu(f) : '', data = await compressImage(f, 1280, Math.min(setNum('MAKS_FOTO_KB', 700), 650)), t = o.tgl ? o.tgl() : '';
+        const lama = !!(w && t && w.slice(0, 10) !== t && w.slice(0, 10) !== tglPlus(t, 1)); if (lama) beda.push(fTgl(w.slice(0, 10)));
+        o.tambah({ k: uuid(), data, src: galeri ? 'Galeri' + (w ? ' ' + w : '') : 'Kamera', lama }, kt);
+      } catch (x) { gagal++; }
+    }
+    if (gagal) toast(gagal + ' foto tidak dapat dibuka. Simpan sebagai JPG atau PNG, lalu coba lagi.', 'err', 5000);
+    else if (beda.length) toast('Foto diambil ' + Array.from(new Set(beda)).join(', ') + ', bukan pada tanggal laporan. Pastikan fotonya benar.', 'warn', 6000);
+  });
+}
+function fotoAsal(src) { const m = /^(Kamera|Galeri)(?: (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}))?$/.exec(src || ''); return !m ? '' : m[2] ? m[1] + ', diambil ' + fTgl(m[2]) + ' ' + m[3] : m[1]; }
+/** Waktu pengambilan foto dari EXIF JPEG (DateTimeOriginal) → 'yyyy-mm-dd hh:mm', '' bila tidak tercatat. */
+async function fotoWaktu(file) {
+  try {
+    const v = new DataView(await file.slice(0, 262144).arrayBuffer()), N = v.byteLength; if (v.getUint16(0) !== 0xFFD8) return '';
+    for (let p = 2; p + 10 < N;) {
+      const m = v.getUint16(p), n = v.getUint16(p + 2); if ((m & 0xFF00) !== 0xFF00 || m === 0xFFDA) return '';
+      if (m === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+        const t = p + 10, le = v.getUint16(t) === 0x4949, u2 = o => v.getUint16(t + o, le), u4 = o => v.getUint32(t + o, le);
+        const cari = (ifd, tag) => { const c = u2(ifd); for (let i = 0; i < c; i++) { const e = ifd + 2 + i * 12; if (u2(e) === tag) return e; } return 0; };
+        const teks = e => { let s = ''; const a = u4(e + 8); for (let i = 0; i < 19; i++) s += String.fromCharCode(v.getUint8(t + a + i)); const r = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}:\d{2})/.exec(s); return r && r[1] > '2000' ? r[1] + '-' + r[2] + '-' + r[3] + ' ' + r[4] : ''; };
+        const i0 = u4(4), ex = cari(i0, 0x8769); let e = ex ? cari(u4(ex + 8), 0x9003) : 0; if (e) return teks(e); e = cari(i0, 0x0132); return e ? teks(e) : '';
+      }
+      p += 2 + n;
+    }
+  } catch (x) { /* berkas tanpa EXIF atau rusak */ }
+  return '';
+}
 // ---------------------------------------------------------------- foto: kompres di perangkat
 async function compressImage(file, maxSide, maxKB) {
   maxSide = maxSide || 1280; maxKB = maxKB || 600;

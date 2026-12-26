@@ -1,4 +1,4 @@
-/* RAMS V1.5 — pembaca & penulis teks Daily Operation Plan (DOP).
+/* HARPA (dulu RAMS) V1.5 — pembaca & penulis teks Daily Operation Plan (DOP).
    Menerima dua bentuk:
    1. Teks WA "DOP 24 DESEMBER 2026 … 📍Area: … Pengawas: … Job: 1. …" (apa adanya, termasuk emoji & garis)
    2. Format ketik singkat:   #KM 49-78 | Budi 145

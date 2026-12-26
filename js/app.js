@@ -1,5 +1,7 @@
-/* RAMS — app.js: router, shell, login, Group Leader (Input, Laporan Saya), Historical Maintenance, Historical BD, Panduan, antrean kirim. */
+/* HARPA (dulu RAMS) — app.js: router, shell, login, Group Leader (Input, Laporan Saya), Historical Maintenance, Historical BD, Panduan, antrean kirim. */
 'use strict';
+
+const APP_NAMA = 'HARPA', APP_PANJANG = 'Hauling, Road &amp; Port Activity';
 
 const App = {
   boot: null,          // data boot (master, pengaturan, panduan, nama pengguna)
@@ -17,26 +19,26 @@ function nameOf(u) { return (App.boot && App.boot.names && App.boot.names[u]) ||
 function shiftShort(s) { return s; }
 
 // ================================================================ navigasi per peran
-// [rute, label, ikon, label pendek navigasi bawah HP, true = hanya di sidebar laptop]
-// [rute, label, ikon, label pendek nav HP, true = hanya sidebar laptop, warna ubin]
-const NAV = {
-  GL: [['input', 'Input', 'pencil', '', false, 'navy'], ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy'], ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green'], ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
-  // n[4] = true: tidak tampil di navigasi bawah HP (tetap ada di sidebar laptop & menu Akun)
-  UH: [['input', 'Input', 'pencil', '', false, 'navy'], ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy'], ['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', true, 'purple'], ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green'], ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', true, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
-  SH: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green'], ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['panduan', 'Panduan', 'book', '', true, 'navy']],
-  ADM: [['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple'], ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green'], ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple'], ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue'], ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red'], ['air', 'Historical Air', 'drop', 'Hist. Air', true, 'blue'], ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', true, 'orange'], ['admin', 'Pengaturan', 'shield', '', false, 'navy'], ['panduan', 'Panduan', 'book', '', true, 'navy']]
+// [rute, label, ikon, label pendek nav HP, (tidak dipakai), warna ubin, kelompok]
+// V1.6: menu umum (berlaku untuk ketiga sub section) lebih dulu, lalu kelompok Road Maintenance (kolom ke-7 = 'RM')
+const N_ = {
+  input: ['input', 'Input', 'pencil', '', false, 'navy', ''], mine: ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy', ''], dop: ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green', ''], lph: ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple', ''],
+  dash: ['dash', 'Dashboard', 'dash', '', false, 'blue', 'RM'], rekap: ['rekap', 'Rekap', 'table', '', false, 'purple', 'RM'], km: ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue', 'RM'], bd: ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red', 'RM'], air: ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue', 'RM'], gravel: ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', false, 'orange', 'RM'],
+  admin: ['admin', 'Pengaturan', 'shield', '', false, 'navy', ' '], panduan: ['panduan', 'Panduan', 'book', '', false, 'navy', ' ']
 };
+const NAV = {};
+[['GL', 'input mine dop lph km bd air gravel panduan'], ['UH', 'input mine dop lph dash rekap km bd air gravel panduan'], ['SH', 'dop lph dash rekap km bd air gravel panduan'], ['ADM', 'dop lph dash rekap km bd air gravel admin panduan']].forEach(x => { NAV[x[0]] = x[1].split(' ').map(k => N_[k]); });
 /** V1.4.3: menu sesuai peran; Dashboard & Rekap tampil hanya bila akunnya diizinkan (CAN.ds). */
 function navList() {
   const nav = (NAV[App.rc] || []).filter(n => (n[0] !== 'dash' && n[0] !== 'rekap') || CAN.ds(App.rc));
   if (CAN.ds(App.rc) && !nav.some(n => n[0] === 'dash')) {
-    const i = Math.max(0, nav.findIndex(n => n[0] === 'mine') + 1);
-    nav.splice(i, 0, ['dash', 'Dashboard', 'dash', '', false, 'blue'], ['rekap', 'Rekap', 'table', '', false, 'purple']);
+    const i = nav.findIndex(n => n[6] === 'RM');
+    nav.splice(i < 0 ? nav.length : i, 0, ['dash', 'Dashboard', 'dash', '', false, 'blue', 'RM'], ['rekap', 'Rekap', 'table', '', false, 'purple', 'RM']);
   }
   return nav;
 }
-const SHORT = { air: 'Hist. Air', gravel: 'Hist. Gravel', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap', dop: 'Daily Plan', lph: 'LPH' };
-const TITLES = { dop: 'Daily Operation Plan', lph: 'Laporan Pekerjaan Harian', input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', gravel: 'Historical Supply – Usage Gravel', panduan: 'Panduan', dash: 'Dashboard', rekap: 'Rekap Aktivitas', admin: 'Pengaturan' };
+const SHORT = { air: 'Hist. Air', gravel: 'Hist. Gravel', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap', dash: 'Dashboard', dop: 'Daily Plan', lph: 'LPH' };
+const TITLES = { dop: 'Daily Operation Plan', lph: 'Laporan Pekerjaan Harian', input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', gravel: 'Historical Supply – Usage Gravel', panduan: 'Panduan', dash: 'Dashboard Road Maintenance', rekap: 'Rekap Road Maintenance', admin: 'Pengaturan' };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -61,29 +63,29 @@ function shell(name, inner) {
   const side = '<aside class="sidebar">' +
     '<div class="sb-logo"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span>' +
     '<button type="button" class="sb-tog" data-act="sidetog" aria-expanded="' + !sideMin + '" aria-label="' + (sideMin ? 'Tampilkan menu samping' : 'Sembunyikan menu samping') + '" title="' + (sideMin ? 'Tampilkan menu samping' : 'Sembunyikan menu samping') + '">' + ic(sideMin ? 'sidebaro' : 'sidebar') + '</button></div>' +
-    '<div class="sb-brand">' + tile('route', 'navy', 'solid', 'lg') + '<div><b>RAMS</b><small>Road Maintenance · Km 0–78</small></div></div>' +
-    '<nav aria-label="Menu utama">' + nav.map(n => '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + ' title="' + esc(n[1]) + '">' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + n[1] + '</span></a>').join('') + '</nav>' +
+    '<div class="sb-brand">' + tile('route', 'navy', 'solid', 'lg') + '<div><b>' + APP_NAMA + '</b><small>' + APP_PANJANG + '</small></div></div>' +
+    '<nav aria-label="Menu utama">' + nav.map((n, i) => (n[6] !== (nav[i - 1] || [])[6] && i ? (n[6] === 'RM' ? '<p class="sb-grp"><span>Road Maintenance</span></p>' : '<p class="sb-grp kosong"></p>') : '') + '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + ' title="' + esc(n[1]) + '">' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + n[1] + '</span></a>').join('') + '</nav>' +
     '<div class="sb-user"><span class="av">' + esc(initials(u.nama)) + '</span><div class="who" title="' + esc(u.nama) + '"><b>' + esc(u.nama) + '</b><span>' + esc(u.peran) + '</span></div>' +
     '<button class="icon-btn" data-act="usermenu" aria-label="Akun &amp; PIN">' + ic('user') + '</button><button class="icon-btn" data-act="logout" aria-label="Keluar">' + ic('logout') + '</button></div></aside>';
   const top = '<header class="topbar"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span>' +
-    '<h1 class="h-sm">' + esc(SHORT[name] || TITLES[name] || 'RAMS') + '</h1><span id="syncSlot"></span>' +
+    '<h1 class="h-sm">' + esc(SHORT[name] || TITLES[name] || APP_NAMA) + '</h1><span id="syncSlot"></span>' +
     '<button class="tb-btn" data-act="search" aria-label="Cari">' + ic('search') + '</button>' + bellBtn() +
     '<button class="icon-btn" data-act="usermenu" aria-label="Akun: ' + esc(u.nama) + '"><span class="avatar">' + esc(initials(u.nama)) + '</span></button></header>';
   // V1.3: semua menu di navigasi bawah HP, bisa digeser kiri-kanan (menu aktif digeser ke tengah)
   const bottom = '<nav class="bottomnav" aria-label="Navigasi utama">' + nav.map(n => '<a href="#/' + n[0] + '" class="' + (n[0] === name ? 'on' : '') + '"' + (n[0] === name ? ' aria-current="page"' : '') + (n[3] ? ' aria-label="' + n[1] + '"' : '') + '>' + tile(n[2], n[5], 'solid', 'sm') + '<span>' + (n[3] || n[1]) + '</span></a>').join('') + '</nav>';
   const primary = CAN.input(App.rc) ? (name !== 'input' ? '<a class="btn btn-grad" href="#/input">' + ic('plus') + ' Laporan baru</a>' : '')
     : (name !== 'rekap' && CAN.ds(App.rc) ? '<a class="btn btn-grad" href="#/rekap">' + ic('download') + ' Rekap &amp; Unduh</a>' : '');
-  const deskbar = '<div class="deskbar"><div><h1>' + esc(TITLES[name] || 'RAMS') + '</h1><p class="b-md muted" id="deskSub" style="margin:4px 0 0"></p></div>' +
+  const deskbar = '<div class="deskbar"><div><h1>' + esc(TITLES[name] || APP_NAMA) + '</h1><p class="b-md muted" id="deskSub" style="margin:4px 0 0"></p></div>' +
     '<div class="acts"><button class="search-trigger" data-act="search">' + ic('search') + '<span>Cari laporan, unit, STA…</span><kbd>Ctrl K</kbd></button>' + bellBtn() + primary + '</div></div>';
-  $('#app').innerHTML = '<div class="layout has-side' + (sideMin ? ' side-min' : '') + '">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + inner + '</main>' + bottom + '</div>';
-  setDeskSub(SUBS[name]);
+  $('#app').innerHTML = '<div class="layout has-side' + (sideMin ? ' side-min' : '') + '">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + SubUI.bilah(name) + inner + '</main>' + bottom + '</div>';
+  setDeskSub(DSUB[name]);
   navGeser();
   offBanner();
   updateSyncPill();
   Alerts.render();
   return $('#page');
 }
-const SUBS = { input: 'Isi waktu, kategori, lokasi, dan unit — draf tersimpan otomatis di perangkat', mine: 'Laporan Anda, terbaru di atas · bisa diubah 24 jam setelah dikirim', km: 'Aktivitas terbaru yang melewati satu segmen Km', panduan: 'Cara mengisi laporan dan memakai aplikasi', admin: 'Pengguna, data master, panduan, sistem, audit log, dan migrasi' };
+const DSUB = { dash: 'Pemeliharaan jalan hauling', input: 'Draf tersimpan otomatis di perangkat', mine: 'Laporan Anda, terbaru di atas · bisa diubah 24 jam setelah dikirim', km: 'Aktivitas terbaru yang melewati satu segmen Km', panduan: 'Cara mengisi laporan dan memakai aplikasi', admin: 'Pengguna, data master, panduan, sistem, audit log, dan migrasi' };
 function setDeskSub(t) { const el = $('#deskSub'); if (el) el.textContent = t || ''; }
 /** Navigasi bawah HP: menu aktif ke tengah + penanda pudar di tepi yang masih bisa digeser. */
 function navGeser() {
@@ -246,13 +248,13 @@ async function router() {
   if (s.mustChange) { renderChangePin(true); return; }
   if (!App.boot) { renderSkeleton(); return; }
   const nav = navList().map(n => n[0]);
-  let r = name;
+  let r = name; const awal = CAN.input(App.rc) || nav.indexOf('dash') < 0 ? nav[0] : 'dash'; // V1.6: menu umum kini di urutan pertama, halaman pembuka SH/Admin tetap Dashboard
   if (r === 'input' && params.edit && App.rc === 'ADM') { /* admin boleh membuka form untuk koreksi */ }
-  else if (nav.indexOf(r) < 0) { r = nav[0]; history.replaceState(null, '', '#/' + r); }
+  else if (nav.indexOf(r) < 0) { r = awal; history.replaceState(null, '', '#/' + r); }
   App.route = r;
   window.scrollTo(0, 0);
   if (['dash', 'rekap', 'admin'].indexOf(r) >= 0 || (r === 'km' && CAN.ds(App.rc))) await loadReview();
-  const views = { dop: p => DopUI.plan(p), lph: p => DopUI.lph(p), input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, air: () => AirUI.hist(), gravel: () => GravelUI.hist(), panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
+  const views = { dop: p => SubUI.kini('dop', p) === 'RM' ? DopUI.plan(p) : SubUI.plan(p), lph: p => SubUI.kini('lph', p) === 'RM' ? DopUI.lph(p) : SubUI.lph(p), input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, air: () => AirUI.hist(), gravel: () => GravelUI.hist(), panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
   try { views[r](params); }
   catch (e) { console.error(e); shell(r, '<div class="banner err">' + ic('alert') + '<span>Gagal menampilkan halaman: ' + esc(e.message) + '</span></div>'); }
 }
@@ -268,7 +270,7 @@ function loadReview() {
 }
 
 function renderSkeleton() {
-  $('#app').innerHTML = '<div class="layout"><header class="topbar"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><h1 class="h-sm">RAMS</h1></header><main class="page">' +
+  $('#app').innerHTML = '<div class="layout"><header class="topbar"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><h1 class="h-sm">' + APP_NAMA + '</h1></header><main class="page">' +
     [1, 2, 3].map(() => '<div class="card"><div class="sk" style="height:20px;width:55%"></div><div class="sk" style="height:14px;width:80%;margin-top:12px"></div><div class="sk" style="height:14px;width:40%;margin-top:8px"></div></div>').join('') + '</main></div>';
 }
 
@@ -300,6 +302,7 @@ async function refreshBoot() {
     App.boot = b; App.rc = b.user.rc;
     LS.set('boot:' + s.user.username, b);
     if (b.settings && b.settings.SESI_JAM) LS.set('sesiJam', b.settings.SESI_JAM);
+    SubUI.boot(b.sub); // V1.6
     if (b.bdAktif) { BdAktif.set(b.bdAktif); BdAktif.t = Date.now(); }
     if (mine) LS.set('mine:' + s.user.username, mine);
     if (ds && !window.Review) await loadReview().catch(() => { }); // V1.3: izin Dashboard baru diberikan → modul belum dimuat
@@ -315,28 +318,28 @@ async function refreshBoot() {
 }
 function roleOf(peran) { const p = String(peran || '').toLowerCase(); return p.indexOf('admin') === 0 ? 'ADM' : p.indexOf('unit head') === 0 ? 'UH' : (p.indexOf('section head') === 0 || p.indexOf('peninjau') === 0) ? 'SH' : 'GL'; }
 function renderFatal(msg) {
-  $('#app').innerHTML = '<div class="layout"><header class="topbar"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><h1 class="h-sm">RAMS</h1></header><main class="page"><div class="card"><div class="empty">' + ic('wifioff') + '<h3>Tidak dapat memuat aplikasi</h3><p class="b-md">' + esc(msg) + '</p><button class="btn btn-primary" onclick="location.reload()">' + ic('refresh') + ' Coba lagi</button> <button class="btn btn-sec" data-act="logout">Keluar</button></div></div></main></div>';
+  $('#app').innerHTML = '<div class="layout"><header class="topbar"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><h1 class="h-sm">' + APP_NAMA + '</h1></header><main class="page"><div class="card"><div class="empty">' + ic('wifioff') + '<h3>Tidak dapat memuat aplikasi</h3><p class="b-md">' + esc(msg) + '</p><button class="btn btn-primary" onclick="location.reload()">' + ic('refresh') + ' Coba lagi</button> <button class="btn btn-sec" data-act="logout">Keluar</button></div></div></main></div>';
 }
 
 // ================================================================ login
 function renderLogin(msg) {
-  const feats = [['pencil', 'Laporan harian & laporan BD', 'Aktivitas maintenance, kendala, dan unit breakdown per shift'],
-    ['map', 'Historical Maintenance & BD', 'Riwayat per Km dan per unit di sepanjang Km 0–78'],
-    ['dash', 'Dashboard & Rekap', 'Ringkasan untuk akun yang diizinkan, ekspor Excel']];
+  const feats = [['pencil', 'Laporan harian tiga sub section', 'Produksi hauling RTP, road maintenance, dan port per shift'],
+    ['layers', 'Daily Operation Plan & LPH', 'Rencana dibandingkan dengan laporan, unduh Excel dan PDF'],
+    ['map', 'Historical Maintenance & BD', 'Riwayat per Km dan per unit di sepanjang Km 0–78']];
   $('#app').innerHTML = '<div class="auth">' +
-    '<section class="auth-brand"><div><div class="top"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><div class="nm"><b>RAMS</b><span>Road Activity &amp; Maintenance System</span></div></div>' +
-    '<div class="brand-mid"><span class="eyebrow">' + ic('shield', 's16') + ' Produksi Hauling · Road Maintenance</span>' +
+    '<section class="auth-brand"><div><div class="top"><span class="logo-plate"><img src="img/logo.png" alt="AlamTri Geo"></span><div class="nm"><b>' + APP_NAMA + '</b><span>' + APP_PANJANG + '</span></div></div>' +
+    '<div class="brand-mid"><span class="eyebrow">' + ic('shield', 's16') + ' Produksi Hauling · RTP · Road Maintenance · Port</span>' +
     '<ul class="feats">' + feats.map(f => '<li><span class="fi">' + ic(f[0]) + '</span><span><b>' + f[1] + '</b><span>' + f[2] + '</span></span></li>').join('') + '</ul></div></div></section>' +
     '<section class="auth-form"><div class="box">' +
     '<div class="srv" id="srv" aria-live="polite"><span><i class="d"></i><span id="srvTx">Memeriksa server…</span></span><span class="v">V' + esc(String(window.APP_VER || '1.0.0').replace(/\.0$/, '')) + '</span></div>' +
-    '<h2>Masuk ke RAMS</h2><p class="lead">Gunakan username dan PIN dari Admin. Akun karyawan memakai NRP sebagai username dan PIN awal; PIN bisa diganti kapan saja lewat menu Akun.</p>' +
+    '<h2>Masuk ke ' + APP_NAMA + '</h2><p class="lead">Gunakan username dan PIN dari Admin. Akun karyawan memakai NRP sebagai username dan PIN awal; PIN bisa diganti kapan saja lewat menu Akun.</p>' +
     '<section class="card"><form id="fLogin" class="stack" novalidate>' +
     '<label class="field"><span class="lbl-row"><span>Username</span><small>Wajib diisi</small></span><span class="ic-in">' + ic('user') + '<input class="in" id="lUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="NRP atau username" required></span></label>' +
     '<label class="field"><span class="lbl-row"><span>PIN</span><small>Minimal 6 karakter</small></span><div class="pin-wrap ic-in">' + ic('lock') + '<input class="in" id="lPin" type="password" autocomplete="current-password" placeholder="Masukkan PIN" required><button type="button" class="icon-btn" id="tPin" aria-label="Tampilkan PIN">' + ic('eye') + '</button></div></label>' +
     '<div id="lErr" class="banner err' + (msg ? '' : ' hidden') + '" role="alert">' + ic('alert') + '<span>' + esc(msg || '') + '</span></div>' +
     '<button class="btn btn-primary btn-lg" id="lBtn" type="submit">Masuk</button></form></section>' +
     '<ul class="auth-notes"><li>' + ic('lock') + '<span><b>Keamanan:</b> akun terkunci sementara setelah beberapa kali salah PIN. Sesi login berlaku ' + esc(String(LS.get('sesiJam') || 12)) + ' jam.</span></li>' +
-    '<li>' + ic('user') + '<span>Lupa PIN atau akun terkunci? Hubungi <b>Admin RAMS</b>. Pendaftaran pengguna hanya lewat Admin.</span></li></ul>' +
+    '<li>' + ic('user') + '<span>Lupa PIN atau akun terkunci? Hubungi <b>Admin ' + APP_NAMA + '</b>. Pendaftaran pengguna hanya lewat Admin.</span></li></ul>' +
     '</div></section></div>';
   // Cek server sekaligus "membangunkan" Apps Script agar login pertama lebih cepat
   (async () => {
@@ -443,7 +446,7 @@ function userMenu() {
     '<button class="btn btn-sec btn-block" data-u="sync">' + ic('refresh') + ' Muat ulang data</button>' +
     '<a class="btn btn-sec btn-block" href="#/panduan" data-u="guide">' + ic('book') + ' Panduan</a>' +
     '<button class="btn btn-danger btn-block" data-act="logout">' + ic('logout') + ' Keluar</button></div>' +
-    '<p class="cap" style="text-align:center;margin:16px 0 0">RAMS v' + esc(window.APP_VER || '1') + ' · Sesi berlaku sampai ' + fWaktu(s.exp) + '</p>', { label: 'Akun' });
+    '<p class="cap" style="text-align:center;margin:16px 0 0">' + APP_NAMA + ' v' + esc(window.APP_VER || '1') + ' · Sesi berlaku sampai ' + fWaktu(s.exp) + '</p>', { label: 'Akun' });
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-u]'); if (!b) return;
     if (b.dataset.u === 'guide') { closeSheet(); return; }
@@ -471,6 +474,10 @@ const Outbox = {
       for (const it of items) {
         if (it.status === 'error' || (it.user && it.user !== ss.user.username)) continue; // milik pengguna lain: dikirim saat ia masuk
         try {
+          if (!it.id && (it.type === 'sub' || it.type === 'subupd')) { // V1.6: laporan RTP / Port
+            const r = await api(it.type === 'sub' ? 'sub.lap.save' : 'sub.lap.update', it.payload, { timeout: 45000 }); it.id = r.id; SubUI.mineUpsert(r.row); await this.patch(it);
+            toast((it.type === 'sub' ? 'Laporan ' : 'Perubahan ') + r.id + ' tersimpan.' + (it.photos.length ? ' Mengunggah foto...' : ''));
+          }
           if (!it.id && it.type === 'lph') { it.id = (await api('lph.save', it.payload, { timeout: 45000 })).id; await this.patch(it); } // V1.5: hasil LPH yang diisi saat offline
           if (!it.id) {
             const r = it.type === 'update' ? await api('lap.update', it.payload, { timeout: 45000 }) : await api('lap.save', it.payload, { timeout: 45000 });
@@ -484,9 +491,10 @@ const Outbox = {
           for (const p of it.photos) {
             if (p.done) continue;
             try {
-              const r = await api(it.type === 'lph' ? 'lph.foto' : 'foto.upload', { id: it.id, data: p.data, idKlienFoto: p.k, ket: p.ket || '' }, { timeout: 60000 });
+              const r = await api(it.type === 'lph' ? 'lph.foto' : 'foto.upload', { id: it.id, data: p.data, idKlienFoto: p.k, ket: p.ket || '', src: p.src || '' }, { timeout: 60000 });
               p.done = true; p.data = null;
               if (r.row) mineUpsert(r.row);
+              if (r.sub) SubUI.mineUpsert(r.sub);
             } catch (e) {
               if (e.code === 'NET' || e.code === 'SIBUK' || e.code === 'ERR') throw e;
               p.done = true; p.data = null; toast('Foto tidak terunggah: ' + e.message, 'err');
@@ -496,7 +504,7 @@ const Outbox = {
           await this.remove(it.k);
           this.lastOk = Date.now();
           if (App.route === 'mine') viewMine();
-          DopUI.segarkan();
+          DopUI.segarkan(); SubUI.segarkan();
         } catch (e) {
           if (e.code === 'NET' || e.code === 'SIBUK' || e.code === 'ERR' || e.code === 'CONFIG') { again = true; break; }
           if (e.code === 'SESI') break;
@@ -558,7 +566,7 @@ async function syncSheet() {
     const fix = e.target.closest('[data-fix]'), drop = e.target.closest('[data-drop]');
     if (e.target.closest('[data-retry]')) { const all = await Outbox.list(); all.forEach(x => { if (x.status === 'error' && x.id) x.status = 'pending'; }); await Outbox.save(all); closeSheet(); Outbox.kick(); }
     if (drop && await confirmSheet('Hapus dari antrean?', 'Laporan ini tidak akan dikirim dan isiannya hilang.', 'Hapus', true)) { await Outbox.remove(drop.dataset.drop); syncSheet(); }
-    if (fix) { const it = (await Outbox.list()).find(x => x.k === fix.dataset.fix); closeSheet(); await Outbox.remove(it.k); Form.loadFrom(it); go('input'); }
+    if (fix) { const it = (await Outbox.list()).find(x => x.k === fix.dataset.fix); closeSheet(); await Outbox.remove(it.k); if (/^sub/.test(it.type)) await SubUI.perbaiki(it); else Form.loadFrom(it); go('input'); }
   });
 }
 
@@ -641,6 +649,7 @@ function inputTabs(aktif, edit) {
     '<button type="button" class="' + (t[0] === 'BD' ? 'bd' : t[0] === 'AIR' ? 'air' : t[0] === 'GRAVEL' ? 'grv' : '') + '" data-jenis="' + t[0] + '" aria-pressed="' + (aktif === t[0]) + '"' + (edit && aktif !== t[0] ? ' disabled' : '') + '>' + tile(t[1], t[2], aktif === t[0] ? 'solid' : 'soft', 'md') + '<span><b>' + t[3] + '</b><small>' + t[4] + '</small></span></button>').join('') + '</div>';
 }
 async function viewInput(params) {
+  if (!params.edit && SubUI.kini('input') !== 'RM') return SubUI.input({}); if (params.edit && SubUI.idSub(params.edit)) return SubUI.input(params); // V1.6: RTP & Port
   if (!Form.F) { await Form.load(); if (App.route !== 'input') return; } // V1.3: jangan menimpa menu lain yang dibuka selama draf dimuat
   if (LS.get('inTab') === 'AIR' && !params.edit && window.AirUI) { AirUI.input(); return; }
   if (LS.get('inTab') === 'GRAVEL' && !params.edit && window.GravelUI) { GravelUI.input(); return; }
@@ -701,7 +710,7 @@ async function viewInput(params) {
       '<button type="button" class="btn btn-dash" id="addKend" style="margin-top:12px">' + ic('plus') + ' Tambah kendala</button></section>') +
     // 5 Foto & keterangan
     '<section class="card" id="secFoto"><div class="card-h"><h2 class="t-md">Foto &amp; Keterangan</h2></div>' +
-    '<label class="btn btn-dash" id="addFoto" style="min-height:56px">' + ic('camera') + ' <span id="fotoLbl"></span><input type="file" accept="image/*" capture="environment" class="sr" id="fotoIn"></label>' +
+    fotoTombol() + '<p class="cap ft-n" id="fotoLbl"></p>' +
     '<div class="thumbs" id="thumbs" style="margin:12px 0"></div>' +
     '<label class="field"><div class="row between"><span class="l-md">Keterangan</span><span class="cap num" id="ketCount"></span></div><textarea class="in" name="keterangan" maxlength="500" rows="3" placeholder="' + (isBd ? 'Catatan tambahan, mis. menunggu mekanik / suku cadang.' : 'Uraian singkat pekerjaan, kondisi jalan, dsb.') + '">' + esc(F.keterangan) + '</textarea><div data-err="keterangan"></div></label></section>' +
     '</div></div>' +
@@ -973,20 +982,12 @@ async function viewInput(params) {
   // foto
   function renderFoto() {
     const max = setNum('MAKS_FOTO', 3), used = F.photos.length + F.fotoLama.length;
-    $('#fotoLbl').textContent = used >= max ? 'Batas ' + max + ' foto tercapai' : 'Tambah foto (' + used + ' dari ' + max + ')';
-    $('#addFoto').style.opacity = used >= max ? .55 : 1; $('#fotoIn').disabled = used >= max;
+    $('#fotoLbl').textContent = used >= max ? 'Batas ' + max + ' foto tercapai' : used + ' dari ' + max + ' foto'; fotoSisa($('#secFoto'), max - used);
     $('#thumbs').innerHTML = F.fotoLama.map((p, i) => '<div class="thumb" data-lama="' + i + '"><img alt="Foto tersimpan ' + (i + 1) + '" data-fid="' + esc(p.id) + '"><button type="button" class="x" aria-label="Hapus foto tersimpan ' + (i + 1) + '">' + ic('x', 's16') + '</button></div>').join('') +
-      F.photos.map((p, i) => '<div class="thumb" data-baru="' + i + '"><img src="' + p.data + '" alt="Foto baru ' + (i + 1) + '"><button type="button" class="x" aria-label="Hapus foto baru ' + (i + 1) + '">' + ic('x', 's16') + '</button></div>').join('');
+      F.photos.map((p, i) => '<div class="thumb' + (p.lama ? ' lama' : '') + '" data-baru="' + i + '"' + (p.src ? ' title="' + esc(fotoAsal(p.src)) + '"' : '') + '><img src="' + p.data + '" alt="Foto baru ' + (i + 1) + '"><button type="button" class="x" aria-label="Hapus foto baru ' + (i + 1) + '">' + ic('x', 's16') + '</button></div>').join('');
     $$('#thumbs img[data-fid]').forEach(im => fotoCached(im.dataset.fid).then(u => { im.src = u; }).catch(() => { }));
   }
-  $('#fotoIn').onchange = async e => {
-    const file = e.target.files[0]; e.target.value = '';
-    if (!file) return;
-    try {
-      const data = await compressImage(file, 1280, Math.min(setNum('MAKS_FOTO_KB', 700), 650));
-      F.photos.push({ k: uuid(), data }); renderFoto(); upd();
-    } catch (ex) { toast('Foto tidak dapat diproses. Coba foto lain.', 'err'); }
-  };
+  pasangFoto($('#secFoto'), { sisa: () => setNum('MAKS_FOTO', 3) - F.photos.length - F.fotoLama.length, tgl: () => F.tanggal, tambah: p => { F.photos.push(p); renderFoto(); upd(); } }); // V1.6: kamera & galeri
   $('#thumbs').onclick = async e => {
     const x = e.target.closest('.x'); if (!x) return;
     const t = x.closest('.thumb');
@@ -1067,7 +1068,7 @@ async function viewInput(params) {
     if (isBd) payload.jenisLap = 'BD'; else { payload.refDop = F.refDop || ''; if (!(F.editId && F.bdCek)) payload.bdSkip = (F.bdSkip || []).filter(u => payload.units.some(x => x.no === u)); } // V1.5.4: unit yang kendala BD otomatisnya sengaja dihapus
     if (F.lokMode === 'LAIN') { payload.lokasiLain = String(F.lokasiLain).trim().replace(/\s+/g, ' '); payload.kmAwal = payload.mAwal = payload.kmAkhir = payload.mAkhir = ''; } // V1.3: juga laporan harian
     if (F.editId) payload.id = F.editId;
-    const item = { k: F.idKlien, type: F.editId ? 'update' : 'save', payload, photos: F.photos.map(p => ({ k: p.k, data: p.data })), status: 'pending', created: Date.now(), id: null };
+    const item = { k: F.idKlien, type: F.editId ? 'update' : 'save', payload, photos: F.photos.map(p => ({ k: p.k, data: p.data, src: p.src || '' })), status: 'pending', created: Date.now(), id: null };
     if (F.editId) item.editOf = F.editId;
     const wasEdit = !!F.editId;
     await Outbox.add(item);
@@ -1107,9 +1108,10 @@ function lapCardBody(r, opt) {
 }
 
 async function viewMine() {
+  if (SubUI.kini('mine') !== 'RM') return SubUI.mine(); // V1.6
   const s = Session.get();
   const m = mineGet();
-  const box = await Outbox.list();
+  const box = (await Outbox.list()).filter(x => !/^sub/.test(x.type)); // laporan RTP/Port tampil di sub section-nya
   if (App.route !== 'mine') return; // V1.3: pengguna sudah pindah menu selama antrean dibaca — jangan menimpa halaman baru
   const editJam = m.editJam || setNum('EDIT_JAM', 24);
   const pend = box.map(it => {
@@ -1206,7 +1208,7 @@ async function showDetail(r, opt) {
       '<h3 class="l-md c-primary" style="margin:8px 0 0">Keterangan</h3><p class="b-md" style="margin:0;white-space:pre-line">' + (d.row[DS.ket] ? esc(d.row[DS.ket]) : '<span class="muted">—</span>') + '</p>' +
       (d.alasanBatal ? '<p class="b-md" style="margin:0"><b>Alasan batal:</b> ' + esc(d.alasanBatal) + '</p>' : '') +
       (d.diubahOleh ? '<p class="cap" style="margin:0">Terakhir diubah ' + fWaktu(d.diubahPada) + ' oleh ' + esc(nameOf(d.diubahOleh)) + '</p>' : '') +
-      (d.foto.length ? '<h3 class="l-md c-primary" style="margin:8px 0 0">Foto (' + d.foto.length + ')</h3>' + d.foto.map((f, i) => '<button class="btn btn-sec btn-block" data-d="foto" data-id="' + esc(f.id) + '">' + ic('image') + ' Lihat foto ' + (i + 1) + '</button><div class="hidden"></div>').join('') : '') +
+      (d.foto.length ? '<h3 class="l-md c-primary" style="margin:8px 0 0">Foto (' + d.foto.length + ')</h3>' + d.foto.map((f, i) => '<button class="btn btn-sec btn-block" data-d="foto" data-id="' + esc(f.id) + '">' + ic('image') + ' Lihat foto ' + (i + 1) + (f.src ? ' <small class="cap">' + esc(fotoAsal(f.src)) + '</small>' : '') + '</button><div class="hidden"></div>').join('') : '') +
       (opt.actions || '') +
       '<button class="btn btn-primary btn-block" data-d="close" style="margin-top:8px">Tutup</button></div>';
   } catch (e) { if ($('#dBody')) $('#dBody').innerHTML = '<div class="ferr">' + esc(e.message) + '</div>'; }
@@ -1380,7 +1382,7 @@ function drawBd(d) {
   });
   // PA selalu dari SEMUA catatan BD unit itu, tidak ikut filter komponen / status / pencarian
   const semua = {}, saring = !!(V.komp || V.st || V.q.trim());
-  // Sebelum laporan pertama RAMS, unit tanpa catatan BD tidak bisa dianggap 100% siap
+  // Sebelum laporan pertama di aplikasi, unit tanpa catatan BD tidak bisa dianggap 100% siap
   const pra = !d.awal || V.sampai < d.awal;
   d.rows.concat(d.lintas || []).forEach(r => (semua[r[BD.unit]] = semua[r[BD.unit]] || []).push(r));
   const units = Object.values(per);
@@ -1414,7 +1416,7 @@ function drawBd(d) {
     (u.h.pa == null ? '' : '<span class="m num">' + (u.hS ? 'Henti ' : 'BD ') + jam(u.h.bd) + ' dari ' + jam(u.h.total) + ' j</span>');
   const ujung = w => fJamTgl(w[0][0]) + ' – ' + (w[w.length - 1][1] >= Date.now() + (window.CLOCK_OFF || 0) - 6e4 ? 'sekarang' : fJamTgl(w[w.length - 1][1]));
   const paKet = !adaPa ? '' : '<div class="bd-ket"><p>' + (!win.length ? 'PA belum bisa dihitung: hari operasi baru mulai pukul 06:00.' : '<b>PA = (jam periode − jam BD − jam servis) ÷ jam periode.</b> Periode ' + ujung(win) + '.') + '</p>' +
-    (d.awal && d.awal > V.dari ? '<p class="awas">Laporan pertama di RAMS tanggal ' + fTgl(d.awal) + '. Sebelum itu hanya BD dan servis yang diinput susulan yang terhitung, jadi PA bisa terlalu tinggi.</p>' : '') +
+    (d.awal && d.awal > V.dari ? '<p class="awas">Laporan pertama di aplikasi tanggal ' + fTgl(d.awal) + '. Sebelum itu hanya BD dan servis yang diinput susulan yang terhitung, jadi PA bisa terlalu tinggi.</p>' : '') +
     (V.pa === 'S1' && !wtSaja ? '<p>06–18 = hanya jam 06:00–18:00 tiap hari. Water Truck tetap 24 jam.</p>' : '') +
     (saring ? '<p>PA memakai semua catatan BD dan servis unit, tidak ikut filter komponen, status, dan pencarian.</p>' : '') +
     (Object.values(semua).some(l => l.some(r => r[BD.b] && r[BD.pa] > r[BD.b])) ? '<p>Jeda antara dua laporan shift yang mencatat unit masih BD (paling lama 24 jam) ikut dihitung sebagai BD.</p>' : '') +
@@ -1578,7 +1580,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
       const sibuk = () => (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || $('#sheet');
       const muat = () => { if (App.swReload) return; App.swReload = true; location.reload(); };
       if (!sibuk()) { muat(); return; }
-      toast('Versi baru RAMS siap — dipasang setelah Anda selesai mengisi.', 'info', 6000);
+      toast('Versi baru ' + APP_NAMA + ' siap — dipasang setelah Anda selesai mengisi.', 'info', 6000);
       const t = setInterval(() => { if (!sibuk()) { clearInterval(t); muat(); } }, 15000);
     });
     setInterval(() => { if (navigator.onLine) reg.update().catch(() => { }); }, 30 * 60000);

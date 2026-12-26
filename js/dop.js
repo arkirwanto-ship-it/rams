@@ -1,4 +1,4 @@
-/* RAMS V1.5 — Daily Operation Plan (DOP) & Laporan Pekerjaan Harian (LPH).
+/* HARPA (dulu RAMS) V1.5 — Daily Operation Plan (DOP) & Laporan Pekerjaan Harian (LPH).
    DopUI.plan()  = menu Daily Plan (tempel teks WA → pratinjau → simpan)
    DopUI.lph()   = menu LPH (dirakit dari Laporan Harian yang cocok dengan job DOP)
    DopUI.pilihRencana(F) = kartu "Rencana hari ini" di form Laporan Harian */
@@ -33,7 +33,7 @@ window.DopUI = (() => {
     return '<section class="card fbar dp-bar" data-fb="1" aria-label="Tanggal"><div class="dp-nav"><button type="button" class="dp-ar" data-geser="-1" aria-label="Hari sebelumnya">' + ic('chevl') + '</button>' +
       '<label class="dp-tgl"><span class="sr">Tanggal</span><input type="date" class="dp-date" value="' + S.tgl + '"' + (opt.maks ? ' max="' + opt.maks + '"' : '') + ' aria-label="Pilih tanggal"><b>' + hariNama(S.tgl) + '</b><span class="num">' + fTgl(S.tgl) + '</span></label>' +
       '<button type="button" class="dp-ar" data-geser="1" aria-label="Hari berikutnya"' + (opt.maks && S.tgl >= opt.maks ? ' disabled' : '') + '>' + ic('chevr') + '</button></div>' +
-      '<div class="seg" role="group" aria-label="Pilih cepat">' + q + '</div><div class="seg" role="group" aria-label="Shift">' + M('SHIFT').map(s => '<button type="button" data-shift="' + esc(s.k) + '" aria-pressed="' + (S.shift === s.k) + '">' + esc(s.k) + '</button>').join('') + '</div></section>';
+      '<div class="seg" role="group" aria-label="Pilih cepat">' + q + '</div>' + (opt.tanpaShift ? '' : '<div class="seg" role="group" aria-label="Shift">' + M('SHIFT').map(s => '<button type="button" data-shift="' + esc(s.k) + '" aria-pressed="' + (S.shift === s.k) + '">' + esc(s.k) + '</button>').join('') + '</div>') + '</section>';
   }
   function pasangBilah(page, S, ganti) {
     const b = $('.dp-bar', page); if (!b) return;
@@ -352,7 +352,7 @@ window.DopUI = (() => {
       '<label class="field" data-iss><span>Penyebab <b class="req">*</b></span><select class="in" name="issue"><option value="">Pilih penyebab</option>' + ISSUE().map(i => '<option' + (i === (j.issue || (j.bdl && j.bdl.length ? 'Delay BD' : '')) ? ' selected' : '') + '>' + esc(i) + '</option>').join('') + '</select></label>' +
       '<label class="field"><span>Catatan</span><textarea class="in" name="catatan" rows="3" maxlength="500" placeholder="' + (wtf ? 'Kondisi papan, meter, atau pompa' : 'Kondisi lapangan, tindak lanjut') + '">' + esc(j.catLph) + '</textarea></label>' +
       (!wtf && (j.laporan.length || luar.length) ? '<details class="lp-taut"' + (j.status === 'CEK' ? ' open' : '') + '><summary>Laporan Harian yang dipakai (' + j.laporan.length + ')</summary><div class="stack sm">' + j.laporan.concat(luar).map(l => '<label><input type="checkbox" name="taut" value="' + esc(l.id) + '"' + (j.laporan.indexOf(l) >= 0 ? ' checked' : '') + '><span><b class="num">' + (l.lok ? esc(l.lok) : 'STA ' + staR(l.min, l.max)) + '</b> ' + esc(l.unit) + ' · ' + esc(nameOf(l.gl)) + '</span></label>').join('') + '</div></details>' : '') +
-      '<div><div class="thumbs" data-th></div><label class="btn btn-dash btn-block" data-fb>' + ic('camera') + ' <span></span><input type="file" accept="image/*" capture="environment" class="sr"></label></div>' +
+      '<div data-fb><div class="thumbs" data-th></div>' + fotoTombol() + '<p class="cap ft-n"></p></div>' +
       '<div class="err"></div><div class="grid2"><button type="button" class="btn btn-sec" data-x>Batal</button><button class="btn btn-primary">Simpan</button></div></form>', { label: 'Hasil pekerjaan', sticky: true });
     const f = $('form', el), er = m => { $('.err', el).innerHTML = m ? '<div class="ferr">' + esc(m) + '</div>' : ''; };
     const setSt = s => { status = s; $$('[data-st]', el).forEach(b => { b.setAttribute('aria-pressed', b.dataset.st === s); b.setAttribute('aria-checked', b.dataset.st === s); }); $('[data-iss]', el).hidden = s !== 'SBG' && s !== 'TDK'; };
@@ -361,10 +361,10 @@ window.DopUI = (() => {
       $('[data-th]', el).innerHTML = fotoLama.map((p, i) => '<div class="thumb"><img data-fid="' + esc(p.id) + '" alt="' + esc(p.ket || 'Foto tersimpan') + '"><button type="button" class="x" data-hl="' + i + '" aria-label="Hapus foto">' + ic('x', 's16') + '</button></div>').join('') +
         fotoBaru.map((p, i) => '<div class="lp-fb"><div class="thumb"><img src="' + p.data + '" alt="Foto baru"><button type="button" class="x" data-hb="' + i + '" aria-label="Hapus foto">' + ic('x', 's16') + '</button></div>' + (wtf ? '<select class="in" data-kt="' + i + '" aria-label="Waterfill di foto">' + j.unit.map(w => '<option value="' + esc(w) + '"' + (w === p.ket ? ' selected' : '') + '>WTF ' + esc(wfAngka(w)) + '</option>').join('') + '</select>' : '') + '</div>').join('');
       $$('img[data-fid]', el).forEach(im => fotoCached(im.dataset.fid).then(u => { im.src = u; }).catch(() => { }));
-      const n = fotoLama.length + fotoBaru.length, l = $('[data-fb]', el); $('span', l).textContent = n >= maks ? 'Batas ' + maks + ' foto tercapai' : 'Tambah foto (' + n + ' dari ' + maks + ')'; $('input', l).disabled = n >= maks; l.style.opacity = n >= maks ? .55 : 1;
+      const n = fotoLama.length + fotoBaru.length, l = $('[data-fb]', el); $('.ft-n', l).textContent = n >= maks ? 'Batas ' + maks + ' foto tercapai' : n + ' dari ' + maks + ' foto'; fotoSisa(l, maks - n);
     };
     gFoto();
-    $('[data-fb] input', el).onchange = async e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try { const data = await compressImage(file, 1280, Math.min(setNum('MAKS_FOTO_KB', 700), 650)); const pakai = fotoLama.concat(fotoBaru).map(x => x.ket); fotoBaru.push({ k: uuid(), data, ket: wtf ? j.unit.find(w => pakai.indexOf(w) < 0) || j.unit[0] : '' }); gFoto(); } catch (x) { toast('Foto tidak dapat diproses. Coba foto lain.', 'err'); } };
+    pasangFoto($('[data-fb]', el), { sisa: () => maks - fotoLama.length - fotoBaru.length, tgl: () => j.airTgl || j.tgl, tambah: p => { const pakai = fotoLama.concat(fotoBaru).map(x => x.ket); fotoBaru.push(Object.assign(p, { ket: wtf ? j.unit.find(w => pakai.indexOf(w) < 0) || j.unit[0] : '' })); gFoto(); } });
     el.addEventListener('change', e => { if (e.target.dataset.kt != null) fotoBaru[+e.target.dataset.kt].ket = e.target.value; });
     const ang = s => { const t = String(s || '').trim().replace(',', '.'); return t === '' ? null : /^\d+(\.\d{1,2})?$/.test(t) ? +t : NaN; };
     f.addEventListener('input', e => { const s = e.target.closest('[data-air]'); if (!s) return; const i = s.dataset.air, a = ang(f['a' + i].value), b = ang(f['b' + i].value), v = $('[data-v]', s); if (b == null) return; v.textContent = a == null || isNaN(a) || isNaN(b) ? 'Isi angka, maksimal 2 desimal' : b < a ? 'HM akhir lebih kecil dari HM awal' : 'Volume ' + fM3(b - a, 2); v.style.color = b >= a ? '' : 'var(--error)'; });
@@ -390,7 +390,7 @@ window.DopUI = (() => {
         p.tautan = Array.from(new Set(t));
       }
       const b = $('button.btn-primary', f); b.disabled = true; b.textContent = 'Menyimpan…';
-      const antre = async id => Outbox.add({ k: uuid(), type: 'lph', id, payload: Object.assign({ tanggal: j.tgl, shift: j.shift, kategori: 'Hasil LPH', lokasiLain: j.kerja }, p), photos: fotoBaru.map(x => ({ k: x.k, data: x.data, ket: x.ket })), status: 'pending', created: Date.now() });
+      const antre = async id => Outbox.add({ k: uuid(), type: 'lph', id, payload: Object.assign({ tanggal: j.tgl, shift: j.shift, kategori: 'Hasil LPH', lokasiLain: j.kerja }, p), photos: fotoBaru.map(x => ({ k: x.k, data: x.data, ket: x.ket, src: x.src || '' })), status: 'pending', created: Date.now() });
       try { await api('lph.save', p, { timeout: 45000 }); if (fotoBaru.length) await antre(j.id); closeSheet(); toast('Hasil pekerjaan tersimpan.' + (fotoBaru.length ? ' Mengunggah foto…' : ''), 'ok'); if (p.air.length) { Air.cache = {}; } muatLph(true); }
       catch (x) {
         if (x.code === 'NET') { await antre(null); closeSheet(); toast('Tidak ada sinyal. Disimpan di perangkat dan dikirim otomatis.', 'warn', 5000); return; }
@@ -490,5 +490,5 @@ window.DopUI = (() => {
     const im = await new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = url; }), s = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
     c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { url: c.toDataURL('image/jpeg', .72), w: c.width, h: c.height };
   }
-  return { plan, lph, segarkan: () => { if (App.route === 'lph') muatLph(true); }, pilihRencana, pasangRencana, _P: P, _L: L };
+  return { plan, lph, segarkan: () => { if (App.route === 'lph') muatLph(true); }, pilihRencana, pasangRencana, _P: P, _L: L, alat: { bilah, pasangBilah, kosong, salin, kecilkan, loadDok, Kas } }; // alat: dipakai js/sub.js (V1.6)
 })();

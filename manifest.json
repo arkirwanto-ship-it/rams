@@ -1,7 +1,7 @@
 {
-  "name": "RAMS — Road Activity & Maintenance System",
-  "short_name": "RAMS",
-  "description": "Pelaporan harian aktivitas road maintenance jalan tambang Km 0–78.",
+  "name": "HARPA — Hauling, Road & Port Activity",
+  "short_name": "HARPA",
+  "description": "Laporan harian, rencana, dan LPH produksi hauling: RTP, road maintenance, dan port.",
   "lang": "id",
   "start_url": "./index.html",
   "scope": "./",

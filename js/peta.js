@@ -1,4 +1,4 @@
-/* RAMS V1.5.2 — peta.js: peta rute Tuhup–CHPP di dalam bingkai (geser, zoom) + ikon unit dari rencana kerja hari ini.
+/* HARPA (dulu RAMS) V1.5.2 — peta.js: peta rute Tuhup–CHPP di dalam bingkai (geser, zoom) + ikon unit dari rencana kerja hari ini.
    Peta.pasang(el, kunci, opt)  membuat atau memperbarui peta di dalam el. kunci: 'km' (Historical Maintenance) | 'sta' (Input);
      posisi & zoom terakhir diingat per kunci. opt: { mark: [sta1, sta2], markTeks, heat: [79 angka], area, tgl, onKm(km) }
    Peta.ulang()                 menggambar ulang semua peta yang sedang tampil (rencana atau data berubah).

@@ -1,4 +1,4 @@
-/* RAMS — review.js (dimuat untuk Unit Head, Section Head & Admin): dataset lokal, Dashboard, Rekap, Pengaturan (admin).
+/* HARPA (dulu RAMS) — review.js (dimuat untuk Unit Head, Section Head & Admin): dataset lokal, Dashboard, Rekap, Pengaturan (admin).
    Semua filter, grafik, pencarian, dan paging dihitung di perangkat → instan tanpa panggilan server. */
 'use strict';
 
@@ -344,7 +344,7 @@ const Review = (() => {
     $('#rReset').onclick = () => { const w = periodeAwal('week'); Object.assign(RF, { dari: w[0], sampai: w[1], shift: '', kat: '', kmD: 0, kmS: 78, gl: '', unit: '', kend: '', batal: false, q: '', page: 1 }); rekap(); };
     $('#rQ').addEventListener('input', debounce(e => { RF.q = e.target.value; RF.page = 1; renderRekapBody(); }, 200));
     $('#rXls').onclick = exportXlsx;
-    $('#rPdf').onclick = () => { $('#rPrintHead').innerHTML = '<h2 class="h-sm">Rekap Aktivitas RAMS</h2><p class="cap">' + esc(filterSummary()) + '</p>'; RF._print = true; renderRekapBody(); setTimeout(() => { window.print(); RF._print = false; renderRekapBody(); }, 150); };
+    $('#rPdf').onclick = () => { $('#rPrintHead').innerHTML = '<h2 class="h-sm">Rekap Aktivitas HARPA</h2><p class="cap">' + esc(filterSummary()) + '</p>'; RF._print = true; renderRekapBody(); setTimeout(() => { window.print(); RF._print = false; renderRekapBody(); }, 150); };
     bindRef(renderRekapBody);
     $('#rTable').innerHTML = '<div class="sk" style="height:300px"></div>';
     renderRekapBody();
@@ -425,7 +425,7 @@ const Review = (() => {
     if (!lastRows.length) { toast('Tidak ada data untuk diekspor.', 'warn'); return; }
     if (lastRows.length > setNum('BATAS_EKSPOR', 5000)) toast('Hanya ' + fNum(setNum('BATAS_EKSPOR', 5000)) + ' baris pertama yang diekspor. Persempit filter untuk sisanya.', 'warn', 6000);
     const data = exportRows();
-    const name = 'Rekap_RAMS_' + RF.dari + '_sd_' + RF.sampai;
+    const name = 'Rekap_HARPA_' + RF.dari + '_sd_' + RF.sampai;
     try {
       if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
       const ws = XLSX.utils.json_to_sheet(data);
@@ -471,6 +471,9 @@ const Review = (() => {
     el.querySelector('[data-ok]').onclick = closeSheet;
   }
   const dashAkun = u => typeof u.dash === 'boolean' ? u.dash : dashBawaan(roleOf(u.peran)) || (u.akses || []).indexOf('DASH') >= 0; // V1.4.3
+  // V1.6: sub section per akun; tidak ada yang dicentang = semua
+  const SUBK = [['RTP', 'RTP'], ['RM', 'Road Maintenance'], ['PORT', 'Port']];
+  const subTeks = l => l && l.length ? SUBK.filter(k => l.indexOf(k[0]) >= 0).map(k => k[1]).join(', ') : 'Semua';
   async function tUsers() {
     const box = $('#aBody');
     box.innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px" id="uTitle">Tambah pengguna</h2><form id="uF" class="filters" novalidate>' +
@@ -479,17 +482,18 @@ const Review = (() => {
       '<label class="field"><span>Peran</span><select class="in" name="peran">' + ['Group Leader', 'Unit Head', 'Section Head', 'Admin'].map(p => opt(p, p)).join('') + '</select></label>' +
       '<label class="field"><span>Zona / Shift</span><input class="in" name="zona" placeholder="Shift 1 · Km 0–40"></label>' +
       '<label class="field"><span>Email (opsional)</span><input class="in" type="email" name="email" placeholder="nama@perusahaan.co.id"></label>' +
+      '<fieldset class="u-sub"><legend>Sub section untuk input</legend>' + SUBK.map(k => '<label class="check"><input type="checkbox" name="sub" value="' + k[0] + '"> ' + k[1] + '</label>').join('') + '<span class="cap">Kosong = semua</span></fieldset>' +
       '<label class="check"><input type="checkbox" name="aktif" checked> Aktif</label>' +
       '<label class="check" id="uDashW" title="Bisa diatur untuk setiap akun — peran tidak berubah"><input type="checkbox" name="dash"> Boleh membuka Dashboard &amp; Rekap</label>' +
       '<div class="row"><button class="btn btn-primary" id="uSave">Simpan pengguna</button><button type="button" class="btn btn-ghost hidden" id="uCancel">Batal</button></div></form><div id="uErr"></div></section>' +
       '<section class="card" id="uImp"><div class="row between wrap" style="gap:8px;margin-bottom:8px"><h2 class="t-md c-primary">' + ic('user', 's16') + ' Impor akun dari tabel karyawan</h2><span class="cap">Username & PIN awal = NRP</span></div>' +
-      '<p class="b-md muted" style="margin:0 0 10px">Salin baris dari Excel (kolom <b>NO, NRP, NAMA, POSISI</b> atau <b>NRP, NAMA, POSISI</b>) lalu tempel di sini. Posisi diawali <b>SH</b> → Section Head, <b>UH</b> → Unit Head, <b>GL</b> → Group Leader. NRP yang sudah terdaftar dilewati.</p>' +
+      '<p class="b-md muted" style="margin:0 0 10px">Salin baris dari Excel (kolom <b>NO, NRP, NAMA, POSISI</b> atau <b>NRP, NAMA, POSISI</b>) lalu tempel di sini. Posisi diawali <b>SH</b> → Section Head, <b>UH</b> → Unit Head, <b>GL</b> → Group Leader. Akhiran <b>_RTP</b>, <b>_RM</b>, atau <b>PORT</b> menentukan sub section. NRP yang sudah terdaftar dilewati.</p>' +
       '<textarea class="in" id="uImpT" rows="5" placeholder="1&#9;0123456&#9;NAMA KARYAWAN&#9;GL PRODUKSI" spellcheck="false"></textarea>' +
       '<div class="row wrap" style="gap:12px;margin-top:10px"><label class="check"><input type="checkbox" id="uImpW"> Wajibkan ganti PIN saat pertama masuk</label><span style="flex:1"></span><button type="button" class="btn btn-sec" id="uImpP">' + ic('search', 's16') + ' Pratinjau</button></div>' +
       '<div id="uImpR"></div></section>' +
       '<section class="card"><div class="row between" style="margin-bottom:12px"><h2 class="t-md c-primary">Daftar pengguna</h2><button class="btn btn-sm btn-ghost" id="uRef">' + ic('refresh', 's16') + ' Muat ulang</button></div><div id="uList"><div class="sk" style="height:160px"></div></div></section>';
     const f = $('#uF'); let mode = 'baru';
-    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = u ? dashAkun(u) : dashBawaan(roleOf(f.peran.value)); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
+    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = u ? dashAkun(u) : dashBawaan(roleOf(f.peran.value)); $$('[name=sub]', f).forEach(c => { c.checked = !!(u && u.sub && u.sub.indexOf(c.value) >= 0); }); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
     // V1.4.3: izin Dashboard & Rekap untuk semua peran; ganti peran → centang mengikuti bawaan peran itu, lalu bisa diubah
     f.peran.addEventListener('change', () => { f.dash.checked = dashBawaan(roleOf(f.peran.value)); });
     $('#uCancel').onclick = () => fill(null);
@@ -497,7 +501,7 @@ const Review = (() => {
       e.preventDefault();
       const b = $('#uSave'); b.disabled = true;
       try {
-        const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked, dash: f.dash.checked });
+        const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked, dash: f.dash.checked, sub: $$('[name=sub]:checked', f).map(c => c.value) });
         if (r.username === Session.get().user.username) refreshBoot();
         if (r.pin) pinSheet(r.username, r.pin, true); else toast('Pengguna disimpan.');
         Cache.users = null; fill(null); loadUsers();
@@ -517,8 +521,8 @@ const Review = (() => {
         const r = await api('admin.users.import', { rows: impRows, dry, wajibGanti: $('#uImpW').checked });
         const n = st => r.rows.filter(x => x.status === st).length;
         const pill = x => x.status === 'baru' ? '<span class="pill ' + (dry ? 'p-info">Akan dibuat' : 'p-ok">Dibuat') + '</span>' : x.status === 'ada' ? '<span class="pill p-lock">Sudah terdaftar</span>' : '<span class="pill p-err" title="' + esc(x.pesan) + '">' + esc(x.pesan) + '</span>';
-        out.innerHTML = '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>NRP (username)</th><th>Nama</th><th>Posisi</th><th>Peran RAMS</th><th>Status</th></tr></thead><tbody>' +
-          r.rows.map(x => '<tr><td class="idtag">' + esc(x.nrp) + '</td><td>' + esc(x.nama) + '</td><td class="cap">' + esc(x.posisi) + '</td><td>' + esc(x.peran || '—') + '</td><td>' + pill(x) + '</td></tr>').join('') + '</tbody></table></div>' +
+        out.innerHTML = '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>NRP (username)</th><th>Nama</th><th>Posisi</th><th>Peran HARPA</th><th>Sub section</th><th>Status</th></tr></thead><tbody>' +
+          r.rows.map(x => '<tr><td class="idtag">' + esc(x.nrp) + '</td><td>' + esc(x.nama) + '</td><td class="cap">' + esc(x.posisi) + '</td><td>' + esc(x.peran || '—') + '</td><td>' + esc(subTeks(x.sub)) + '</td><td>' + pill(x) + '</td></tr>').join('') + '</tbody></table></div>' +
           (dry ? '<p class="cap" style="margin:8px 0">Periksa NRP yang diawali 0 (mis. 0123456) — harus tetap tampil dengan 0 di atas. ' + n('ada') + ' sudah terdaftar · ' + n('gagal') + ' perlu diperbaiki.</p>' +
             (n('baru') ? '<button type="button" class="btn btn-primary" id="uImpGo">' + ic('check', 's16') + ' Buat ' + n('baru') + ' akun</button>' : '')
             : '<div class="banner ok" style="margin-top:10px">' + ic('check') + '<span><b>' + r.dibuat + ' akun dibuat.</b> Username & PIN awal = NRP' + ($('#uImpW').checked ? '; wajib ganti PIN saat pertama masuk.' : '. Pengguna boleh tetap memakai NRP atau mengganti PIN lewat menu Akun.') + '</span></div>');
@@ -532,8 +536,8 @@ const Review = (() => {
       if (!Cache.users) { try { Cache.users = await api('admin.users.list', {}); } catch (e) { if ($('#uList')) $('#uList').innerHTML = '<div class="ferr">' + esc(e.message) + '</div>'; return; } }
       if (!$('#uList')) return;
       const us = Cache.users;
-      $('#uList').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Dashboard &amp; Rekap</th><th>Zona / Shift</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
-        us.map(u => '<tr data-u="' + esc(u.username) + '"><td class="idtag">' + esc(u.username) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(u.peran) + '</td><td><label class="sw"><input type="checkbox" role="switch" data-udash aria-label="Dashboard & Rekap untuk ' + esc(u.nama) + '"' + (dashAkun(u) ? ' checked' : '') + '><i></i><span>' + (dashAkun(u) ? 'Bisa' : 'Tidak') + '</span></label></td><td>' + esc(u.zona || '—') + '</td><td>' +
+      $('#uList').innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Sub section</th><th>Dashboard &amp; Rekap</th><th>Zona / Shift</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+        us.map(u => '<tr data-u="' + esc(u.username) + '"><td class="idtag">' + esc(u.username) + '</td><td>' + esc(u.nama) + '</td><td>' + esc(u.peran) + '</td><td>' + esc(u.peran === 'Admin' ? 'Semua' : subTeks(u.sub)) + '</td><td><label class="sw"><input type="checkbox" role="switch" data-udash aria-label="Dashboard & Rekap untuk ' + esc(u.nama) + '"' + (dashAkun(u) ? ' checked' : '') + '><i></i><span>' + (dashAkun(u) ? 'Bisa' : 'Tidak') + '</span></label></td><td>' + esc(u.zona || '—') + '</td><td>' +
           (u.aktif ? (u.terkunci ? '<span class="pill p-warn">' + ic('lock', 's16') + ' Terkunci</span>' : u.wajibGanti ? '<span class="pill p-info">Menunggu ganti PIN</span>' : '<span class="pill p-ok">Aktif</span>') : '<span class="pill p-lock">Nonaktif</span>') +
           '</td><td><div class="row"><button class="btn btn-sm btn-sec" data-ua="edit">Ubah</button><button class="btn btn-sm btn-sec" data-ua="pin">' + ic('key', 's16') + ' Reset PIN</button></div></td></tr>').join('') + '</tbody></table></div>';
       $('#uList').onchange = async e => {
@@ -561,14 +565,16 @@ const Review = (() => {
     loadUsers();
   }
   function tMaster() {
-    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift'], ['WATERFILL', 'Waterfill & pagu harian', 'Nama waterfill'], ['GRAVEL_AREA', 'Area stock gravel', 'Nama area'], ['GRAVEL_MATERIAL', 'Material gravel', 'Kode material'], ['GRAVEL_TITIK', 'Area di luar jalan (laporan harian, Laporan BD, gravel)', 'Nama area']];
+    const J = [['UNIT', 'Unit alat berat', 'No. unit'], ['TIPE_UNIT', 'Tipe unit', 'Tipe'], ['KATEGORI', 'Kategori aktivitas', 'Kategori'], ['KENDALA', 'Jenis kendala', 'Jenis'], ['KOMPONEN_BD', 'Komponen breakdown', 'Komponen'], ['SHIFT', 'Shift', 'Kode shift'], ['WATERFILL', 'Waterfill & pagu harian', 'Nama waterfill'], ['GRAVEL_AREA', 'Area stock gravel', 'Nama area'], ['GRAVEL_MATERIAL', 'Material gravel', 'Kode material'], ['GRAVEL_TITIK', 'Area di luar jalan (laporan harian, Laporan BD, gravel)', 'Nama area'], ['RTP_AREA', 'RTP: area', 'Nama area'], ['RTP_KEGIATAN', 'RTP: kegiatan bawaan', 'Kegiatan']];
+    const kmG = g => { const p = String(g).split('-').map(Number); return p.length === 2 && isFinite(p[0]) && isFinite(p[1]) ? 'Km ' + fNum(p[0] / 1000, p[0] % 1000 ? 1 : 0) + ' – ' + fNum(p[1] / 1000, p[1] % 1000 ? 1 : 0) : g; };
     const all = App.boot.master;
     $('#aBody').innerHTML = '<div class="banner info">' + ic('alert') + '<span>Item yang sudah dipakai tidak dihapus, melainkan dinonaktifkan agar laporan lama tetap utuh. Item nonaktif tidak muncul di form input.</span></div>' +
       '<div class="charts2 eq">' + J.map(j => '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">' + j[1] + '</h2>' +
-        '<div class="stack sm">' + all.filter(m => m.j === j[0]).map(m => '<div class="sub" style="flex-direction:row;align-items:center;justify-content:space-between"><span><b>' + esc(m.k) + '</b>' + (m.l !== m.k ? ' · ' + esc(m.l) : '') + (m.g ? ' <span class="cap">(' + (m.j === 'WATERFILL' ? 'pagu ' + fNum(+m.g) + ' m³/hari' : esc(m.g)) + ')</span>' : '') + '</span>' +
+        '<div class="stack sm">' + all.filter(m => m.j === j[0]).map(m => '<div class="sub" style="flex-direction:row;align-items:center;justify-content:space-between"><span><b>' + esc(m.k) + '</b>' + (m.l !== m.k ? ' · ' + esc(m.l) : '') + (m.g ? ' <span class="cap">(' + (m.j === 'WATERFILL' ? 'pagu ' + fNum(+m.g) + ' m³/hari' : m.j === 'RTP_AREA' ? kmG(m.g) : esc(m.g)) + ')</span>' : '') + '</span>' +
           '<button class="btn btn-sm ' + (m.a ? 'btn-sec' : 'btn-ghost') + '" data-tog="' + esc(j[0]) + '|' + esc(m.k) + '">' + (m.a ? '<span class="pill p-ok">Aktif</span> Nonaktifkan' : '<span class="pill p-lock">Nonaktif</span> Aktifkan') + '</button></div>').join('') + '</div>' +
         '<form class="row wrap" data-add="' + j[0] + '" style="margin-top:12px;align-items:flex-end">' +
-        '<label class="field" style="flex:1 1 120px"><span>' + j[2] + '</span><input class="in" name="kode" required maxlength="60"' + (j[0] === 'WATERFILL' ? ' list="wfList" placeholder="Waterfill Km 35"><datalist id="wfList">' + all.filter(m => m.j === 'WATERFILL').map(m => '<option value="' + esc(m.k) + '">').join('') + '</datalist' : '') + '></label>' +
+        (j[0] === 'RTP_KEGIATAN' ? '<label class="field" style="flex:1 1 130px"><span>Area</span><select class="in" name="grup" required>' + M('RTP_AREA').map(a => opt(a.k, a.k)).join('') + '</select></label><label class="field" style="flex:1 1 100%"><span>Kegiatan</span><textarea class="in" name="label" rows="2" maxlength="300" required></textarea></label>' : '<label class="field" style="flex:1 1 120px"><span>' + j[2] + '</span><input class="in" name="kode" required maxlength="60"' + (j[0] === 'WATERFILL' ? ' list="wfList" placeholder="Waterfill Km 35"><datalist id="wfList">' + all.filter(m => m.j === 'WATERFILL').map(m => '<option value="' + esc(m.k) + '">').join('') + '</datalist' : '') + '></label>') +
+        (j[0] === 'RTP_AREA' ? ['Dari Km', 'Sampai Km'].map((t, i) => '<label class="field" style="flex:1 1 90px"><span>' + t + '</span><input class="in num" name="km' + (i + 1) + '" type="number" min="0" max="78" step="0.1" required inputmode="decimal"></label>').join('') : '') +
         (j[0] === 'GRAVEL_TITIK' ? '<label class="field" style="flex:1 1 130px"><span>Kategori</span><select class="in" name="grup" required>' + ['Camp', 'Workshop', 'CSA', 'Waterfill', 'Akses ROM', 'Parking Bay', 'Other'].map(k => '<option>' + k + '</option>').join('') + '</select></label>' : '') +
         (j[0] === 'WATERFILL' ? '<label class="field" style="flex:1 1 110px"><span>Pagu (m³/hari)</span><input class="in num" name="grup" type="number" min="1" step="1" required inputmode="numeric"></label>' : '') +
         (j[0] === 'SHIFT' || j[0] === 'UNIT' ? '<label class="field" style="flex:1 1 140px"><span>Label</span><input class="in" name="label" placeholder="' + (j[0] === 'SHIFT' ? 'Shift 3 (Malam)' : 'opsional') + '"></label>' : '') +
@@ -576,7 +582,10 @@ const Review = (() => {
         '<button class="btn btn-primary">' + ic('plus', 's16') + (j[0] === 'WATERFILL' ? ' Simpan' : ' Tambah') + '</button></form>' + (j[0] === 'WATERFILL' ? '<p class="cap" style="margin:8px 0 0">Ketik nama yang sudah ada untuk mengubah pagunya. Pagu baru berlaku untuk input berikutnya; data lama tetap memakai pagu saat diinput.</p>' : '') + '</section>').join('') + '</div>';
     const save = async d => { try { const r = await api('admin.master.save', d); App.boot.master = r.master; LS.set('boot:' + Session.get().user.username, App.boot); toast('Master disimpan.'); tMaster(); } catch (e) { toast(e.message, 'err'); } };
     $('#aBody').onclick = e => { const b = e.target.closest('[data-tog]'); if (!b) return; const [j, k] = b.dataset.tog.split('|'); const m = all.find(x => x.j === j && x.k === k); save({ jenis: j, kode: k, label: m.l, grup: m.g, aktif: !m.a }); };
-    $('#aBody').onsubmit = e => { e.preventDefault(); const f = e.target; save({ jenis: f.dataset.add, kode: f.kode.value.trim(), label: f.label ? f.label.value.trim() : '', grup: f.grup ? f.grup.value.trim() : '', aktif: true }); };
+    $('#aBody').onsubmit = e => { e.preventDefault(); const f = e.target, jn = f.dataset.add;
+      if (jn === 'RTP_AREA') { const a = Math.round(+f.km1.value * 1000), b = Math.round(+f.km2.value * 1000); if (!(a < b)) { toast('Km awal harus lebih kecil dari Km akhir.', 'err'); return; } save({ jenis: jn, kode: f.kode.value.trim().toUpperCase(), label: 'Km ' + f.km1.value + ' - Km ' + f.km2.value, grup: a + '-' + b, aktif: true }); return; }
+      if (jn === 'RTP_KEGIATAN') { const g = f.grup.value, n = all.filter(m => m.j === jn && m.g === g).reduce((x, m) => Math.max(x, +(/(\d+)$/.exec(m.k) || [0, 0])[1]), 0) + 1; save({ jenis: jn, kode: g + ' ' + String(n).padStart(2, '0'), label: f.label.value.trim(), grup: g, aktif: true }); return; }
+      save({ jenis: f.dataset.add, kode: f.kode.value.trim(), label: f.label ? f.label.value.trim() : '', grup: f.grup ? f.grup.value.trim() : '', aktif: true }); };
   }
   // ---------------------------------------------------------------- V1.3: segmen jalan berversi
   function tSegmen(editMulai) {
@@ -712,7 +721,7 @@ const Review = (() => {
     load();
   }
   function tMigrasi() {
-    $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary">Migrasi dari spreadsheet RAMS lama</h2>' +
+    $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary">Migrasi dari spreadsheet RAMS (versi lama)</h2>' +
       '<p class="b-md muted">Dipakai saat pindah dari akun Gmail pribadi ke akun khusus aplikasi. Spreadsheet lama hanya dibaca. Aman diulang (tidak menggandakan data). Langkah: bagikan spreadsheet lama ke akun ini → <b>Pindai</b> → <b>Jalankan</b> → ulangi Jalankan tepat sebelum pindah (delta-sync).</p>' +
       '<form id="mF" class="row wrap" style="align-items:flex-end"><label class="field" style="flex:1 1 320px"><span>ID atau URL spreadsheet lama</span><input class="in" name="src" required placeholder="https://docs.google.com/spreadsheets/d/..."></label>' +
       '<button class="btn btn-sec" data-m="pindai">' + ic('search', 's16') + ' Pindai (simulasi)</button><button class="btn btn-primary" data-m="jalan">' + ic('upload', 's16') + ' Jalankan migrasi</button></form><div id="mRes" style="margin-top:12px"></div></section>';

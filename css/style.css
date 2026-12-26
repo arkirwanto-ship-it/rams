@@ -1,4 +1,4 @@
-/* RAMS — design system "RAMS Road Activity & Maintenance System"
+/* HARPA (dulu RAMS) — design system "RAMS Road Activity & Maintenance System"
    Light mode saja. Kartu putih di kanvas #EEF3F8, header navy, grid 8px. */
 @font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url(../fonts/inter-Regular.woff) format('woff'); }
 @font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url(../fonts/inter-Medium.woff) format('woff'); }
@@ -1222,3 +1222,62 @@ i.s-OK { background: #2E8B3E; } i.s-SBG { background: #C26A00; } i.s-TDK { backg
 .sub.is-sv .bd-box > .l-sm { color: #1D5FA8 !important; }
 .bd-units .nw { white-space: nowrap; }
 @media (max-width: 480px) { .fbar .period .p-custom .field.sm { flex: 1 1 100%; } .fbar .period .p-custom .field.sm > span { width: 48px; } }
+
+/* ================================================================ V1.6 — HARPA: sub section RTP · Road Maintenance · Port */
+.page > .hero { order: -2; } .page > .deskbar, .page > .off-banner { order: -3; } .page > .sb-bar { order: -1; position: relative; z-index: 1; }
+.sb-bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 5px; border-radius: 16px; background: #0B2E45; box-shadow: 0 6px 18px rgba(11, 46, 69, .18); }
+.sb-bar button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: #C9DCE8; text-align: left; transition: background var(--ease), color var(--ease); }
+.sb-bar button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.sb-bar button[aria-pressed="true"] { background: #fff; color: var(--primary); }
+.sb-bar button:focus-visible { box-shadow: 0 0 0 3px #9CC2F5; }
+.sb-bar b { display: block; font-size: 15px; line-height: 19px; } .sb-bar small { display: block; font-size: 12px; line-height: 15px; font-weight: 500; opacity: .85; }
+@media (max-width: 400px) { .sb-bar button { gap: 6px; padding: 6px 4px; } .sb-bar b { font-size: 14px; } .sb-bar small { font-size: 11px; } .sb-bar svg.i { width: 18px; height: 18px; } }
+@media (min-width: 1024px) { .sb-bar { align-self: flex-start; grid-auto-columns: minmax(190px, 1fr); } }
+/* kelompok menu di sidebar */
+.sb-grp { margin: 12px 12px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--side-muted); } .sb-grp.kosong { margin: 10px 12px; border-top: 1px solid rgba(255, 255, 255, .16); }
+.side-min .sb-grp { margin: 10px 14px; border-top: 1px solid rgba(255, 255, 255, .16); } .side-min .sb-grp span { display: none; }
+/* tombol kamera & galeri */
+.ft-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ft-2 .btn { cursor: pointer; } .ft-2 .btn-dash { min-height: 52px; } .ft-2.kecil .btn { min-height: 44px; }
+.ft-2 .btn:focus-within { box-shadow: 0 0 0 3px var(--focus); } .ft-n { margin: 6px 0 0; }
+.thumb.lama { border: 2px solid var(--accent); } .thumb.lama::after { content: 'Foto lama'; position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent); color: #fff; font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; }
+/* form laporan RTP & Port */
+.sb-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sb-area { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .sb-area .chip b { display: block; font-size: 15px; } .sb-area .chip small { font-size: 13px; font-weight: 500; opacity: .85; }
+.sb-semua { margin-bottom: 4px; } .sb-kosong { padding: 12px 0; margin: 0; }
+.sb-list { list-style: none; margin: 0; padding: 0; }
+.sb-it { padding: 14px 0; border-bottom: 1px solid var(--border); display: grid; gap: 10px; } .sb-list > .sb-it:last-child { border-bottom: 0; }
+.sb-it.salah { background: linear-gradient(var(--error-c), var(--error-c)) no-repeat -16px 0 / calc(100% + 32px) 100%; }
+.sb-h { display: flex; gap: 10px; align-items: flex-start; } .sb-h > p { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; } .sb-h > p .cap { display: block; } .sb-h > .field { flex: 1; }
+.sb-h .dp-no { line-height: 21px; } .sb-h .icon-btn { color: var(--text-2); margin: -10px -10px -10px 0; } .sb-it.port .sb-h { align-items: center; } .sb-it.port .sb-h .icon-btn { margin: 0 -10px 0 0; }
+.sb-st { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sb-st button { min-height: 44px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; line-height: 16px; font-weight: 600; color: var(--text-2); padding: 4px 6px; transition: background var(--ease), border-color var(--ease), color var(--ease); }
+.sb-st button svg { opacity: .55; } .sb-st button:hover { border-color: var(--input-border); color: var(--text); } .sb-st button[aria-pressed="true"] { color: #fff; } .sb-st button[aria-pressed="true"] svg { opacity: 1; }
+.sb-st .s-OK[aria-pressed="true"] { background: #1F6B2E; border-color: #1F6B2E; } .sb-st .s-SBG[aria-pressed="true"] { background: #A85900; border-color: #A85900; } .sb-st .s-TDK[aria-pressed="true"] { background: #B42323; border-color: #B42323; }
+.sb-more { justify-self: start; border: 0; background: none; min-height: 40px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--on-info-c); display: inline-flex; align-items: center; gap: 6px; } .sb-more:hover { text-decoration: underline; }
+.sb-det { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface-muted); } .sb-det > .penuh { grid-column: 1 / -1; } .sb-det .in { background: var(--surface); } .sb-det textarea.in { min-height: 64px; }
+.sb-hit { margin: 0; min-height: 18px; } .sb-hit:empty { display: none; }
+.sb-jenis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sb-jenis button { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 10px; text-align: left; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); transition: border-color var(--ease); } .sb-jenis button:hover { border-color: var(--primary); }
+.sb-jenis b { display: block; font-size: 14px; line-height: 18px; } .sb-jenis small { display: block; font-size: 12px; line-height: 15px; color: var(--text-2); }
+@media (min-width: 720px) { .sb-area { grid-template-columns: repeat(4, minmax(0, 1fr)); } .sb-jenis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sb-det { grid-template-columns: repeat(4, minmax(0, 1fr)); } .sb-det > .field:not(.penuh) { grid-column: span 2; }
+  .sb-it:not(.port) { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; } .sb-it:not(.port) > :not(.sb-h):not(.sb-st) { grid-column: 1 / -1; margin-left: 30px; } .sb-it:not(.port) > .sb-more { margin-left: 26px; } }
+/* detail, rencana, LPH */
+.sb-lihat { list-style: none; margin: 14px 0 0; padding: 0; } .sb-lihat > li { padding: 12px 0; border-top: 1px solid var(--border); display: grid; gap: 6px; font-size: 14px; line-height: 20px; } .sb-lihat b { overflow-wrap: anywhere; } .sb-lihat p { margin: 0; color: var(--text-2); overflow-wrap: anywhere; } .sb-lihat .btn { justify-self: start; }
+.sb-km { font-weight: 500; color: var(--text-2); font-size: 14px; white-space: nowrap; }
+.sb-mulai { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.sb-angka { display: grid; gap: 12px; } .sb-angka table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; } .sb-angka th { text-align: left; font-weight: 500; color: var(--text-2); padding: 8px 0; } .sb-angka thead th { font-size: 13px; padding-top: 0; }
+.sb-angka td, .sb-angka th:not(:first-child) { text-align: right; padding-left: 12px; } .sb-angka td { font-weight: 700; } .sb-angka tbody tr { border-top: 1px solid var(--border); }
+.sb-angka dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .sb-angka dl > div { background: var(--surface-muted); border-radius: 10px; padding: 8px 12px; } .sb-angka dl .lbr { grid-column: 1 / -1; } .sb-angka dt { font-size: 12px; line-height: 17px; color: var(--text-2); } .sb-angka dd { margin: 0; font-weight: 700; font-size: 17px; line-height: 24px; overflow-wrap: anywhere; } .sb-angka dd small { display: block; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-2); } .sb-angka .lbr dd { font-size: 14px; line-height: 20px; font-weight: 600; }
+@media (min-width: 720px) { .sb-angka { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; } }
+.sb-kode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .sb-kode .chip { min-height: 44px; justify-content: center; }
+.sb-lj > :not(.lp-h) { margin-left: 32px; } .sb-lj .lp-h .pill { flex: none; }
+@media (max-width: 640px) { .sb-lj > :not(.lp-h) { margin-left: 0; } }
+
+.u-sub { grid-column: 1 / -1; border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; } .u-sub legend { font-size: 14px; line-height: 18px; font-weight: 600; padding: 0; margin-bottom: 4px; }
+.sb-brand small { display: block; line-height: 16px; } .empty .btn svg.i { width: 20px; height: 20px; color: inherit; margin: 0; opacity: 1; } #sbDobel:empty { display: none; }
+.dp-list > li:not(:has(.tile)) .dp-no, .lp-h:not(:has(.tile)) .dp-no { line-height: 21px; }
+
+.lp-lap.ringkas { background: none; padding: 0; min-height: 32px; justify-content: center; } .lp-lap.ringkas:hover { background: none; text-decoration: underline; }
+.sb-det input[list]::-webkit-calendar-picker-indicator, .sheet input[list]::-webkit-calendar-picker-indicator { display: none !important; }
+.card:has(> form[data-add="RTP_KEGIATAN"]) { grid-column: 1 / -1; } .card:has(> form[data-add="RTP_KEGIATAN"]) > .stack { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+@media (max-width: 640px) { .sb-lj .lp-lap.ringkas { margin-left: 28px; width: auto; } }

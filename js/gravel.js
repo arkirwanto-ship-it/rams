@@ -1,9 +1,9 @@
-/* RAMS V1.2 build 2 — Modul Gravel (Supply – Usage)
+/* HARPA (dulu RAMS) V1.2 build 2 — Modul Gravel (Supply – Usage)
  * - Input transaksi gravel (tab ke-4 di menu Input; GL & Unit Head), bisa offline lewat antrean sendiri
  * - Historical Supply–Usage Gravel (semua peran): KPI, tren mingguan, sisa stock, rekap kategori, stock per area,
  *   Heat Map area × week, top Km & titik luar jalan, daftar transaksi, unduh Excel
  * - Ringkasan untuk Dashboard
- * Aturan hitung sama dengan "Dashboard_Gravel_Interaktif_v3.xlsx"; segmen jalan memakai zona RAMS (keputusan 16 Des 2026).
+ * Aturan hitung sama dengan "Dashboard_Gravel_Interaktif_v3.xlsx"; segmen jalan memakai zona HARPA (keputusan 16 Des 2026).
  * Baris dari server: [id, tgl, area, material, jenis, volume, lokasi K/T/'', km, titik, tujuan/asal langsir, pasangan, catatan, user, ts, tsUbah]
  */
 (function () {
@@ -138,7 +138,7 @@
       '<button type="button" class="btn btn-ghost btn-block" id="gReset">' + ic('trash', 's16') + ' Kosongkan isian</button></aside></form>');
     setDeskSub('Supply, penggunaan, langsir & adjust gravel per area stock · tersimpan di perangkat bila offline');
     const f = $('#fGrv'), save = () => LS.set(draftKey(), D);
-    function zoneTxt(x) { const k = parseFloat(x.km); if (!isFinite(k)) return 'Segmen mengikuti zona RAMS'; const m = Math.round(k * 1000 + (parseInt(x.m, 10) || 0)); return 'STA ' + staR(m, m) + ' · ' + (bypassAt(D.tanggal) && staLewat(m) ? 'tidak dipakai (bypass Km 27–32 → Km 36)' : (zoneOf(m, D.tanggal) || '—')); }
+    function zoneTxt(x) { const k = parseFloat(x.km); if (!isFinite(k)) return 'Segmen mengikuti zona HARPA'; const m = Math.round(k * 1000 + (parseInt(x.m, 10) || 0)); return 'STA ' + staR(m, m) + ' · ' + (bypassAt(D.tanggal) && staLewat(m) ? 'tidak dipakai (bypass Km 27–32 → Km 36)' : (zoneOf(m, D.tanggal) || '—')); }
     const sum = async () => {
       const pend = await GravelBox.list(), k = D.area + '|' + D.material;
       let s0 = Grv.sisa(todayWIB())[k] || 0;
@@ -369,7 +369,7 @@
       '<section class="card"><div class="card-h"><h2 class="t-md">Tren mingguan</h2><span class="cap">m³ per week</span></div>' +
       '<div class="air-leg"><span><i style="background:' + NAVY + '"></i>Supply (incl. langsung hampar)</span><span><i style="background:' + ORANGE + '"></i>Penggunaan</span></div><div class="air-chart">' + chartWeeks(H) + '</div></section>' +
       '<section class="card"><div class="card-h"><h2 class="t-md">Sisa stock akhir week</h2><span class="cap">' + esc((V.area || 'semua area') + ' · ' + (V.mat || 'semua material')) + '</span></div><div class="air-chart">' + chartSisa(rows, H, f) + '</div></section>' +
-      '<section class="card"><div class="card-h"><h2 class="t-md">Rekap penggunaan per kategori</h2><span class="cap">Segmen jalan = zona RAMS</span></div><div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Kategori</th><th class="r">LPA</th><th class="r">LPC</th><th class="r">Total</th><th>Porsi</th><th class="r">dr. Langsung Hampar</th></tr></thead><tbody>' +
+      '<section class="card"><div class="card-h"><h2 class="t-md">Rekap penggunaan per kategori</h2><span class="cap">Segmen jalan = zona HARPA</span></div><div class="tbl-wrap"><table class="tbl air-tbl"><thead><tr><th>Kategori</th><th class="r">LPA</th><th class="r">LPC</th><th class="r">Total</th><th>Porsi</th><th class="r">dr. Langsung Hampar</th></tr></thead><tbody>' +
       KAT.map(k => { const x = H.kat[k], t = (x.LPA || 0) + (x.LPC || 0); return '<tr' + (t ? '' : ' class="dim"') + '><td>' + tile(KAT_IC[k] || 'pin', ['SHR', 'UHR', 'LNR', 'BYPASS'].indexOf(k) >= 0 ? 'navy' : 'orange', 'soft', 'sm') + ' <b>' + esc(k) + '</b>' + (['SHR', 'UHR', 'LNR', 'BYPASS'].indexOf(k) >= 0 ? ' <span class="cap">' + (zoneRanges(V.sampai)[k] || '—') + '</span>' : '') + '</td><td class="r num">' + f0(x.LPA || 0) + '</td><td class="r num">' + f0(x.LPC || 0) + '</td><td class="r num"><b>' + f0(t) + '</b></td><td><div class="sr-bar"><i style="width:' + (katTot ? t / katTot * 100 : 0) + '%;background:' + ORANGE + '"></i></div><span class="num cap">' + (katTot ? fNum(t / katTot * 100, 1) : 0) + '%</span></td><td class="r num">' + f0(x.lh) + '</td></tr>'; }).join('') +
       '<tr class="tot"><td><b>Σ Penggunaan lapangan</b></td><td class="r num">' + f0(KAT.reduce((s, k) => s + (H.kat[k].LPA || 0), 0)) + '</td><td class="r num">' + f0(KAT.reduce((s, k) => s + (H.kat[k].LPC || 0), 0)) + '</td><td class="r num"><b>' + f0(katTot) + '</b></td><td></td><td class="r num">' + f0(KAT.reduce((s, k) => s + H.kat[k].lh, 0)) + '</td></tr>' +
       '<tr><td>Langsir keluar (antar stock)</td><td colspan="2"></td><td class="r num">' + f0(H.langsirK) + '</td><td colspan="2" class="cap">bukan pemakaian lapangan</td></tr>' +
