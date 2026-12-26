@@ -265,9 +265,14 @@ window.DopUI = (() => {
     catch (e) { if (no !== L.tm) return; if (!diam) { L.data = null; L.err = e.message; } }
     if (App.route === 'lph' && !$('#sheet')) gambarLph();
   }
-  function lapBaris(l) {
-    const kj = kjParse(l.kj), bd = l.bd.map(b => b[0] + (b[1] ? ' (' + b[1] + ')' : ''));
-    const k = Object.keys(kj).map(x => x + ' ' + fMenit(kj[x]) + (x === BD_JENIS && bd.length ? ': ' + bd.join(', ') : ''));
+  // V1.5.4: BD & servis unit yang terlibat, dibaca server dari Historical BD (LPH yang dikirim sebelum V1.5.4 tidak punya bdl)
+  const bdUraian = e => e.komp === BD_SERVIS ? (e.ket && e.ket !== e.komp ? e.ket : '') : [e.komp, e.ket !== e.komp ? e.ket : ''].filter(Boolean).join(', ');
+  const bdJam = e => e.mulai + '–' + e.selesai + (e.status === 'BD' ? ' (' + (e.komp === BD_SERVIS ? 'belum selesai' : 'belum ready') + ')' : '') + ', ' + fMenit(e.menit);
+  const bdTeks = e => (e.komp === BD_SERVIS ? 'Servis berkala ' : 'Delay BD ') + e.unit + ' ' + bdJam(e) + (bdUraian(e) ? ': ' + bdUraian(e) : '');
+  const bdKartu = j => j.bdl && j.bdl.length ? '<ul class="lp-bd">' + j.bdl.map(e => '<li' + (e.komp === BD_SERVIS ? ' class="sv"' : '') + '>' + ic('wrench', 's16') + '<span><b>' + (e.komp === BD_SERVIS ? 'Servis berkala' : 'Delay BD') + ' · ' + esc(e.unit) + '</b> <span class="num">' + esc(bdJam(e)) + '</span>' + (bdUraian(e) ? '<br>' + esc(bdUraian(e)) : '') + '</span></li>').join('') + '</ul>' : '';
+  function lapBaris(l, adaBd) {
+    const kj = kjParse(l.kj), dr = l.bd.map(b => b[0] + (b[1] ? ' (' + b[1] + ')' : '')), bd = dr.length ? dr : (l.bdl || []).filter(e => unitsOf(l.unit).indexOf(unitKey(e.unit)) >= 0).map(e => e.unit + ' (' + e.komp + ')');
+    const k = Object.keys(kj).filter(x => !(adaBd && x === BD_JENIS)).map(x => x + ' ' + fMenit(kj[x]) + (x === BD_JENIS && bd.length ? ': ' + bd.join(', ') : ''));
     return '<button type="button" class="lp-lap" data-lap="' + esc(l.id) + '"><span class="lp-l1"><b class="num">' + (l.lok ? esc(l.lok) : 'STA ' + staR(l.min, l.max)) + '</b>' + (CARA[l.cara] ? '<em>' + CARA[l.cara] + '</em>' : '') + '</span><span>' + esc(l.unit) + ' · ' + esc(nameOf(l.gl)) + '</span>' + (k.length ? '<span class="lp-k">' + ic('clock', 's16') + esc(k.join(' · ')) + '</span>' : '') + (l.ket ? '<span class="lp-ket">' + esc(l.ket) + '</span>' : '') + '</button>';
   }
   /** Nama orang di LPH yang dibekukan memakai nama saat dikirim. */
@@ -283,11 +288,11 @@ window.DopUI = (() => {
     const st = ST[j.status] || ST.BELUM, fs = fotoJob(j), kunciA = D.area[j.ai] && D.area[j.ai].final, bisa = !!D.boleh && !D.offline && !kunciA; // V1.5.1: terkirim = terkunci untuk semua peran
     const wtf = j.jenis === 'WTF';
     return '<article class="lp-job s-' + j.status + '" data-job="' + j.id + '"><div class="lp-h"><span class="dp-no num">' + j.no + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(j) + '</div><span class="pill ' + st[1] + '">' + ic(st[2], 's16') + (wtf && j.status === 'BELUM' ? 'Belum diisi' : st[0]) + '</span></div>' +
-      (j.laporan.length ? '<div class="lp-laps">' + j.laporan.map(lapBaris).join('') + '</div>' : '') +
+      (j.laporan.length ? '<div class="lp-laps">' + j.laporan.map(l => lapBaris(l, !!(j.bdl && j.bdl.length))).join('') + '</div>' : '') +
       (wtf ? '<p class="cap lp-airt">' + ic('drop', 's16') + airJudul(j) + '</p><div class="lp-air">' + j.air.map(a => kotakAir(a)).concat((j.airLain || []).map(a => kotakAir(a, true))).join('') + '</div>' + (kunciA ? '' : airKosong(j.airKosong, j.airTgl)) : '') +
+      bdKartu(j) +
       (!j.manual && j.oto.ket && j.status !== 'BELUM' ? '<p class="lp-oto">' + esc(j.oto.ket) + '</p>' : '') +
       (j.issue || j.catLph ? '<p class="lp-cat">' + (j.issue ? '<b>' + esc(j.issue) + '</b>' + (j.catLph ? ': ' : '') : '') + esc(j.catLph) + (j.olehLph ? '<small>' + esc(nameOf(j.olehLph)) + ', ' + fWaktu(j.padaLph) + '</small>' : '') + '</p>' : '') +
-      (j.saran && !j.manual ? '<div class="banner warn lp-saran">' + ic('wrench') + '<span>' + esc(j.saran.cat) + '. Tandai <b>Tidak terlaksana (' + esc(j.saran.issue) + ')</b>?</span>' + (bisa ? '<button class="btn btn-sm btn-sec" data-l="saran">Ya</button>' : '') + '</div>' : '') +
       (fs.length ? '<div class="thumbs lp-foto">' + fs.map(f => '<button type="button" class="thumb" data-foto="' + esc(f.id) + '" aria-label="Buka foto' + (f.ket ? ' ' + esc(f.ket) : '') + '"><img alt="" data-fid="' + esc(f.id) + '"></button>').join('') + '</div>' : '') +
       (bisa ? '<div class="lp-act">' + (!wtf && bolehInput() ? '<button class="btn btn-sm ' + (j.status === 'BELUM' ? 'btn-primary' : 'btn-sec') + '" data-l="buat">' + ic('pencil', 's16') + (j.laporan.length ? ' Tambah laporan' : ' Buat Laporan Harian') + '</button>' : '') + '<button class="btn btn-sm ' + (wtf && j.status !== 'OK' ? 'btn-primary' : 'btn-sec') + '" data-l="isi">' + (wtf ? ic('drop', 's16') + ' Flow meter & foto' : ic('clipboard', 's16') + ' Status & catatan') + '</button></div>' : '') + '</article>';
   }
@@ -327,7 +332,6 @@ window.DopUI = (() => {
       if (a === 'isi') formHasil(j);
       if (a === 'unduh') unduh('LPH');
       if (a === 'salin') salin(teksLph(D));
-      if (a === 'saran') { b.disabled = true; try { await api('lph.save', { idJob: j.id, status: j.saran.s, issue: j.saran.issue, catatan: j.saran.cat, tautan: j.tautan }); await muatLph(true); } catch (x) { b.disabled = false; toast(x.message, 'err'); } }
       if (a === 'kirim') { const el = openSheet('<h2 class="h-sm">Kirim LPH area ini?</h2><p class="b-md muted">Nama Anda tercatat sebagai pelapor. Isi LPH dibekukan: koreksi Laporan Harian sesudahnya tidak mengubah dokumen ini.</p><label class="field"><span>Catatan area (opsional)</span><textarea class="in" rows="3" maxlength="500"></textarea></label><div class="grid2" style="margin-top:16px"><button class="btn btn-sec" data-a="no">Kembali</button><button class="btn btn-primary" data-a="ya">Kirim LPH</button></div>', { label: 'Kirim LPH' }); el.onclick = async ev => { const x = ev.target.closest('[data-a]'); if (!x) return; if (x.dataset.a === 'no') { closeSheet(); return; } x.disabled = true; const cat = $('textarea', el).value; closeSheet(); await areaFinal(+ar.dataset.area, true, cat); }; }
       if (a === 'buka' && await confirmSheet('Buka kembali LPH?', 'Isinya kembali mengikuti Laporan Harian terbaru dan perlu dikirim ulang. Nomor revisinya naik, revisi sebelumnya tetap tersimpan.', 'Buka kembali')) areaFinal(+ar.dataset.area, false, '');
     };
@@ -345,7 +349,7 @@ window.DopUI = (() => {
     const el = openSheet('<h2 class="h-sm">' + esc(j.kerja) + '</h2><p class="cap" style="margin:2px 0 12px">' + esc(j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)).join(', ') : [j.unit.join(', '), lokTeks(j)].filter(Boolean).join(' · ')) + '</p><form class="stack">' +
       (wtf ? '<div class="stack sm"><p class="l-md" style="margin:0">' + airJudul(j) + '</p>' + (kosongAir.length ? (App.rc === 'ADM' ? '<div class="banner info">' + ic('drop') + '<span>Flow meter diisi Group Leader atau Unit Head.</span></div>' : kosongAir.map((a, i) => '<div class="sub" data-air="' + i + '"><b>' + esc(a.wf) + '</b><div class="grid2 tight"><label class="field sm"><span>' + (a.prev ? 'HM awal · otomatis' : 'HM awal') + '</span><input class="in num" name="a' + i + '" inputmode="decimal" autocomplete="off" value="' + (a.prev ? a.prev.hm : '') + '"></label><label class="field sm"><span>Flow meter (HM akhir)</span><input class="in num" name="b' + i + '" inputmode="decimal" autocomplete="off" placeholder="' + (a.prev ? a.prev.hm : '0') + '"></label></div><small class="cap num" data-v>' + (a.prev ? 'HM akhir ' + fTgl(a.prev.tgl) + ': ' + fNum(a.prev.hm, 2) : 'Belum ada HM sebelumnya') + '</small></div>').join('') + '<p class="cap" style="margin:0">Angka ini langsung masuk ke Penggunaan Air tanggal <b>' + fTgl(j.airTgl || j.tgl) + '</b>, bukan tanggal LPH ini.</p>') : '<div class="banner info">' + ic('check') + '<span>Semua flow meter sudah terisi. Ubah angkanya lewat Historical Air.</span></div>') + '</div>' : '') +
       '<div class="field"><span>Status</span><div class="lp-st" role="radiogroup" aria-label="Status pekerjaan">' + [['', 'Otomatis: ' + (wtf && j.oto.s === 'BELUM' ? 'belum diisi' : ST[j.oto.s][0].toLowerCase())], ['OK', ST.OK[0]], ['SBG', ST.SBG[0]], ['TDK', ST.TDK[0]]].map(x => '<button type="button" role="radio" class="chip" data-st="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
-      '<label class="field" data-iss><span>Penyebab <b class="req">*</b></span><select class="in" name="issue"><option value="">Pilih penyebab</option>' + ISSUE().map(i => '<option' + (i === j.issue ? ' selected' : '') + '>' + esc(i) + '</option>').join('') + '</select></label>' +
+      '<label class="field" data-iss><span>Penyebab <b class="req">*</b></span><select class="in" name="issue"><option value="">Pilih penyebab</option>' + ISSUE().map(i => '<option' + (i === (j.issue || (j.bdl && j.bdl.length ? 'Delay BD' : '')) ? ' selected' : '') + '>' + esc(i) + '</option>').join('') + '</select></label>' +
       '<label class="field"><span>Catatan</span><textarea class="in" name="catatan" rows="3" maxlength="500" placeholder="' + (wtf ? 'Kondisi papan, meter, atau pompa' : 'Kondisi lapangan, tindak lanjut') + '">' + esc(j.catLph) + '</textarea></label>' +
       (!wtf && (j.laporan.length || luar.length) ? '<details class="lp-taut"' + (j.status === 'CEK' ? ' open' : '') + '><summary>Laporan Harian yang dipakai (' + j.laporan.length + ')</summary><div class="stack sm">' + j.laporan.concat(luar).map(l => '<label><input type="checkbox" name="taut" value="' + esc(l.id) + '"' + (j.laporan.indexOf(l) >= 0 ? ' checked' : '') + '><span><b class="num">' + (l.lok ? esc(l.lok) : 'STA ' + staR(l.min, l.max)) + '</b> ' + esc(l.unit) + ' · ' + esc(nameOf(l.gl)) + '</span></label>').join('') + '</div></details>' : '') +
       '<div><div class="thumbs" data-th></div><label class="btn btn-dash btn-block" data-fb>' + ic('camera') + ' <span></span><input type="file" accept="image/*" capture="environment" class="sr"></label></div>' +
@@ -432,12 +436,15 @@ window.DopUI = (() => {
   function pelaksanaan(j) {
     const ak = [], ct = [];
     if (j.jenis === 'WTF') { ak.push(airJudul(j) + ':'); j.air.forEach(a => ak.push(airBaris(a))); (j.airLain || []).forEach(a => ak.push(airBaris(a, true))); }
+    // V1.5.4: Delay BD ditulis sekali per unit dari Historical BD; menit "Unit Breakdown" di laporan tidak diulang. Unit yang sudah dijelaskan di catatan manual dilewati.
+    const bdl = (j.bdl || []).filter(e => !(j.catLph && /\b(BD|breakdown|servis)\b/i.test(j.catLph) && j.catLph.toUpperCase().indexOf(unitKey(e.unit)) >= 0)), adaBd = !!(j.bdl && j.bdl.length);
+    bdl.forEach(e => ct.push(bdTeks(e)));
     j.laporan.forEach(l => {
       ak.push((l.lok ? l.lok : 'KM ' + sta(l.min) + ' - KM ' + sta(l.max)) + (l.unit ? ' | ' + l.unit : '') + (CARA[l.cara] && l.cara !== 'TAUT' ? ' (' + CARA[l.cara].toLowerCase() + ')' : ''));
-      const kj = kjParse(l.kj); Object.keys(kj).forEach(k => ct.push((k === 'Hujan' ? 'Delay rain' : k === BD_JENIS ? 'Delay BD' : k) + ' ' + fMenit(kj[k]) + (k === BD_JENIS && l.bd.length ? ': ' + l.bd.map(b => b[0] + ' ' + (b[2] || b[1])).join(', ') : '')));
+      const kj = kjParse(l.kj); Object.keys(kj).filter(k => k !== BD_JENIS || !adaBd).forEach(k => ct.push((k === 'Hujan' ? 'Delay rain' : k === BD_JENIS ? 'Delay BD' : k) + ' ' + fMenit(kj[k]) + (k === BD_JENIS && l.bd.length ? ': ' + l.bd.map(b => b[0] + ' ' + (b[2] || b[1])).join(', ') : '')));
       if (l.ket) ct.push(l.ket);
     });
-    if (!j.manual && j.oto.ket && j.status !== 'BELUM') ct.push(j.oto.ket);
+    if (!j.manual && j.oto.ket && j.status !== 'BELUM' && !(j.oto.s === 'TDK' && adaBd)) ct.push(j.oto.ket);
     if (j.issue || j.catLph) ct.unshift((j.issue || '') + (j.issue && j.catLph ? ': ' : '') + (j.catLph || ''));
     return { aktual: ak, catatan: ct };
   }
@@ -472,7 +479,7 @@ window.DopUI = (() => {
           }
           dok.areas.push(o);
         }
-        if (jenis === 'LPH' && !no) dok.luar = D.luar.map(l => { const p = pelaksanaan({ laporan: [l], oto: {}, status: 'OK' }); return { kerja: l.kat, lokasi: l.lok || 'KM ' + sta(l.min) + ' - KM ' + sta(l.max), unit: l.unit, oleh: (D.luarNama && D.luarNama[l.gl]) || nameOf(l.gl), catatan: p.catatan }; }).concat(D.airLuar && D.airLuar.air.length ? [{ kerja: 'Penggunaan air ' + fTgl(D.airLuar.tgl) + ' (H-1)', aktual: D.airLuar.air.map(a => airBaris(a)), catatan: [] }] : []);
+        if (jenis === 'LPH' && !no) dok.luar = D.luar.map(l => { const p = pelaksanaan({ laporan: [l], oto: {}, status: 'OK', bdl: l.bdl }); return { kerja: l.kat, lokasi: l.lok || 'KM ' + sta(l.min) + ' - KM ' + sta(l.max), unit: l.unit, oleh: (D.luarNama && D.luarNama[l.gl]) || nameOf(l.gl), catatan: p.catatan }; }).concat(D.airLuar && D.airLuar.air.length ? [{ kerja: 'Penggunaan air ' + fTgl(D.airLuar.tgl) + ' (H-1)', aktual: D.airLuar.air.map(a => airBaris(a)), catatan: [] }] : []);
         st('Membuat file…'); const nama = jenis + '_' + D.tanggal + '_' + D.shift.replace(/\s/g, '') + (no ? '_' + pilih[0].area.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') : '') + (jenis !== 'LPH' ? '' : dok.areas.some(a => /^DRAF/.test(a.rev)) ? '_DRAF' : no && (D.area[no] || {}).rev ? '_Rev' + D.area[no].rev : '');
         await Dok[b.dataset.u](dok, nama); closeSheet(); toast(nama + (b.dataset.u === 'pdf' ? '.pdf' : '.xlsx') + ' diunduh.' + (gagal ? ' ' + gagal + ' foto gagal dimuat.' : ''), gagal ? 'warn' : 'ok', 5000);
       } catch (x) { st(''); $$('[data-u]', el).forEach(y => { y.disabled = false; }); toast(x.message || 'Dokumen gagal dibuat.', 'err', 6000); console.error(x); }

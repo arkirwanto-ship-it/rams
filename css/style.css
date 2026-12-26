@@ -1141,7 +1141,9 @@ i.s-OK { background: #2E8B3E; } i.s-SBG { background: #C26A00; } i.s-TDK { backg
 .lp-air b { font-size: 17px; line-height: 24px; color: var(--text); } .lp-air b.muted { color: var(--text-2); font-weight: 600; font-size: 15px; }
 .lp-oto { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-2); }
 .lp-cat { margin: 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; } .lp-cat small { display: block; font-size: 12px; color: var(--text-2); }
-.lp-saran { align-items: center; padding: 10px 12px; }
+.lp-bd { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lp-bd li { display: flex; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #FDECEC; color: #7A1414; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; } .lp-bd li.sv { background: #E8F0FA; color: #174A85; }
+.lp-bd svg { flex: none; margin-top: 1px; }
 .lp-beda { margin: 12px 0 0; } .lp-telat { color: var(--on-warn-c, #8A4500); font-weight: 600; } .lp-kirim .cap .ic, .lp-kirim .cap svg { vertical-align: -3px; }
 .lp-foto .thumb { padding: 0; cursor: pointer; } .lp-foto .thumb.gagal { opacity: .5; }
 .lp-act { display: flex; flex-wrap: wrap; gap: 8px; }

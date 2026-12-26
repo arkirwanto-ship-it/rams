@@ -16,8 +16,9 @@ window.Peta = (function () {
   /** Hari kerja yang sedang berjalan: sebelum pukul 06.00 masih shift malam hari sebelumnya (sama dengan form Input). */
   const hariKerja = () => shiftMalamNow() ? todayWIB(-1) : todayWIB();
   function tipeNo(u) {
-    const k = unitKey(u), t = tipeUnit(u) || tipeUnit(k); if (t) return t;
-    return /^(EX|PC)\b/.test(k) ? 'Excavator' : /^(BL|BHL)\b/.test(k) ? 'Backhoe Loader' : /^GD\b/.test(k) ? 'Grader' : '';
+    const k = unitKey(u), t = tipeUnit(u) || tipeUnit(k) || '', cari = /backhoe|\bBHL\b/i.test(t) ? 'Backhoe Loader' : /e[xk]\w*avator/i.test(t) ? 'Excavator' : /grader/i.test(t) ? 'Grader' : t;
+    if (cari) return cari; // tipe dari Master; bila unitnya tidak ada di Master, dibaca dari awalan nomornya
+    return /^(EX|PC)[\s.-]*\d/.test(k) ? 'Excavator' : /^(BL|BHL|JCB)[\s.-]*\d/.test(k) ? 'Backhoe Loader' : /^GD[\s.-]*\d/.test(k) ? 'Grader' : '';
   }
   /** Lokasi satu pekerjaan → [{ a, b, kira }]. Rentang yang berdekatan digabung; area tanpa STA memakai posisi perkiraan. */
   function lokasiJob(j) {
@@ -26,13 +27,16 @@ window.Peta = (function () {
     if (!out.length) String(j.lokasi || '').split(/,|&/).forEach(x => { const st = staArea(x.trim()); if (st != null) out.push({ a: st, b: st, kira: true }); });
     return out;
   }
-  /** Aturan ikon: Grading & Compacting / Resheeting Gravel → grader. Drainase & Bundwall / General → excavator atau backhoe loader sesuai unit di rencana. */
+  /**
+   * V1.5.4 — ikon mengikuti UNIT di rencana, apa pun kategorinya: GD → grader, EX/PC → excavator, BL/BHL → backhoe loader (beberapa tipe = beberapa ikon).
+   * Kategori hanya dipakai bila rencananya tidak menyebut satu pun tipe itu: Grading & Compacting / Resheeting Gravel → grader, kategori lain → tanpa ikon.
+   */
   function rencana() {
     const tgl = hariKerja(), b = App.boot && App.boot.dop, rows = ((b && b.rows) || []).filter(r => r.tgl === tgl && r.jenis !== 'WTF');
     const o = { tgl, n: rows.length, titik: [], tampil: 0, tanpaSta: 0, tanpaUnit: 0, ada: !!b };
     rows.forEach(j => {
       const jalan = /grading|resheeting/i.test(j.kategori + ' ' + mLabel('KATEGORI', j.kategori));
-      const jenis = (jalan ? ['Grader'] : ['Excavator', 'Backhoe Loader']).map(t => [t, j.unit.filter(u => tipeNo(u) === t)]).filter(x => jalan || x[1].length);
+      const jenis = Object.keys(GAMBAR).map(t => [t, j.unit.filter(u => tipeNo(u) === t)]).filter(x => x[1].length); if (!jenis.length && jalan) jenis.push(['Grader', []]);
       if (!jenis.length) { o.tanpaUnit++; return; }
       const L = lokasiJob(j); if (!L.length) { o.tanpaSta++; return; }
       o.tampil++;
@@ -290,7 +294,7 @@ window.Peta = (function () {
     }
 
     function keterangan() {
-      const ada = Object.keys(GAMBAR).filter(t => R.titik.some(x => x.tipe === t)), luput = [R.tanpaSta ? R.tanpaSta + ' tanpa STA' : '', R.tanpaUnit ? R.tanpaUnit + ' tanpa excavator atau backhoe loader' : ''].filter(Boolean);
+      const ada = Object.keys(GAMBAR).filter(t => R.titik.some(x => x.tipe === t)), luput = [R.tanpaSta ? R.tanpaSta + ' tanpa STA' : '', R.tanpaUnit ? R.tanpaUnit + ' tanpa grader, excavator, atau backhoe loader' : ''].filter(Boolean);
       ket.innerHTML = R.tampil ? ada.map(t => '<span class="pt-lg"><img src="./img/unit-' + GAMBAR[t] + '.webp" alt="" width="336" height="238">' + (t === 'Backhoe Loader' ? 'Backhoe loader' : t) + '</span>').join('') + '<span>Rencana kerja <b>' + fTgl(R.tgl) + '</b>: ' + (luput.length ? R.tampil + ' dari ' + R.n + ' pekerjaan tampil di peta (' + luput.join(', ') + ')' : R.n + ' pekerjaan') + '. Ketuk ikon untuk rinciannya.</span>'
         : '<span>' + (R.n ? 'Rencana kerja <b>' + fTgl(R.tgl) + '</b> tidak punya pekerjaan yang bisa ditampilkan di peta (' + luput.join(', ') + ').' : 'Belum ada rencana kerja untuk hari ini (' + fTgl(R.tgl) + '), jadi peta tidak menampilkan unit.') + '</span>';
     }
