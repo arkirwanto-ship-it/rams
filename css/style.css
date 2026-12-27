@@ -1281,3 +1281,24 @@ i.s-OK { background: #2E8B3E; } i.s-SBG { background: #C26A00; } i.s-TDK { backg
 .sb-det input[list]::-webkit-calendar-picker-indicator, .sheet input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .card:has(> form[data-add="RTP_KEGIATAN"]) { grid-column: 1 / -1; } .card:has(> form[data-add="RTP_KEGIATAN"]) > .stack { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
 @media (max-width: 640px) { .sb-lj .lp-lap.ringkas { margin-left: 28px; width: auto; } }
+
+/* ================================================================ V1.6.1 — Kompetensi pengawas & Peraturan Terkait */
+.at-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; } .at-top .seg button, .at-sub button { min-height: 44px; padding: 0 16px; font-size: 14px; } .at-sub { align-self: flex-start; }
+.at-grid { display: grid; gap: 16px; align-items: start; } .at-grid > .card { min-width: 0; } .at-n { font-size: 14px; font-weight: 500; color: var(--text-2); margin-left: 4px; }
+.at-top > .seg, .seg.at-sub { background: #DCE4EC; }
+.at-cari { margin-top: 8px; }
+.at-list { list-style: none; margin: 8px 0 0; padding: 0; } .at-list > li { display: flex; gap: 12px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--border); } .at-list > li:first-child { border-top: 0; } .at-list > li:last-child { padding-bottom: 0; }
+.at-main { flex: 1; min-width: 0; overflow-wrap: anywhere; } .at-main h3 { margin: 0; font-size: 15px; line-height: 21px; font-weight: 700; } .at-main p { margin: 2px 0 0; font-size: 14px; line-height: 20px; } .at-main p.cap { font-size: 13px; }
+.at-kode { font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-muted); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+.at-atur { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; line-height: 20px; } .at-kosong { color: var(--on-accent-c); font-weight: 600; }
+.at-list .btn { flex: none; min-height: 40px; }
+.at-komp { display: block; } .at-komp small { display: block; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--on-accent-c); }
+.at-job { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0; font-size: 13px; line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; } .at-job svg { flex: none; margin-top: 2px; }
+.at-uji { margin: -4px 0 0; font-size: 13px; line-height: 18px; color: var(--text-2); } .at-uji:empty { display: none; } .at-uji.kurang { color: var(--on-accent-c); font-weight: 600; }
+.at-set { border: 0; margin: 0; padding: 0; min-width: 0; } .at-set legend { font-size: 14px; line-height: 18px; font-weight: 600; padding: 0; margin-bottom: 8px; }
+.at-brs { display: grid; grid-template-columns: 92px minmax(0, 1fr) 44px; gap: 6px; margin-bottom: 12px; align-items: center; } .at-brs .in { min-width: 0; padding-left: 10px; padding-right: 8px; } .at-brs [data-t] { grid-column: 1 / 3; } .at-brs [data-x] { grid-row: 1; grid-column: 3; color: var(--text-2); }
+.at-ta { font-size: 14px; line-height: 20px; white-space: pre; overflow-x: auto; } .at-pra { max-height: 44vh; } .at-pra .pill { white-space: normal; }
+.siap-b { align-items: center; } .siap-b > svg { flex: none; } .siap-b .btn { flex: none; min-height: 44px; } .page > .siap-b { order: -2; }
+@media (max-width: 640px) { .siap-b { flex-wrap: wrap; } .siap-b span { flex: 1; min-width: 0; } .siap-b .btn { width: 100%; margin: 0; } .at-top .seg { width: 100%; } .at-top .seg button { padding: 0 6px; font-size: 13px; } .at-top .dp-aksi { width: 100%; } .at-sub { align-self: stretch; } }
+@media (min-width: 720px) { .at-brs { grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1.8fr) 44px; margin-bottom: 6px; } .at-brs [data-t] { grid-column: auto; } .at-brs [data-x] { grid-row: auto; grid-column: auto; } }
+@media (min-width: 1100px) { .at-grid:has(> .card + .card) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }

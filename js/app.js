@@ -22,12 +22,12 @@ function shiftShort(s) { return s; }
 // [rute, label, ikon, label pendek nav HP, (tidak dipakai), warna ubin, kelompok]
 // V1.6: menu umum (berlaku untuk ketiga sub section) lebih dulu, lalu kelompok Road Maintenance (kolom ke-7 = 'RM')
 const N_ = {
-  input: ['input', 'Input', 'pencil', '', false, 'navy', ''], mine: ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy', ''], dop: ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green', ''], lph: ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple', ''],
+  input: ['input', 'Input', 'pencil', '', false, 'navy', ''], mine: ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy', ''], dop: ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green', ''], lph: ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple', ''], aturan: ['aturan', 'Kompetensi & Peraturan', 'award', 'Kompetensi', false, 'orange', ''],
   dash: ['dash', 'Dashboard', 'dash', '', false, 'blue', 'RM'], rekap: ['rekap', 'Rekap', 'table', '', false, 'purple', 'RM'], km: ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue', 'RM'], bd: ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red', 'RM'], air: ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue', 'RM'], gravel: ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', false, 'orange', 'RM'],
   admin: ['admin', 'Pengaturan', 'shield', '', false, 'navy', ' '], panduan: ['panduan', 'Panduan', 'book', '', false, 'navy', ' ']
 };
 const NAV = {};
-[['GL', 'input mine dop lph km bd air gravel panduan'], ['UH', 'input mine dop lph dash rekap km bd air gravel panduan'], ['SH', 'dop lph dash rekap km bd air gravel panduan'], ['ADM', 'dop lph dash rekap km bd air gravel admin panduan']].forEach(x => { NAV[x[0]] = x[1].split(' ').map(k => N_[k]); });
+[['GL', 'input mine dop lph km bd air gravel panduan'], ['UH', 'input mine dop lph aturan dash rekap km bd air gravel panduan'], ['SH', 'dop lph aturan dash rekap km bd air gravel panduan'], ['ADM', 'dop lph aturan dash rekap km bd air gravel admin panduan']].forEach(x => { NAV[x[0]] = x[1].split(' ').map(k => N_[k]); });
 /** V1.4.3: menu sesuai peran; Dashboard & Rekap tampil hanya bila akunnya diizinkan (CAN.ds). */
 function navList() {
   const nav = (NAV[App.rc] || []).filter(n => (n[0] !== 'dash' && n[0] !== 'rekap') || CAN.ds(App.rc));
@@ -37,8 +37,8 @@ function navList() {
   }
   return nav;
 }
-const SHORT = { air: 'Hist. Air', gravel: 'Hist. Gravel', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap', dash: 'Dashboard', dop: 'Daily Plan', lph: 'LPH' };
-const TITLES = { dop: 'Daily Operation Plan', lph: 'Laporan Pekerjaan Harian', input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', gravel: 'Historical Supply – Usage Gravel', panduan: 'Panduan', dash: 'Dashboard Road Maintenance', rekap: 'Rekap Road Maintenance', admin: 'Pengaturan' };
+const SHORT = { air: 'Hist. Air', gravel: 'Hist. Gravel', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap', dash: 'Dashboard', dop: 'Daily Plan', lph: 'LPH', aturan: 'Kompetensi' };
+const TITLES = { aturan: 'Kompetensi & Peraturan', dop: 'Daily Operation Plan', lph: 'Laporan Pekerjaan Harian', input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', gravel: 'Historical Supply – Usage Gravel', panduan: 'Panduan', dash: 'Dashboard Road Maintenance', rekap: 'Rekap Road Maintenance', admin: 'Pengaturan' };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -77,13 +77,26 @@ function shell(name, inner) {
     : (name !== 'rekap' && CAN.ds(App.rc) ? '<a class="btn btn-grad" href="#/rekap">' + ic('download') + ' Rekap &amp; Unduh</a>' : '');
   const deskbar = '<div class="deskbar"><div><h1>' + esc(TITLES[name] || APP_NAMA) + '</h1><p class="b-md muted" id="deskSub" style="margin:4px 0 0"></p></div>' +
     '<div class="acts"><button class="search-trigger" data-act="search">' + ic('search') + '<span>Cari laporan, unit, STA…</span><kbd>Ctrl K</kbd></button>' + bellBtn() + primary + '</div></div>';
-  $('#app').innerHTML = '<div class="layout has-side' + (sideMin ? ' side-min' : '') + '">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + SubUI.bilah(name) + inner + '</main>' + bottom + '</div>';
+  $('#app').innerHTML = '<div class="layout has-side' + (sideMin ? ' side-min' : '') + '">' + side + top + '<main class="page" id="page"><div class="off-banner" id="offBan" role="status" hidden>' + ic('wifioff', 's16') + '<span></span></div>' + deskbar + siapBanner(name) + SubUI.bilah(name) + inner + '</main>' + bottom + '</div>';
   setDeskSub(DSUB[name]);
   navGeser();
   offBanner();
   updateSyncPill();
   Alerts.render();
   return $('#page');
+}
+// V1.6.1: server yang belum lengkap diberitahukan, bukan sekadar menyembunyikan pilihan RTP/Port atau menu Kompetensi
+const siapKunci = b => JSON.stringify([b && b.siap, !!(b && b.sub), (b && b.sub && b.sub.izin) || []]);
+function siapBanner(name) {
+  if (!App.bootSegar || !App.boot || (App.rc !== 'ADM' && ['input', 'mine', 'dop', 'lph', 'aturan'].indexOf(name) < 0)) return '';
+  const z = App.boot.siap; if (z && z.sub && z.atur) return '';
+  const apa = !z || !z.sub ? 'RTP, Port, serta Kompetensi & Peraturan' : 'Kompetensi & Peraturan', adm = App.rc === 'ADM';
+  return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (!z ? '<b>Server masih versi lama.</b> ' + esc(apa) + ' belum bisa dipakai. ' + (adm ? 'Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.' : 'Beri tahu Admin.') : '<b>' + esc(apa) + ' belum disiapkan di server.</b> ' + (adm ? 'Data yang ada tidak berubah.' : 'Admin perlu membuka aplikasi dan menekan Siapkan sekarang.')) + '</span>' + (z && adm ? '<button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>' : '') + '</div>';
+}
+async function siapkan(b) {
+  b.disabled = true; b.textContent = 'Menyiapkan…'; toast('Menyiapkan server. Bisa sampai 2 menit, jangan tutup aplikasi.', 'info', 8000);
+  try { await api('admin.siapkan', {}, { timeout: 300000 }); toast('Server siap dipakai.', 'ok'); } catch (e) { toast(e.message, 'err', 8000); }
+  await refreshBoot();
 }
 const DSUB = { dash: 'Pemeliharaan jalan hauling', input: 'Draf tersimpan otomatis di perangkat', mine: 'Laporan Anda, terbaru di atas · bisa diubah 24 jam setelah dikirim', km: 'Aktivitas terbaru yang melewati satu segmen Km', panduan: 'Cara mengisi laporan dan memakai aplikasi', admin: 'Pengguna, data master, panduan, sistem, audit log, dan migrasi' };
 function setDeskSub(t) { const el = $('#deskSub'); if (el) el.textContent = t || ''; }
@@ -110,6 +123,7 @@ document.addEventListener('click', e => {
   if (act === 'sync') { e.preventDefault(); syncSheet(); }
   if (act === 'bell') { e.preventDefault(); bellSheet(); }
   if (act === 'search') { e.preventDefault(); openSearch(''); }
+  if (act === 'siapkan') { e.preventDefault(); siapkan(a); }
   if (act === 'sidetog') { e.preventDefault(); sideToggle(); }
 });
 
@@ -254,7 +268,7 @@ async function router() {
   App.route = r;
   window.scrollTo(0, 0);
   if (['dash', 'rekap', 'admin'].indexOf(r) >= 0 || (r === 'km' && CAN.ds(App.rc))) await loadReview();
-  const views = { dop: p => SubUI.kini('dop', p) === 'RM' ? DopUI.plan(p) : SubUI.plan(p), lph: p => SubUI.kini('lph', p) === 'RM' ? DopUI.lph(p) : SubUI.lph(p), input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, air: () => AirUI.hist(), gravel: () => GravelUI.hist(), panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
+  const views = { aturan: () => AturUI.page(), dop: p => SubUI.kini('dop', p) === 'RM' ? DopUI.plan(p) : SubUI.plan(p), lph: p => SubUI.kini('lph', p) === 'RM' ? DopUI.lph(p) : SubUI.lph(p), input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, air: () => AirUI.hist(), gravel: () => GravelUI.hist(), panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
   try { views[r](params); }
   catch (e) { console.error(e); shell(r, '<div class="banner err">' + ic('alert') + '<span>Gagal menampilkan halaman: ' + esc(e.message) + '</span></div>'); }
 }
@@ -276,7 +290,7 @@ function renderSkeleton() {
 
 // ================================================================ start & boot
 async function start() {
-  onSessionExpired = e => { Session.clear(); App.boot = null; renderLogin((e && e.message && /tersimpan/.test(e.message)) ? e.message : 'Sesi berakhir. Silakan masuk kembali.'); };
+  onSessionExpired = e => { Session.clear(); App.boot = null; App.bootSegar = false; renderLogin((e && e.message && /tersimpan/.test(e.message)) ? e.message : 'Sesi berakhir. Silakan masuk kembali.'); };
   const s = Session.get();
   if (s && !s.mustChange) {
     const cached = LS.get('boot:' + s.user.username);
@@ -296,7 +310,7 @@ async function refreshBoot() {
   if (CAN.ds(rcGuess)) { await loadReview(); dsMeta = await Review.dsMeta(); }
   try {
     const b = await api('boot', { ds: dsMeta });
-    const first = !App.boot;
+    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
     const mine = b.mine; delete b.mine;
     const ds = b.ds; delete b.ds;
     App.boot = b; App.rc = b.user.rc;
@@ -309,7 +323,7 @@ async function refreshBoot() {
     if (ds && window.Review) await Review.dsApply(ds);
     if (!CAN.ds(App.rc) && dsLama) { if (!window.Review) await loadReview().catch(() => { }); if (window.Review) await Review.hapus(); } // V1.4.3: izin ditutup → data rekap di perangkat ikut dihapus
     Alerts.refresh(true);
-    if (first || ['input'].indexOf(App.route) < 0) router(); else Peta.ulang(); // V1.5.2: ikon unit di peta Input mengikuti rencana terbaru
+    if (first || ['input'].indexOf(App.route) < 0 || (ubahSiap && !$('#sheet'))) router(); else Peta.ulang(); // V1.5.2: ikon unit di peta Input mengikuti rencana terbaru
   } catch (e) {
     if (e.code === 'NET' && App.boot) { toast('Mode offline: menampilkan data tersimpan di perangkat.', 'warn'); return; }
     if (e.code === 'GANTI_PIN') { s.mustChange = true; Session.set(s); router(); return; }
@@ -431,7 +445,7 @@ async function doLogout() {
   if (pending && !(await confirmSheet('Keluar?', pending + ' laporan belum terkirim dan akan tetap tersimpan di perangkat ini sampai Anda masuk lagi.', 'Tetap keluar', true))) return;
   closeSheet();
   try { await api('auth.logout', {}, { timeout: 5000 }); } catch (e) { /* tetap keluar */ }
-  Session.clear(); App.boot = null; App.rc = null; Form.F = null;
+  Session.clear(); App.boot = null; App.bootSegar = false; App.rc = null; Form.F = null;
   if (window.Review) Review.reset();
   location.hash = '#/';
   renderLogin();

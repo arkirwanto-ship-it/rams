@@ -55,7 +55,7 @@ window.DopUI = (() => {
   const clone = o => JSON.parse(JSON.stringify(o));
   function keAreas(rows) {
     const o = [];
-    rows.forEach(r => { let a = o.find(x => x.ai === r.ai); if (!a) o.push(a = { ai: r.ai, area: r.area, pengawas: r.pengawas, kode: r.kode, jobs: [] }); a.jobs.push({ id: r.id, jenis: r.jenis, kategori: r.kategori, kerja: r.kerja, unit: r.unit.slice(), lokasi: r.lokasi, seg: clone(r.seg), tm: r.tm, catatan: r.catatan, teks: '', info: [] }); });
+    rows.forEach(r => { let a = o.find(x => x.ai === r.ai); if (!a) o.push(a = { ai: r.ai, area: r.area, pengawas: r.pengawas, kode: r.kode, komp: r.komp, kompX: r.kompX, jobs: [] }); a.jobs.push({ id: r.id, atur: r.atur, jenis: r.jenis, kategori: r.kategori, kerja: r.kerja, unit: r.unit.slice(), lokasi: r.lokasi, seg: clone(r.seg), tm: r.tm, catatan: r.catatan, teks: '', info: [] }); });
     return o;
   }
   const kunci = j => j.jenis + '|' + j.unit.map(unitKey).sort().join('+') + '|' + JSON.stringify(j.seg) + '|' + (j.unit.length || j.seg.length ? '' : j.kerja.toLowerCase());
@@ -124,8 +124,8 @@ window.DopUI = (() => {
     if (!P.draf && !d) isi = P.err ? kosong('wifioff', 'DOP belum bisa dimuat', esc(P.err), '<button class="btn btn-sec" data-p="ulang">Coba lagi</button>') : '<section class="card"><div class="sk" style="height:22px;width:50%"></div><div class="sk" style="height:140px;margin-top:12px"></div></section>';
     else if (!areas.length) isi = kosong('calendar', 'Belum ada rencana ' + fTgl(P.tgl), edit ? 'Salin pesan DOP dari WhatsApp, lalu tekan <b>Tempel teks WA</b>. Tanggalnya dibaca dari teks.' : 'Unit Head belum mengisi Daily Operation Plan untuk tanggal dan shift ini.');
     else isi = (Object.keys(kunciA).length && edit ? '<div class="banner info">' + ic('lock') + '<span>Rencana area yang LPH-nya sudah dikirim tidak bisa diubah. Buka kembali di menu LPH bila perlu.</span></div>' : '') + '<div class="dp-sum"><span><b class="num">' + n + '</b> pekerjaan</span><span><b class="num">' + areas.length + '</b> area</span><span><b class="num">' + units.length + '</b> unit</span></div>' + areas.map((a, ai) =>
-      '<section class="card dp-area"><header><div><h2 class="t-md">' + esc(a.area) + '</h2><p class="cap" style="margin:2px 0 0">Pengawas: <b>' + esc(a.pengawas || 'belum diisi') + '</b>' + (a.kode ? ' (' + esc(a.kode) + ')' : '') + '</p></div>' + (bisaA(a) ? '<button class="btn btn-sm btn-ghost" data-ea="' + ai + '" aria-label="Ubah area ' + esc(a.area) + '">' + ic('pencil', 's16') + ' Area</button>' : a.ai && kunciA[a.ai] ? '<span class="pill p-ok">' + ic('lock', 's16') + 'LPH terkirim</span>' : '') + '</header>' +
-      '<ol class="dp-list">' + a.jobs.map((j, ji) => '<li><span class="dp-no num">' + (ji + 1) + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(Object.assign({ tgl: P.tgl }, j)) +
+      '<section class="card dp-area"><header><div><h2 class="t-md">' + esc(a.area) + '</h2><p class="cap" style="margin:2px 0 0">Pengawas: <b>' + esc(a.pengawas || 'belum diisi') + '</b>' + (a.kode ? ' (' + esc(a.kode) + ')' : '') + (P.draf ? '' : AturUI.komp(a.komp, a.kompX)) + '</p></div>' + (bisaA(a) ? '<button class="btn btn-sm btn-ghost" data-ea="' + ai + '" aria-label="Ubah area ' + esc(a.area) + '">' + ic('pencil', 's16') + ' Area</button>' : a.ai && kunciA[a.ai] ? '<span class="pill p-ok">' + ic('lock', 's16') + 'LPH terkirim</span>' : '') + '</header>' +
+      '<ol class="dp-list">' + a.jobs.map((j, ji) => '<li><span class="dp-no num">' + (ji + 1) + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(Object.assign({ tgl: P.tgl }, j)) + (P.draf ? '' : AturUI.kartu(j.atur)) +
         ((j._w || []).length && edit ? '<div class="dp-warn">' + j._w.map(w => '<span class="' + w.t + '">' + (w.t === 'warn' ? ic('alert', 's16') : '') + esc(w.m) + '</span>').join('') + '</div>' : '') + '</div>' +
         (bisaA(a) ? '<button class="icon-btn" data-ej="' + ai + '.' + ji + '" aria-label="Ubah pekerjaan ' + (ji + 1) + '">' + ic('pencil') + '</button>' : '') + '</li>').join('') + '</ol>' +
       (bisaA(a) ? '<button class="btn btn-dash btn-block" data-tj="' + ai + '">' + ic('plus') + ' Tambah pekerjaan</button>' : '') + '</section>').join('');
@@ -180,13 +180,19 @@ window.DopUI = (() => {
     });
   }
 
+  // V1.6.1: saran nama dari database pengawas. Pilihan "Nama (kode)" mengisi kolom kode sendiri
+  const PGW = () => (App.boot && App.boot.pgw) || [], tulisPgw = p => p[0] + (p[1] ? ' (' + p[1] + ')' : '');
+  const daftarPgw = id => '<datalist id="' + id + '">' + PGW().map(p => '<option value="' + esc(tulisPgw(p)) + '">').join('') + '</datalist>';
+  const pilihPgw = v => PGW().find(p => tulisPgw(p) === v.trim());
+
   function formArea(ai) {
     const a = ai < 0 ? { area: '', pengawas: '', kode: '', jobs: [] } : (P.draf ? P.draf.areas : keAreas(P.data.rows))[ai];
     const saran = Array.from(new Set((P.data ? P.data.rows : []).map(r => r.area)));
     const el = openSheet('<h2 class="h-sm">' + (ai < 0 ? 'Tambah area' : 'Ubah area') + '</h2><form class="stack" style="margin-top:12px"><label class="field"><span>Nama area <b class="req">*</b></span><input class="in" name="area" maxlength="80" list="dlArea" value="' + esc(a.area) + '" placeholder="KM 49 - KM 78"></label><datalist id="dlArea">' + saran.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' +
-      '<div class="grid2"><label class="field"><span>Pengawas <b class="req">*</b></span><input class="in" name="pengawas" maxlength="60" value="' + esc(a.pengawas) + '"></label><label class="field"><span>Kode / no.</span><input class="in" name="kode" maxlength="20" value="' + esc(a.kode) + '" placeholder="145"></label></div><div class="err"></div>' +
+      '<div class="grid2"><label class="field"><span>Pengawas <b class="req">*</b></span><input class="in" name="pengawas" maxlength="60" list="dlPgw" autocomplete="off" value="' + esc(a.pengawas) + '"></label><label class="field"><span>Kode / no.</span><input class="in" name="kode" maxlength="20" value="' + esc(a.kode) + '" placeholder="145"></label></div>' + daftarPgw('dlPgw') + '<div class="err"></div>' +
       '<div class="row">' + (ai >= 0 ? '<button type="button" class="btn btn-danger" data-h>' + ic('trash', 's16') + ' Hapus area</button>' : '') + '<button class="btn btn-primary" style="flex:1">Pakai</button></div></form>', { label: 'Area' });
     const f = $('form', el);
+    f.pengawas.addEventListener('change', () => { const p = pilihPgw(f.pengawas.value); if (p) { f.pengawas.value = p[0]; if (p[1]) f.kode.value = p[1]; } });
     f.onsubmit = e => { e.preventDefault(); const v = { area: f.area.value.trim(), pengawas: f.pengawas.value.trim(), kode: f.kode.value.trim() }; if (!v.area || !v.pengawas) { $('.err', el).innerHTML = '<div class="ferr">Nama area dan pengawas wajib diisi.</div>'; return; } const D = drafkan(); if (ai < 0) D.areas.push(Object.assign({ jobs: [] }, v)); else Object.assign(D.areas[ai], v); simpanDraf(); closeSheet(); gambarPlan(); };
     const h = $('[data-h]', el); if (h) h.onclick = () => { drafkan().areas.splice(ai, 1); simpanDraf(); closeSheet(); gambarPlan(); };
   }
@@ -287,7 +293,7 @@ window.DopUI = (() => {
   function kartuJob(j, D) {
     const st = ST[j.status] || ST.BELUM, fs = fotoJob(j), kunciA = D.area[j.ai] && D.area[j.ai].final, bisa = !!D.boleh && !D.offline && !kunciA; // V1.5.1: terkirim = terkunci untuk semua peran
     const wtf = j.jenis === 'WTF';
-    return '<article class="lp-job s-' + j.status + '" data-job="' + j.id + '"><div class="lp-h"><span class="dp-no num">' + j.no + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(j) + '</div><span class="pill ' + st[1] + '">' + ic(st[2], 's16') + (wtf && j.status === 'BELUM' ? 'Belum diisi' : st[0]) + '</span></div>' +
+    return '<article class="lp-job s-' + j.status + '" data-job="' + j.id + '"><div class="lp-h"><span class="dp-no num">' + j.no + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(j) + AturUI.kartu(j.atur) + '</div><span class="pill ' + st[1] + '">' + ic(st[2], 's16') + (wtf && j.status === 'BELUM' ? 'Belum diisi' : st[0]) + '</span></div>' +
       (j.laporan.length ? '<div class="lp-laps">' + j.laporan.map(l => lapBaris(l, !!(j.bdl && j.bdl.length))).join('') + '</div>' : '') +
       (wtf ? '<p class="cap lp-airt">' + ic('drop', 's16') + airJudul(j) + '</p><div class="lp-air">' + j.air.map(a => kotakAir(a)).concat((j.airLain || []).map(a => kotakAir(a, true))).join('') + '</div>' + (kunciA ? '' : airKosong(j.airKosong, j.airTgl)) : '') +
       bdKartu(j) +
@@ -302,12 +308,12 @@ window.DopUI = (() => {
     else if (!D.jobs.length) isi = kosong('calendar', 'Belum ada Daily Plan ' + fTgl(L.tgl), 'LPH dibuat dari Daily Operation Plan. ' + (bolehDop() ? 'Isi rencananya dulu.' : 'Unit Head belum mengisi rencana tanggal ini.'), bolehDop() ? '<a class="btn btn-primary" href="#/dop?tgl=' + L.tgl + '">Isi Daily Plan</a>' : '');
     else {
       const hit = k => D.jobs.filter(j => k.indexOf(j.status) >= 0).length, n = D.jobs.length, G = [['OK', 'Terlaksana', hit(['OK'])], ['SBG', 'Sebagian', hit(['SBG'])], ['TDK', 'Tidak', hit(['TDK'])], ['BELUM', 'Belum pasti', hit(['BELUM', 'CEK'])]];
-      const areas = []; D.jobs.forEach(j => { let a = areas.find(x => x.ai === j.ai); if (!a) areas.push(a = { ai: j.ai, area: j.area, pengawas: j.pengawas, kode: j.kode, jobs: [] }); a.jobs.push(j); });
+      const areas = []; D.jobs.forEach(j => { let a = areas.find(x => x.ai === j.ai); if (!a) areas.push(a = { ai: j.ai, area: j.area, pengawas: j.pengawas, kode: j.kode, komp: j.komp, kompX: j.kompX, jobs: [] }); a.jobs.push(j); });
       isi = '<section class="card lp-sum"><div class="lp-bar" role="img" aria-label="' + G.map(g => g[1] + ' ' + g[2]).join(', ') + '">' + G.filter(g => g[2]).map(g => '<i class="s-' + g[0] + '" style="flex:' + g[2] + '"></i>').join('') + '</div><div class="lp-leg">' + G.map(g => '<button type="button" data-saring="' + g[0] + '" aria-pressed="' + (L.saring === g[0]) + '"><i class="s-' + g[0] + '"></i><b class="num">' + g[2] + '</b> ' + g[1] + '</button>').join('') + '<span class="cap">dari ' + n + ' pekerjaan</span></div></section>' +
         '<div class="dp-aksi"><button class="btn btn-primary" data-l="unduh">' + ic('download') + ' Unduh LPH</button><button class="btn btn-sec" data-l="salin">' + ic('link') + ' Salin teks WA</button><button class="btn btn-ghost" data-l="ulang">' + ic('refresh') + ' Perbarui</button></div>' +
         areas.map(a => {
           const F = D.area[a.ai] || {}, kurang = a.jobs.filter(j => j.status === 'BELUM' || j.status === 'CEK').length, tampil = a.jobs.filter(j => !L.saring || j.status === L.saring || (L.saring === 'BELUM' && j.status === 'CEK'));
-          return '<section class="card dp-area" data-area="' + a.ai + '"><header><div><h2 class="t-md">' + esc(a.area) + '</h2><p class="cap" style="margin:2px 0 0">Pengawas: <b>' + esc(a.pengawas) + '</b>' + (a.kode ? ' (' + esc(a.kode) + ')' : '') + '</p></div>' + (F.final ? '<span class="pill p-ok">' + ic('check', 's16') + 'Terkirim' + (F.rev ? ' · Revisi ' + F.rev : '') + '</span>' : '<span class="pill p-lock">' + (kurang ? kurang + ' belum pasti' : 'Siap dikirim') + '</span>') + '</header>' +
+          return '<section class="card dp-area" data-area="' + a.ai + '"><header><div><h2 class="t-md">' + esc(a.area) + '</h2><p class="cap" style="margin:2px 0 0">Pengawas: <b>' + esc(a.pengawas) + '</b>' + (a.kode ? ' (' + esc(a.kode) + ')' : '') + AturUI.komp(a.komp, a.kompX) + '</p></div>' + (F.final ? '<span class="pill p-ok">' + ic('check', 's16') + 'Terkirim' + (F.rev ? ' · Revisi ' + F.rev : '') + '</span>' : '<span class="pill p-lock">' + (kurang ? kurang + ' belum pasti' : 'Siap dikirim') + '</span>') + '</header>' +
             (F.final && F.beda && F.beda.length ? '<div class="banner warn lp-beda">' + ic('alert') + '<span><b>Laporan Harian berubah setelah LPH dikirim: pekerjaan no. ' + F.beda.join(', ') + '.</b> Isi di bawah dan dokumennya tetap seperti saat dikirim. ' + (bolehDop() ? 'Bila perlu diperbarui, tekan Buka kembali lalu kirim ulang.' : 'Beri tahu Unit Head bila dokumennya perlu diperbarui.') + '</span></div>' : '') +
             (tampil.length ? tampil.map(j => kartuJob(j, D)).join('') : '<p class="cap">Tidak ada pekerjaan dengan status ini.</p>') +
             (F.final ? '<div class="lp-kirim"><p class="b-md" style="margin:0">Dikirim ' + esc(nm(F, F.oleh)) + ', ' + fWaktu(F.pada) + (F.beku ? '<br><span class="cap">' + ic('lock', 's16') + ' Isi dibekukan · Revisi ' + F.rev + '</span>' : '') + (F.cat ? '<br><span class="muted">' + esc(F.cat) + '</span>' : '') + '</p>' + (D.boleh && !D.offline && App.rc !== 'GL' ? '<button class="btn btn-sm btn-ghost" data-l="buka">' + ic('undo', 's16') + ' Buka kembali</button>' : '') + '</div>'
@@ -458,7 +464,7 @@ window.DopUI = (() => {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'js/dokumen.js?v=' + (window.APP_BUILD || '1'); s.onload = res; s.onerror = () => rej(new Error('Gagal memuat pembuat dokumen. Periksa sinyal.')); document.head.appendChild(s); });
   }
   function unduh(jenis) {
-    const D = jenis === 'LPH' ? L.data : P.data, rows = jenis === 'LPH' ? D.jobs : D.rows, areas = []; rows.forEach(r => { let a = areas.find(x => x.ai === r.ai); if (!a) areas.push(a = { ai: r.ai, area: r.area, pengawas: r.pengawas, kode: r.kode, oleh: r.oleh, jobs: [] }); a.jobs.push(r); });
+    const D = jenis === 'LPH' ? L.data : P.data, rows = jenis === 'LPH' ? D.jobs : D.rows, areas = []; rows.forEach(r => { let a = areas.find(x => x.ai === r.ai); if (!a) areas.push(a = { ai: r.ai, area: r.area, pengawas: r.pengawas, kode: r.kode, komp: r.komp, oleh: r.oleh, jobs: [] }); a.jobs.push(r); });
     const draf = jenis === 'LPH' ? areas.filter(a => !(D.area[a.ai] || {}).final).length : 0;
     const nFoto = jenis === 'LPH' ? D.jobs.reduce((t, j) => t + fotoJob(j).length, 0) : 0;
     const el = openSheet('<h2 class="h-sm">Unduh ' + (jenis === 'LPH' ? 'Laporan Pekerjaan Harian' : 'Perintah Kerja Harian') + '</h2><p class="cap" style="margin:2px 0 12px">' + fTgl(D.tanggal) + ' · ' + esc(D.shift) + '</p><div class="stack"><label class="field"><span>Area pengawas</span><select class="in" id="udA"><option value="">Semua area (satu lembar per area)</option>' + areas.map(a => '<option value="' + a.ai + '">' + esc(a.area) + ' · ' + esc(a.pengawas) + '</option>').join('') + '</select></label>' + (draf ? '<p class="cap" style="margin:0">' + draf + ' area belum dikirim. Dokumennya bertanda DRAF.</p>' : '') +
@@ -471,15 +477,15 @@ window.DopUI = (() => {
         const no = +$('#udA').value, pilih = areas.filter(a => !no || a.ai === no), foto = !!($('#udF') && $('#udF').checked), S = (App.boot && App.boot.settings) || {};
         const dok = { jenis, tanggal: D.tanggal, shift: D.shift, set: S, areas: [] }; let k = 0, gagal = 0; const tot = pilih.reduce((t, a) => t + (foto ? a.jobs.reduce((x, j) => x + fotoJob(j).length, 0) : 0), 0);
         for (const a of pilih) {
-          const F = (jenis === 'LPH' && D.area[a.ai]) || {}, o = { area: a.area, pengawas: a.pengawas, kode: a.kode, dibuat: nm(F, a.oleh), dilaporkan: F.final ? nm(F, F.oleh) : '', rev: jenis !== 'LPH' ? '' : !F.final ? 'DRAF, BELUM DIKIRIM' : F.beku ? 'REVISI : ' + F.rev : '', waktu: F.final ? fWaktu(F.pada) : '', catatan: F.cat || '', jobs: [] };
+          const F = (jenis === 'LPH' && D.area[a.ai]) || {}, o = { area: a.area, pengawas: a.pengawas, kode: a.kode, komp: a.komp, dibuat: nm(F, a.oleh), dilaporkan: F.final ? nm(F, F.oleh) : '', rev: jenis !== 'LPH' ? '' : !F.final ? 'DRAF, BELUM DIKIRIM' : F.beku ? 'REVISI : ' + F.rev : '', waktu: F.final ? fWaktu(F.pada) : '', catatan: F.cat || '', jobs: [] };
           for (const j of a.jobs) {
             const p = jenis === 'LPH' ? pelaksanaan(j) : { aktual: [], catatan: [] }, fs = [];
             if (foto) for (const f of fotoJob(j)) { st('Memuat foto ' + (++k) + ' dari ' + tot + '…'); try { fs.push({ data: await kecilkan(await fotoCached(f.id)), ket: f.ket ? 'WTF ' + wfAngka(f.ket) : '' }); } catch (x) { gagal++; } }
-            o.jobs.push({ no: j.no, kerja: j.kerja, lokasi: j.jenis === 'WTF' ? j.unit.map(w => 'Km ' + wfAngka(w)).join(', ') : lokTeks(j), unit: j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)).join(', ') : j.unit.join(', '), tm: j.tm, ket: j.catatan, st: jenis === 'LPH' ? j.status : '', status: jenis === 'LPH' ? stTeks(j) : '', aktual: p.aktual, catatan: p.catatan, foto: fs });
+            o.jobs.push({ no: j.no, kerja: j.kerja, lokasi: j.jenis === 'WTF' ? j.unit.map(w => 'Km ' + wfAngka(w)).join(', ') : lokTeks(j), unit: j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)).join(', ') : j.unit.join(', '), tm: j.tm, atur: AturUI.baris(j.atur), ket: j.catatan, st: jenis === 'LPH' ? j.status : '', status: jenis === 'LPH' ? stTeks(j) : '', aktual: p.aktual, catatan: p.catatan, foto: fs });
           }
           dok.areas.push(o);
         }
-        if (jenis === 'LPH' && !no) dok.luar = D.luar.map(l => { const p = pelaksanaan({ laporan: [l], oto: {}, status: 'OK', bdl: l.bdl }); return { kerja: l.kat, lokasi: l.lok || 'KM ' + sta(l.min) + ' - KM ' + sta(l.max), unit: l.unit, oleh: (D.luarNama && D.luarNama[l.gl]) || nameOf(l.gl), catatan: p.catatan }; }).concat(D.airLuar && D.airLuar.air.length ? [{ kerja: 'Penggunaan air ' + fTgl(D.airLuar.tgl) + ' (H-1)', aktual: D.airLuar.air.map(a => airBaris(a)), catatan: [] }] : []);
+        if (jenis === 'LPH' && !no) dok.luar = D.luar.map(l => { const p = pelaksanaan({ laporan: [l], oto: {}, status: 'OK', bdl: l.bdl }); return { kerja: l.kat, atur: AturUI.baris(l.atur), lokasi: l.lok || 'KM ' + sta(l.min) + ' - KM ' + sta(l.max), unit: l.unit, oleh: (D.luarNama && D.luarNama[l.gl]) || nameOf(l.gl), catatan: p.catatan }; }).concat(D.airLuar && D.airLuar.air.length ? [{ kerja: 'Penggunaan air ' + fTgl(D.airLuar.tgl) + ' (H-1)', aktual: D.airLuar.air.map(a => airBaris(a)), catatan: [] }] : []);
         st('Membuat file…'); const nama = jenis + '_' + D.tanggal + '_' + D.shift.replace(/\s/g, '') + (no ? '_' + pilih[0].area.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') : '') + (jenis !== 'LPH' ? '' : dok.areas.some(a => /^DRAF/.test(a.rev)) ? '_DRAF' : no && (D.area[no] || {}).rev ? '_Rev' + D.area[no].rev : '');
         await Dok[b.dataset.u](dok, nama); closeSheet(); toast(nama + (b.dataset.u === 'pdf' ? '.pdf' : '.xlsx') + ' diunduh.' + (gagal ? ' ' + gagal + ' foto gagal dimuat.' : ''), gagal ? 'warn' : 'ok', 5000);
       } catch (x) { st(''); $$('[data-u]', el).forEach(y => { y.disabled = false; }); toast(x.message || 'Dokumen gagal dibuat.', 'err', 6000); console.error(x); }
@@ -490,5 +496,5 @@ window.DopUI = (() => {
     const im = await new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = url; }), s = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
     c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { url: c.toDataURL('image/jpeg', .72), w: c.width, h: c.height };
   }
-  return { plan, lph, segarkan: () => { if (App.route === 'lph') muatLph(true); }, pilihRencana, pasangRencana, _P: P, _L: L, alat: { bilah, pasangBilah, kosong, salin, kecilkan, loadDok, Kas } }; // alat: dipakai js/sub.js (V1.6)
+  return { plan, lph, segarkan: () => { if (App.route === 'lph') muatLph(true); }, pilihRencana, pasangRencana, _P: P, _L: L, alat: { bilah, pasangBilah, kosong, salin, kecilkan, loadDok, Kas, daftarPgw, tulisPgw } }; // alat: dipakai js/sub.js (V1.6)
 })();

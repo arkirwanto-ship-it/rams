@@ -1,9 +1,9 @@
 /* HARPA (dulu RAMS) — Service Worker. Naikkan VERSI setiap kali file frontend berubah agar HP mengambil versi baru.
    V1.4.1: foto halaman masuk (img/login-bg.jpg laptop, img/login-bg-hp.jpg HP) tidak di-precache; ikut tersimpan saat pertama tampil. */
-const VERSI = 'harpa-v1.6';
+const VERSI = 'harpa-v1.6.1';
 const ASET = [
   './', './index.html', './manifest.json',
-  './css/style.css?v=1.6', './js/config.js?v=1.6', './js/rute.js?v=1.6', './js/core.js?v=1.6', './js/peta.js?v=1.6', './js/air.js?v=1.6', './js/gravel.js?v=1.6', './js/dopteks.js?v=1.6', './js/dop.js?v=1.6', './js/dokumen.js?v=1.6', './js/sub.js?v=1.6', './js/subdok.js?v=1.6', './js/app.js?v=1.6', './js/review.js?v=1.6',
+  './css/style.css?v=1.6.1', './js/config.js?v=1.6.1', './js/rute.js?v=1.6.1', './js/core.js?v=1.6.1', './js/aturan.js?v=1.6.1', './js/peta.js?v=1.6.1', './js/air.js?v=1.6.1', './js/gravel.js?v=1.6.1', './js/dopteks.js?v=1.6.1', './js/dop.js?v=1.6.1', './js/dokumen.js?v=1.6.1', './js/sub.js?v=1.6.1', './js/subdok.js?v=1.6.1', './js/app.js?v=1.6.1', './js/review.js?v=1.6.1',
   './img/logo.png', './img/icon-192.png', './img/icon-512.png', './img/favicon.png', './img/unit-grader.webp', './img/unit-excavator.webp', './img/unit-backhoe.webp',
   './fonts/inter-Regular.woff', './fonts/inter-Medium.woff', './fonts/inter-SemiBold.woff', './fonts/inter-Bold.woff', './fonts/jbmono-Bold.woff'
 ];
