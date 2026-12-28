@@ -89,7 +89,7 @@ function shell(name, inner) {
 const siapKunci = b => JSON.stringify([b && b.siap, !!(b && b.sub), (b && b.sub && b.sub.izin) || []]);
 function siapBanner(name) {
   if (!App.bootSegar || !App.boot || (App.rc !== 'ADM' && ['input', 'mine', 'dop', 'lph', 'aturan'].indexOf(name) < 0)) return '';
-  const z = App.boot.siap; if (z && z.sub && z.atur) return '';
+  const z = App.boot.siap; if (z && z.sub && z.atur) return z.rtp || App.rc !== 'ADM' ? '' : '<div class="banner warn siap-b">' + ic('server') + '<span>' + (z.rtp === false ? '<b>Kegiatan bawaan dan INK/STD untuk PKH RTP belum disiapkan di server.</b> Data yang ada tidak berubah.</span><button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>' : '<b>Server masih V1.6.1.</b> Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.</span>') + '</div>'; // V1.6.2: hanya Admin, RTP dan Port tetap bisa dipakai
   const apa = !z || !z.sub ? 'RTP, Port, serta Kompetensi & Peraturan' : 'Kompetensi & Peraturan', adm = App.rc === 'ADM';
   return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (!z ? '<b>Server masih versi lama.</b> ' + esc(apa) + ' belum bisa dipakai. ' + (adm ? 'Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.' : 'Beri tahu Admin.') : '<b>' + esc(apa) + ' belum disiapkan di server.</b> ' + (adm ? 'Data yang ada tidak berubah.' : 'Admin perlu membuka aplikasi dan menekan Siapkan sekarang.')) + '</span>' + (z && adm ? '<button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>' : '') + '</div>';
 }
@@ -310,7 +310,7 @@ async function refreshBoot() {
   if (CAN.ds(rcGuess)) { await loadReview(); dsMeta = await Review.dsMeta(); }
   try {
     const b = await api('boot', { ds: dsMeta });
-    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
+    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur && b.siap.rtp)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
     const mine = b.mine; delete b.mine;
     const ds = b.ds; delete b.ds;
     App.boot = b; App.rc = b.user.rc;

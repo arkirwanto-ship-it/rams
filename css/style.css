@@ -1103,7 +1103,7 @@ fieldset.rev-ready legend { padding: 0 6px; }
 .dp-warn span { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
 .dp-warn .warn { background: var(--accent-c); color: var(--on-accent-c); font-weight: 600; border-radius: 6px; padding: 3px 8px; }
 .dp-save { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 8px); z-index: 20; display: flex; gap: 8px; background: var(--surface); border-radius: var(--r-card); box-shadow: 0 8px 28px rgba(16,38,74,.24); padding: 10px; }
-.dp-save .btn-primary { flex: 1; }
+.dp-save .btn-primary { flex: 1; min-width: 0; width: auto; white-space: normal; } .dp-save .btn-ghost { flex: none; padding: 0 12px; } @media (max-width: 420px) { .dp-save .btn-primary { font-size: 15px; line-height: 20px; padding: 0 8px; } } [data-draf][hidden] { display: none !important; }
 .dp-hari { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
 .dp-hari button { text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 8px 12px; min-height: 48px; cursor: pointer; display: flex; flex-direction: column; font-size: 13px; }
 .dp-hari button span { color: var(--text-2); font-size: 12px; } .dp-hari button:hover { border-color: var(--primary); }
@@ -1302,3 +1302,13 @@ i.s-OK { background: #2E8B3E; } i.s-SBG { background: #C26A00; } i.s-TDK { backg
 @media (max-width: 640px) { .siap-b { flex-wrap: wrap; } .siap-b span { flex: 1; min-width: 0; } .siap-b .btn { width: 100%; margin: 0; } .at-top .seg { width: 100%; } .at-top .seg button { padding: 0 6px; font-size: 13px; } .at-top .dp-aksi { width: 100%; } .at-sub { align-self: stretch; } }
 @media (min-width: 720px) { .at-brs { grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1.8fr) 44px; margin-bottom: 6px; } .at-brs [data-t] { grid-column: auto; } .at-brs [data-x] { grid-row: auto; grid-column: auto; } }
 @media (min-width: 1100px) { .at-grid:has(> .card + .card) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+
+/* ---------- V1.6.2: plan produksi diketik langsung di rencana ---------- */
+.sb-isi table { width: 100%; border-collapse: collapse; table-layout: fixed; } .sb-isi th { text-align: left; font-size: 14px; line-height: 18px; font-weight: 600; } .sb-isi thead th { font-size: 13px; font-weight: 500; color: var(--text-2); padding: 0 0 4px; } .sb-isi thead th:not(:first-child) { text-align: right; padding-right: 13px; } .sb-isi thead th:first-child { width: 30%; }
+.sb-isi td { padding: 4px 0 4px 8px; } .sb-isi .in.num { text-align: right; font-weight: 700; } .sb-isi .in.num::placeholder { color: var(--text-2); font-weight: 600; opacity: 1; } .sb-isi > .cap { margin: 8px 0 0; }
+.sb-isi fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .sb-isi legend { padding: 0; font-size: 14px; line-height: 18px; font-weight: 600; margin-bottom: 6px; }
+.sb-em { display: grid; gap: 16px; margin-top: 16px; } .sb-em fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; } .sb-em legend { grid-column: 1 / -1; }
+.sb-pt + .sb-pt, .sb-pt + .field, .sb-pt + datalist + .field { margin-top: 16px; } .sb-pt .sb-jd { min-height: 44px; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.sb-ptr { font-size: 14px !important; line-height: 20px !important; font-weight: 500 !important; } .sb-ptr b, .sb-ptr span { display: block; } .sb-ptr + .sb-ptr { margin-top: 6px !important; }
+@media (min-width: 720px) { .sb-em { grid-template-columns: 1fr 1fr; gap: 24px; } }
+@media (min-width: 1024px) { .sb-isi { max-width: 860px; } }

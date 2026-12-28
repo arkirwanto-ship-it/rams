@@ -1,4 +1,4 @@
-/* HARPA V1.6.1 — menu Kompetensi & Peraturan (Unit Head, Section Head, Admin) dan teks keduanya untuk layar & dokumen.
+/* HARPA V1.6.2 — menu Kompetensi & Peraturan (Unit Head, Section Head, Admin) dan teks keduanya untuk layar & dokumen.
    AturUI.page()        = halaman dengan dua tab: Pengawas (diubah Admin) dan Peraturan Terkait (diubah ketiganya)
    AturUI.label(r)      = [jenis, nomor, judul] → "JSA-012 Grading jalan hauling"; AturUI.baris(atur) = daftar untuk kolom dokumen
    AturUI.komp(k, x)    = baris kompetensi di bawah nama pengawas pada layar rencana & LPH */
@@ -11,7 +11,7 @@ window.AturUI = (() => {
   // ---------------------------------------------------------------- teks & pencocokan (aturan sama dengan Aturan.gs)
   const norm = s => { const t = String(s == null ? '' : s).toLowerCase().replace(/&/g, ' dan ').replace(/[^a-z0-9]+/g, ' ').trim(); return t ? ' ' + t + ' ' : ''; };
   const cocok = (a, sub, kat, teks) => { if (a.sub && a.sub !== sub) return false; const k = norm(kat), t = norm(teks); return [a.nama].concat(a.kunci).some(x => { const n = norm(x); return !!n && ((!!k && n === k) || t.indexOf(n) >= 0); }); };
-  const depan = r => { const L = r[0] === 'Lainnya' ? '' : r[0]; return !r[1] ? L : L && !new RegExp('^' + L + '(?![A-Za-z])', 'i').test(r[1]) ? L + ' ' + r[1] : r[1]; };
+  const depan = r => { const L = r[0] === 'Lainnya' ? '' : r[0]; return !r[1] ? L : L && !new RegExp('(^|[^A-Za-z])' + L + '(?![A-Za-z])', 'i').test(r[1]) ? L + ' ' + r[1] : r[1]; }; // jenis yang sudah ada di nomornya (MACO/PRH/24/004/INK) tidak ditulis dua kali
   const label = r => { const d = depan(r); return !r[2] ? d : r[1] ? d + ' ' + r[2] : d ? d + ': ' + r[2] : r[2]; };
   const singkat = r => r[1] ? depan(r) : label(r);
   /** Isi kolom Peraturan Terkait. undefined = data sebelum V1.6.1 (kosong), daftar kosong = "-". */
@@ -43,14 +43,16 @@ window.AturUI = (() => {
     });
     return out;
   }
-  const JN = 'JSA|INK|SP';
+  const JN = 'JSA|INK|STD|SP';
+  const NOMOR = new RegExp('^(?!(?:' + JN + ')\\b)((?:[A-Z0-9]+[\\s\\/.-]+){1,6}(?:' + JN + ')(?:[\\s\\/.-]+(?:R\\d+|\\d{1,4})(?![A-Z0-9]))*)\\s+(\\S.*)$');
   /** "JSA-012 Grading jalan" → ['JSA-012', 'Grading jalan']; tanpa nomor → ['', teks]. */
   function pisah(s) {
     s = s.replace(/^\s*(?:[-•*]|\d{1,2}[.)])\s+/, '').trim();
+    const n = NOMOR.exec(s); if (n && /\d/.test(n[1])) return [n[1].trim(), n[2].replace(/^[-–:]\s*/, '').trim()]; // V1.6.2: nomor dokumen perusahaan, mis. "MACO PRH 24 002 STD R0 PENGAWASAN AREA HAULING"
     const m = new RegExp('^((?:' + JN + ')[\\s.:\\/-]*\\S*\\d\\S*?|\\S*\\d\\S*?)(?:\\s*[:–]\\s*|\\s+-\\s+|\\s+)(\\S.*)$', 'i').exec(s); if (m) return [m[1].trim(), m[2].trim()];
     return /\d/.test(s) && new RegExp('^(?:(?:' + JN + ')[\\s.:\\/-]*)?\\S+$', 'i').test(s) ? [s, ''] : ['', s.replace(new RegExp('^(?:' + JN + ')(?:\\s*[:–-]\\s*|\\s+)', 'i'), '')];
   }
-  const tebak = s => { const m = new RegExp('^(' + JN + ')(?![A-Za-z])', 'i').exec(s || ''); return m ? m[1].toUpperCase() : ''; };
+  const tebak = s => { const m = new RegExp('^(' + JN + ')(?![A-Za-z])', 'i').exec(s || '') || (NOMOR.test(s || '') ? new RegExp('[^A-Z](' + JN + ')(?![A-Z])').exec(NOMOR.exec(s)[1]) : new RegExp('^(?=.*\\d)[A-Z0-9\\s\\/.-]*[^A-Z](' + JN + ')(?![A-Z])').exec(s || '')); return m ? m[1].toUpperCase() : ''; };
   function bacaAkt(t) {
     let K = null, akt = ''; const out = [];
     tsv(t).forEach(r => {
@@ -125,7 +127,7 @@ window.AturUI = (() => {
   function formAkt(a, awal) {
     const D = S.data, v = a || Object.assign({ sub: 'RM', nama: '', kunci: [], aturan: [] }, awal || {}), jenis = D.jenis, brs = r => '<div class="at-brs"><select class="in" aria-label="Jenis">' + jenis.map(j => '<option' + (j === r[0] ? ' selected' : '') + '>' + j + '</option>').join('') + '</select><input class="in" data-n maxlength="60" aria-label="Nomor" placeholder="Nomor" value="' + esc(r[1]) + '"><input class="in" data-t maxlength="160" aria-label="Judul" placeholder="Judul" value="' + esc(r[2]) + '"><button type="button" class="icon-btn" data-x aria-label="Hapus baris">' + ic('x') + '</button></div>';
     const el = openSheet('<h2 class="h-sm">' + (a ? 'Ubah aktivitas' : 'Tambah aktivitas') + '</h2><form class="stack" style="margin-top:12px"><label class="field"><span>Sub section</span><select class="in" name="sub">' + SUBN.map(s => '<option value="' + s[0] + '"' + (s[0] === (v.sub || '') ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></label><label class="field"><span>Nama aktivitas <b class="req">*</b></span><input class="in" name="nama" maxlength="150" list="dlAkt" value="' + esc(v.nama) + '" placeholder="Grading & Compacting"></label><datalist id="dlAkt"></datalist>' +
-      '<label class="field"><span>Kata kunci lain</span><input class="in" name="kunci" maxlength="500" value="' + esc(v.kunci.join(', ')) + '" placeholder="regular maintenance, perataan jalan"></label><p class="at-uji" role="status"></p><fieldset class="at-set"><legend>Peraturan</legend><div data-brs>' + (v.aturan.length ? v.aturan : jenis.slice(0, 3).map(j => [j, '', ''])).map(brs).join('') + '</div><button type="button" class="btn btn-dash btn-block" data-plus>' + ic('plus') + ' Tambah baris</button></fieldset><div class="err"></div><div class="row">' +
+      '<label class="field"><span>Kata kunci lain</span><input class="in" name="kunci" maxlength="500" value="' + esc(v.kunci.join(', ')) + '" placeholder="regular maintenance, perataan jalan"></label><p class="at-uji" role="status"></p><fieldset class="at-set"><legend>Peraturan</legend><div data-brs>' + (v.aturan.length ? v.aturan : ['JSA', 'INK', v.sub === 'RTP' && jenis.indexOf('STD') >= 0 ? 'STD' : 'SP'].map(j => [j, '', ''])).map(brs).join('') + '</div><button type="button" class="btn btn-dash btn-block" data-plus>' + ic('plus') + ' Tambah baris</button></fieldset><div class="err"></div><div class="row">' +
       (a ? '<button type="button" class="btn btn-danger" data-h>' + ic('trash', 's16') + ' Hapus</button>' : '') + '<button class="btn btn-primary" style="flex:1">Simpan</button></div></form>', { label: 'Aktivitas dan peraturan' }), f = $('form', el);
     const uji = () => { const o = { sub: f.sub.value, nama: f.nama.value, kunci: koma(f.kunci.value) }, h = D.teks.filter(t => cocok(o, t[0], t[1], t[2])), p = $('.at-uji', el); p.classList.toggle('kurang', !!f.nama.value.trim() && !h.length); p.textContent = !f.nama.value.trim() ? '' : h.length ? 'Muncul di ' + h.length + ' uraian pekerjaan: ' + h.slice(0, 4).map(t => t[2]).join('; ') + (h.length > 4 ? '; dan lainnya' : '') + '.' : 'Belum cocok dengan pekerjaan mana pun. Tulis kata kunci yang ada di uraian pekerjaannya.'; };
     const saran = () => { const k = {}; D.teks.forEach(t => { if (!f.sub.value || t[0] === f.sub.value) [t[1], t[2]].forEach(x => { if (x) k[norm(x)] = x; }); }); $('#dlAkt', el).innerHTML = Object.keys(k).map(x => '<option value="' + esc(k[x].slice(0, 150)) + '">').join(''); };
@@ -135,7 +137,7 @@ window.AturUI = (() => {
     const h = $('[data-h]', el); if (h) h.onclick = async () => { if (await confirmSheet('Hapus aktivitas ini?', '"' + esc(a.nama) + '" beserta ' + a.aturan.length + ' peraturannya tidak lagi tercetak di dokumen baru. LPH yang sudah dikirim tidak berubah.', 'Hapus', true)) { try { terima(await api('atur.akt.hapus', { id: a.id })); toast('Aktivitas dihapus.', 'ok'); } catch (x) { toast(x.message, 'err'); } } };
   }
   function tempel(pg) {
-    const el = openSheet('<h2 class="h-sm">Tempel ' + (pg ? 'daftar pengawas' : 'daftar peraturan') + '</h2><p class="cap" style="margin:4px 0 12px">' + (pg ? 'Kolom: <b>Nama, Kode, Kompetensi, Kompetensi tambahan</b>. POP, POM, dan POU ditulis lengkap otomatis.' : 'Kolom: <b>Aktivitas, Jenis, Nomor, Judul</b>, atau <b>Aktivitas, JSA, INK, SP</b>. Sertakan baris judulnya. Sel aktivitas yang kosong mengikuti baris di atasnya.') + '</p><div class="stack">' + (pg ? '' : '<label class="field"><span>Sub section</span><select class="in" id="tpS">' + SUBN.map(s => '<option value="' + s[0] + '"' + (s[0] === (S.sub === '*' ? 'RM' : S.sub) ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></label>') +
+    const el = openSheet('<h2 class="h-sm">Tempel ' + (pg ? 'daftar pengawas' : 'daftar peraturan') + '</h2><p class="cap" style="margin:4px 0 12px">' + (pg ? 'Kolom: <b>Nama, Kode, Kompetensi, Kompetensi tambahan</b>. POP, POM, dan POU ditulis lengkap otomatis.' : 'Kolom: <b>Aktivitas, Jenis, Nomor, Judul</b>, atau <b>Aktivitas, JSA, INK, STD, SP</b>. Sertakan baris judulnya. Sel aktivitas yang kosong mengikuti baris di atasnya.') + '</p><div class="stack">' + (pg ? '' : '<label class="field"><span>Sub section</span><select class="in" id="tpS">' + SUBN.map(s => '<option value="' + s[0] + '"' + (s[0] === (S.sub === '*' ? 'RM' : S.sub) ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></label>') +
       '<label class="field"><span class="sr">Tabel</span><textarea class="in at-ta" rows="8" spellcheck="false" autocapitalize="off" placeholder="Tempel di sini"></textarea></label><div class="err"></div><div data-hasil></div><button class="btn btn-primary btn-block" data-baca>Baca tabel</button></div>', { label: 'Tempel tabel' }), ta = $('textarea', el); ta.focus();
     const jalan = async (dry, b) => {
       const rows = pg ? bacaPgw(ta.value) : bacaAkt(ta.value); $('.err', el).innerHTML = ''; if (!rows.length) return salah(el, 'Tidak ada baris yang terbaca.'); b.disabled = true;
@@ -151,5 +153,5 @@ window.AturUI = (() => {
     ta.addEventListener('input', () => { $('[data-hasil]', el).innerHTML = ''; });
   }
 
-  return { page, label, baris, komp, kartu, _uji: { norm, cocok, tsv, bacaPgw, bacaAkt, pisah, S } };
+  return { page, label, singkat, baris, komp, kartu, _uji: { norm, cocok, tsv, bacaPgw, bacaAkt, pisah, S } };
 })();
