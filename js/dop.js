@@ -1,4 +1,4 @@
-/* HARPA (dulu RAMS) V1.5 — Daily Operation Plan (DOP) & Laporan Pekerjaan Harian (LPH).
+/* HARPA (dulu RAMS) V1.5, diperbarui V1.6.3 — Daily Operation Plan (DOP) & Laporan Pekerjaan Harian (LPH).
    DopUI.plan()  = menu Daily Plan (tempel teks WA → pratinjau → simpan)
    DopUI.lph()   = menu LPH (dirakit dari Laporan Harian yang cocok dengan job DOP)
    DopUI.pilihRencana(F) = kartu "Rencana hari ini" di form Laporan Harian */
@@ -13,7 +13,16 @@ window.DopUI = (() => {
   const tipeOf = no => (M('UNIT', true).find(m => m.k === no) || {}).g || '';
   const wfAngka = w => (/\d+/.exec(w) || [w])[0];
   const katLabel = j => j.jenis === 'WTF' ? 'Waterfill' : j.kategori;
-  const jobIkon = j => j.jenis === 'WTF' ? tile('drop', 'blue', 'soft', 'md') : catTile(j.kategori, 'soft', 'md');
+  const jobIkon = j => j.jenis === 'WTF' ? tile('drop', 'blue', 'soft', 'md') : j.jenis === 'RUTIN' ? tile(j.kategori === 'Penyiraman' ? 'truck' : 'eye', 'blue', 'soft', 'md') : catTile(j.kategori, 'soft', 'md');
+  // V1.6.3: pekerjaan rutin pengawas (penyiraman + 2 observasi). Hanya bila server sudah V1.6.3, server lama menolaknya
+  const adaRutin = () => !!(App.boot && App.boot.siap && App.boot.siap.rm !== undefined), rutin = j => j.jenis === 'RUTIN', siram = j => rutin(j) && j.kategori === 'Penyiraman';
+  const wtM = () => M('UNIT', true).filter(m => /^WT\b/i.test(m.k)).map(m => m.k).sort((a, b) => parseInt(a.replace(/\D/g, ''), 10) - parseInt(b.replace(/\D/g, ''), 10));
+  const normA = s => String(s || '').toLowerCase().replace(/&/g, ' dan ').replace(/[^a-z0-9]+/g, ' ').trim(), kodeA = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^0+(?=.)/, '');
+  /** Nomor WT & LV untuk pekerjaan rutin satu area: isi rencana yang sedang dibuka, lalu rencana terakhir, lalu LV = kode pengawas. */
+  function rutinIsi(a, D) {
+    const g = (D && D.rutin) || { wt: {}, lv: {} }, R = ((D && D.rows) || []).filter(r => rutin(r) && normA(r.area) === normA(a.area)), s = R.find(siram), l = R.find(r => !siram(r) && kodeA(r.kode) === kodeA(a.kode) && normA(r.pengawas) === normA(a.pengawas));
+    return { wt: (s && s.unit.length ? s.unit : g.wt[normA(a.area)] || []).slice(), lv: (l && l.unit[0]) || g.lv[normA(a.pengawas) + '|' + kodeA(a.kode)] || (/^\d{1,4}$/.test(String(a.kode || '').trim()) ? T.lvRapi(a.kode) : '') };
+  }
   const hariNama = t => HARI[new Date(t + 'T00:00:00Z').getUTCDay()];
 
   // ---------------------------------------------------------------- cache perangkat (dibuka saat offline)
@@ -44,10 +53,13 @@ window.DopUI = (() => {
   const kosong = (ikon, h, p, btn) => '<section class="card"><div class="empty">' + ic(ikon) + '<h3>' + h + '</h3><p class="b-md">' + p + '</p>' + (btn || '') + '</div></section>';
   const lokTeks = j => j.lokasi || (j.seg.length ? j.seg.map(s => 'STA ' + staR(s[0], s[1])).join(', ') : '');
   const zona = j => j.seg.length ? Array.from(new Set([].concat.apply([], j.seg.map(s => zonesIn(s[0], s[1], j.tgl))))).slice(0, 3).map(z => { const c = ZONE_STYLE[z] || ZONE_STYLE.NA; return '<span class="zpill" style="background:' + c.bg + ';color:' + c.fg + '">' + z + '</span>'; }).join('') : '';
+  const kompPendek = k => (/\(([A-Z]{2,5})\)/.exec(k) || [0, k])[1];
+  /** PIC di kartu: nama + kompetensi singkat. Yang belum terdaftar ditandai, karena di dokumen tercetak "-". */
+  const picTeks = j => !j.tm ? '' : '<span class="dp-pic">' + ic('user', 's16') + 'PIC ' + esc(j.tm) + (j.pic ? (j.pic.every(p => p.k) ? ' <small>' + esc(Array.from(new Set(j.pic.map(p => kompPendek(p.k)))).join(', ')) + '</small>' : App.rc === 'GL' ? '' : ' <small class="kurang" title="' + esc(j.pic.filter(p => p.x).map(p => p.n + ': ' + p.x).join('. ')) + '">kompetensi belum ada</small>') : '') + '</span>';
   function rincian(j) {
     const u = j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)) : j.unit;
     return '<div class="dp-meta">' + (u.length ? '<span class="dp-units">' + u.map(x => '<i' + ((j.bd || []).indexOf(x) >= 0 ? ' class="bd" title="Unit breakdown / servis"' : '') + '>' + esc(x) + '</i>').join('') + '</span>' : '') +
-      (lokTeks(j) ? '<span>' + ic('pin', 's16') + '<b class="num">' + esc(lokTeks(j)) + '</b>' + zona(j) + '</span>' : '') + (j.tm ? '<span>' + ic('user', 's16') + 'Trafficman ' + esc(j.tm) + '</span>' : '') + '</div>' + (j.catatan ? '<p class="cap" style="margin:4px 0 0">' + esc(j.catatan) + '</p>' : '');
+      (lokTeks(j) ? '<span>' + ic('pin', 's16') + '<b class="num">' + esc(lokTeks(j)) + '</b>' + zona(j) + '</span>' : '') + picTeks(j) + '</div>' + (j.catatan ? '<p class="cap" style="margin:4px 0 0">' + esc(j.catatan) + '</p>' : '');
   }
 
   // ================================================================ DAILY OPERATION PLAN
@@ -55,7 +67,7 @@ window.DopUI = (() => {
   const clone = o => JSON.parse(JSON.stringify(o));
   function keAreas(rows) {
     const o = [];
-    rows.forEach(r => { let a = o.find(x => x.ai === r.ai); if (!a) o.push(a = { ai: r.ai, area: r.area, pengawas: r.pengawas, kode: r.kode, komp: r.komp, kompX: r.kompX, jobs: [] }); a.jobs.push({ id: r.id, atur: r.atur, jenis: r.jenis, kategori: r.kategori, kerja: r.kerja, unit: r.unit.slice(), lokasi: r.lokasi, seg: clone(r.seg), tm: r.tm, catatan: r.catatan, teks: '', info: [] }); });
+    rows.forEach(r => { let a = o.find(x => x.ai === r.ai); if (!a) o.push(a = { ai: r.ai, area: r.area, pengawas: r.pengawas, kode: r.kode, komp: r.komp, kompX: r.kompX, jobs: [] }); a.jobs.push({ id: r.id, atur: r.atur, pic: r.pic, risiko: r.risiko, jenis: r.jenis, kategori: r.kategori, kerja: r.kerja, unit: r.unit.slice(), lokasi: r.lokasi, seg: clone(r.seg), tm: r.tm, catatan: r.catatan, teks: '', info: [] }); });
     return o;
   }
   const kunci = j => j.jenis + '|' + j.unit.map(unitKey).sort().join('+') + '|' + JSON.stringify(j.seg) + '|' + (j.unit.length || j.seg.length ? '' : j.kerja.toLowerCase());
@@ -63,27 +75,29 @@ window.DopUI = (() => {
   function samakanId(areas, rows) {
     const sisa = rows.slice(); const ambilId = f => { const i = sisa.findIndex(f); return i < 0 ? '' : sisa.splice(i, 1)[0].id; };
     const semua = [].concat.apply([], areas.map(a => a.jobs));
-    semua.forEach(j => { j.id = ambilId(r => kunci(r) === kunci(j)); });
-    semua.filter(j => !j.id && j.unit.length).forEach(j => { j.id = ambilId(r => r.jenis === j.jenis && r.unit.some(u => j.unit.map(unitKey).indexOf(unitKey(u)) >= 0)); });
+    areas.forEach(a => a.jobs.filter(rutin).forEach(j => { j.id = ambilId(r => rutin(r) && r.kategori === j.kategori && normA(r.area) === normA(a.area)); }));
+    semua.filter(j => !rutin(j)).forEach(j => { j.id = ambilId(r => !rutin(r) && kunci(r) === kunci(j)); });
+    semua.filter(j => !rutin(j) && !j.id && j.unit.length).forEach(j => { j.id = ambilId(r => r.jenis === j.jenis && r.unit.some(u => j.unit.map(unitKey).indexOf(unitKey(u)) >= 0)); });
   }
   /** Hal yang perlu dilihat sebelum disimpan: unit ganda, unit masih BD, unit/lokasi/trafficman kosong. */
   function periksa(areas) {
     const dipakai = {}, bd = {}, tahu = {}; unitM().forEach(u => { tahu[unitKey(u)] = 1; });
     BdAktif.rows().forEach(r => { const k = unitKey(r[BD.unit]); if (!bd[k] || isServis(bd[k])) bd[k] = r; }); // BD didahulukan dari servis
-    areas.forEach((a, ai) => a.jobs.forEach((j, ji) => { if (j.jenis !== 'WTF') j.unit.forEach(u => { (dipakai[unitKey(u)] = dipakai[unitKey(u)] || []).push([ai, ji]); }); }));
+    areas.forEach((a, ai) => a.jobs.forEach((j, ji) => { if (j.jenis !== 'WTF' && !(rutin(j) && !siram(j))) j.unit.forEach(u => { (dipakai[unitKey(u)] = dipakai[unitKey(u)] || []).push([ai, ji]); }); }));
     let n = 0;
     areas.forEach((a, ai) => a.jobs.forEach((j, ji) => {
       const w = (j.info || []).filter(x => x.t === 'info' || !/belum ada di Master/.test(x.m)).slice();
-      if (j.jenis !== 'WTF') {
+      if (rutin(j) && !j.unit.length) w.push({ t: 'warn', m: siram(j) ? 'Nomor WT belum dipilih' : 'Nomor LV belum diisi' });
+      if (j.jenis !== 'WTF' && !(rutin(j) && !siram(j))) {
         j.unit.forEach(u => {
           const k = unitKey(u);
           if (!tahu[k]) w.push({ t: 'warn', m: u + ' belum ada di Master unit' });
           if (dipakai[k].length > 1) w.push({ t: 'warn', m: u + ' juga dipakai di ' + dipakai[k].filter(x => x[0] !== ai || x[1] !== ji).map(x => (x[0] === ai ? 'no. ' + (x[1] + 1) : areas[x[0]].area + ' no. ' + (x[1] + 1))).join(', ') });
           if (bd[k]) w.push({ t: 'warn', m: u + (isServis(bd[k]) ? ' masih diservis' : ' masih breakdown') + (bd[k][BD.a] ? ' sejak ' + fJamTgl(bd[k][BD.a]) : '') });
         });
-        if (!j.unit.length) w.push({ t: 'info', m: 'Tanpa unit' });
+        if (!j.unit.length && !rutin(j)) w.push({ t: 'info', m: 'Tanpa unit' });
         if (j.seg.some(s => s[0] > BYPASS_LEWAT[0] && s[1] < BYPASS_LEWAT[1]) && bypassAt(P.tgl)) w.push({ t: 'warn', m: 'STA 32+001 – 35+999 tidak dipakai lagi' });
-        if (j.seg.length && j.unit.length && !j.tm) w.push({ t: 'info', m: 'Trafficman belum diisi' });
+        if (j.seg.length && j.unit.length && !j.tm) w.push({ t: 'info', m: 'PIC kosong, dicetak nama pengawas' });
       }
       j._w = w; n += w.filter(x => x.t === 'warn').length;
     }));
@@ -115,17 +129,18 @@ window.DopUI = (() => {
   }
   function gambarPlan() {
     const d = P.data, areas = P.draf ? P.draf.areas : d ? keAreas(d.rows) : [], n = areas.reduce((t, a) => t + a.jobs.length, 0), warn = periksa(areas), edit = bolehDop(), kunciA = (d && d.kunci) || {}, bisaA = a => edit && !(a.ai && kunciA[a.ai]);
-    const units = Array.from(new Set([].concat.apply([], areas.map(a => [].concat.apply([], a.jobs.filter(j => j.jenis !== 'WTF').map(j => j.unit))))));
+    const units = Array.from(new Set([].concat.apply([], areas.map(a => [].concat.apply([], a.jobs.filter(j => j.jenis !== 'WTF' && !(rutin(j) && !siram(j))).map(j => j.unit))))));
     const kepala = P.draf
       ? '<div class="banner warn dp-draf">' + ic('pencil') + '<span><b>Pratinjau, belum disimpan.</b> ' + (warn ? warn + ' hal perlu dicek, ditandai kuning.' : 'Periksa isinya, lalu simpan.') + '</span></div>' : '';
     const aksi = '<div class="dp-aksi">' + (edit ? '<button class="btn btn-primary" data-p="tempel">' + ic('clipboard') + ' Tempel teks WA</button><button class="btn btn-sec" data-p="area">' + ic('plus') + ' Tambah area</button>' : '') +
       (n && !P.draf ? '<button class="btn btn-sec" data-p="salin">' + ic('link') + ' Salin teks WA</button><button class="btn btn-sec" data-p="unduh">' + ic('download') + ' Unduh PKH</button>' : '') + '</div>';
+    const tanpaRutin = edit && adaRutin() ? areas.filter(a => bisaA(a) && a.jobs.length && !a.jobs.some(rutin)) : [];
     let isi;
     if (!P.draf && !d) isi = P.err ? kosong('wifioff', 'DOP belum bisa dimuat', esc(P.err), '<button class="btn btn-sec" data-p="ulang">Coba lagi</button>') : '<section class="card"><div class="sk" style="height:22px;width:50%"></div><div class="sk" style="height:140px;margin-top:12px"></div></section>';
     else if (!areas.length) isi = kosong('calendar', 'Belum ada rencana ' + fTgl(P.tgl), edit ? 'Salin pesan DOP dari WhatsApp, lalu tekan <b>Tempel teks WA</b>. Tanggalnya dibaca dari teks.' : 'Unit Head belum mengisi Daily Operation Plan untuk tanggal dan shift ini.');
-    else isi = (Object.keys(kunciA).length && edit ? '<div class="banner info">' + ic('lock') + '<span>Rencana area yang LPH-nya sudah dikirim tidak bisa diubah. Buka kembali di menu LPH bila perlu.</span></div>' : '') + '<div class="dp-sum"><span><b class="num">' + n + '</b> pekerjaan</span><span><b class="num">' + areas.length + '</b> area</span><span><b class="num">' + units.length + '</b> unit</span></div>' + areas.map((a, ai) =>
+    else isi = (Object.keys(kunciA).length && edit ? '<div class="banner info">' + ic('lock') + '<span>Rencana area yang LPH-nya sudah dikirim tidak bisa diubah. Buka kembali di menu LPH bila perlu.</span></div>' : '') + '<div class="dp-sum"><span><b class="num">' + n + '</b> pekerjaan</span><span><b class="num">' + areas.length + '</b> area</span><span><b class="num">' + units.length + '</b> unit</span></div>' + (tanpaRutin.length ? '<div class="banner info dp-rutin">' + ic('truck') + '<span>' + (tanpaRutin.length === areas.length ? 'Rencana ini' : tanpaRutin.length + ' area') + ' belum memuat pekerjaan rutin pengawas: penyiraman dan dua observasi.</span><button class="btn btn-sm btn-sec" data-p="rutin">Tambahkan</button></div>' : '') + areas.map((a, ai) =>
       '<section class="card dp-area"><header><div><h2 class="t-md">' + esc(a.area) + '</h2><p class="cap" style="margin:2px 0 0">Pengawas: <b>' + esc(a.pengawas || 'belum diisi') + '</b>' + (a.kode ? ' (' + esc(a.kode) + ')' : '') + (P.draf ? '' : AturUI.komp(a.komp, a.kompX)) + '</p></div>' + (bisaA(a) ? '<button class="btn btn-sm btn-ghost" data-ea="' + ai + '" aria-label="Ubah area ' + esc(a.area) + '">' + ic('pencil', 's16') + ' Area</button>' : a.ai && kunciA[a.ai] ? '<span class="pill p-ok">' + ic('lock', 's16') + 'LPH terkirim</span>' : '') + '</header>' +
-      '<ol class="dp-list">' + a.jobs.map((j, ji) => '<li><span class="dp-no num">' + (ji + 1) + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(Object.assign({ tgl: P.tgl }, j)) + (P.draf ? '' : AturUI.kartu(j.atur)) +
+      '<ol class="dp-list">' + a.jobs.map((j, ji) => '<li><span class="dp-no num">' + (ji + 1) + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(Object.assign({ tgl: P.tgl }, j)) + (P.draf ? '' : AturUI.kartu(j.atur) + AturUI.risiko(j.risiko)) +
         ((j._w || []).length && edit ? '<div class="dp-warn">' + j._w.map(w => '<span class="' + w.t + '">' + (w.t === 'warn' ? ic('alert', 's16') : '') + esc(w.m) + '</span>').join('') + '</div>' : '') + '</div>' +
         (bisaA(a) ? '<button class="icon-btn" data-ej="' + ai + '.' + ji + '" aria-label="Ubah pekerjaan ' + (ji + 1) + '">' + ic('pencil') + '</button>' : '') + '</li>').join('') + '</ol>' +
       (bisaA(a) ? '<button class="btn btn-dash btn-block" data-tj="' + ai + '">' + ic('plus') + ' Tambah pekerjaan</button>' : '') + '</section>').join('');
@@ -140,7 +155,8 @@ window.DopUI = (() => {
       if (b.dataset.ea != null) return formArea(+b.dataset.ea);
       if (b.dataset.tj != null) return formJob(+b.dataset.tj, -1);
       if (b.dataset.ej) { const [a, j] = b.dataset.ej.split('.').map(Number); return formJob(a, j); }
-      ({ tempel: () => tempel(), area: () => formArea(-1), ulang: () => { P.err = ''; gambarPlan(); muatPlan(); }, salin: () => salin(T.tulis({ tanggal: P.tgl, shift: P.shift, areas })), unduh: () => unduh('PKH'),
+      ({ tempel: () => tempel(), area: () => formArea(-1), ulang: () => { P.err = ''; gambarPlan(); muatPlan(); }, rutin: () => { const D = drafkan(); D.areas.forEach(a => { if (!(a.ai && kunciA[a.ai]) && a.jobs.length && !a.jobs.some(rutin)) T.rutinLengkapi(a, rutinIsi(a, P.data)); }); simpanDraf(); gambarPlan(); toast('Pekerjaan rutin ditambahkan. Periksa nomor WT dan LV, lalu simpan.', 'info', 5000); },
+        salin: () => salin(T.tulis({ tanggal: P.tgl, shift: P.shift, areas })), unduh: () => unduh('PKH'),
         batal: async () => { if (await confirmSheet('Batalkan perubahan?', 'Isi yang belum disimpan akan hilang.', 'Batalkan perubahan', true)) { P.draf = null; simpanDraf(); gambarPlan(); } }, simpan: () => simpanDop(b) })[b.dataset.p]();
     };
   }
@@ -156,7 +172,7 @@ window.DopUI = (() => {
       '<div class="seg" role="group" aria-label="Cara mengisi" style="margin:8px 0 12px"><button type="button" data-m="wa" aria-pressed="true">Teks WhatsApp</button><button type="button" data-m="ketik" aria-pressed="false">Ketik singkat</button></div>' +
       '<p class="cap" id="tpK"></p><label class="field"><span class="sr">Teks DOP</span><textarea class="in dp-teks" id="tpT" rows="11" spellcheck="false" autocapitalize="off" placeholder="Tempel di sini…">' + esc(awal || '') + '</textarea></label><div id="tpE"></div>' +
       '<div class="row wrap" style="margin-top:12px"><button class="btn btn-sec" data-t="klip">' + ic('clipboard') + ' Tempel</button><button class="btn btn-sec" data-t="contoh" hidden>Isi contoh</button><button class="btn btn-primary" data-t="baca" style="flex:1">Baca teks</button></div>', { label: 'Tempel teks DOP' });
-    const ta = $('#tpT', el), ket = m => { $('#tpK', el).innerHTML = m === 'wa' ? 'Salin pesan DOP dari WhatsApp apa adanya. Emoji dan garis tidak masalah.' : 'Satu baris satu pekerjaan: <b>unit | pekerjaan STA | trafficman</b>. Baris area diawali <b>#</b>.<br>RM Regular Maintenance · GM General Maintenance · RG Resheeting Gravel · DR Drainase · BW Bundwall'; $$('[data-m]', el).forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('[data-t=contoh]', el).hidden = m === 'wa'; };
+    const ta = $('#tpT', el), ket = m => { $('#tpK', el).innerHTML = m === 'wa' ? 'Salin pesan DOP dari WhatsApp apa adanya. Emoji dan garis tidak masalah.' : 'Satu baris satu pekerjaan: <b>unit | pekerjaan STA | PIC</b>. Baris area diawali <b>#</b>.<br>RM Regular Maintenance · GM General Maintenance · RG Resheeting Gravel · DR Drainase · BW Bundwall'; if (adaRutin()) $('#tpK', el).innerHTML += '<br>Pekerjaan rutin (penyiraman dan dua observasi) ditambahkan sendiri di setiap area.'; $$('[data-m]', el).forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('[data-t=contoh]', el).hidden = m === 'wa'; };
     ket('wa'); ta.focus();
     el.addEventListener('click', async e => {
       const m = e.target.closest('[data-m]'); if (m) { ket(m.dataset.m); return; }
@@ -170,6 +186,8 @@ window.DopUI = (() => {
         b.disabled = true;
         const tgl = h.tanggal || P.tgl, shift = h.shift || (h.tanggal && h.tanggal !== P.tgl ? (M('SHIFT')[0] || {}).k : P.shift) || 'Shift 1';
         let lama = null; try { lama = await ambil('dop.get', tgl, shift); } catch (x) { /* offline: pratinjau tetap bisa dibuat */ }
+        if (adaRutin()) h.areas.forEach(a => { if (!a.jobs.length) return; const isi = rutinIsi(a, lama || P.data); a.jobs.filter(rutin).forEach(j => { if (!j.unit.length && (siram(j) ? isi.wt.length : isi.lv)) { j.unit = siram(j) ? isi.wt : [isi.lv]; j.kerja = T.rutinDef(j).kerja(isi.lv); } }); T.rutinLengkapi(a, isi); });
+        else h.areas.forEach(a => a.jobs.forEach(j => { if (rutin(j)) Object.assign(j, { jenis: 'KERJA', kategori: 'General' }); })); // server sebelum V1.6.3
         if (lama && lama.rows.length) samakanId(h.areas, lama.rows);
         P.tgl = tgl; P.shift = shift; P.data = lama; P.tm++; P.err = '';
         P.draf = { areas: h.areas, rev: lama ? lama.rev : '', ganti: lama ? lama.rows.length : 0 };
@@ -185,19 +203,52 @@ window.DopUI = (() => {
   const daftarPgw = id => '<datalist id="' + id + '">' + PGW().map(p => '<option value="' + esc(tulisPgw(p)) + '">').join('') + '</datalist>';
   const pilihPgw = v => PGW().find(p => tulisPgw(p) === v.trim());
 
+  /** Pilihan nomor WT dari Master (ketuk). Nomor yang dipakai tetapi tidak ada di Master tetap tampil. */
+  const pilihWt = pakai => { const L = wtM().concat(pakai.filter(x => wtM().indexOf(x) < 0)); return L.length ? '<div class="dp-wf dp-wt">' + L.map(w => '<label><input type="checkbox" name="wt" value="' + esc(w) + '"' + (pakai.indexOf(w) >= 0 ? ' checked' : '') + '><span>' + esc(w) + '</span></label>').join('') + '</div>' : '<p class="cap" style="margin:0">Belum ada unit WT di Master.</p>'; };
   function formArea(ai) {
     const a = ai < 0 ? { area: '', pengawas: '', kode: '', jobs: [] } : (P.draf ? P.draf.areas : keAreas(P.data.rows))[ai];
     const saran = Array.from(new Set((P.data ? P.data.rows : []).map(r => r.area)));
+    const R = a.jobs.filter(rutin), pakaiR = adaRutin() && (ai < 0 || R.length > 0), s0 = R.find(siram), l0 = R.find(j => !siram(j)), awal = R.length ? { wt: s0 ? s0.unit : [], lv: l0 ? l0.unit[0] || '' : '' } : rutinIsi(a, P.data);
     const el = openSheet('<h2 class="h-sm">' + (ai < 0 ? 'Tambah area' : 'Ubah area') + '</h2><form class="stack" style="margin-top:12px"><label class="field"><span>Nama area <b class="req">*</b></span><input class="in" name="area" maxlength="80" list="dlArea" value="' + esc(a.area) + '" placeholder="KM 49 - KM 78"></label><datalist id="dlArea">' + saran.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' +
-      '<div class="grid2"><label class="field"><span>Pengawas <b class="req">*</b></span><input class="in" name="pengawas" maxlength="60" list="dlPgw" autocomplete="off" value="' + esc(a.pengawas) + '"></label><label class="field"><span>Kode / no.</span><input class="in" name="kode" maxlength="20" value="' + esc(a.kode) + '" placeholder="145"></label></div>' + daftarPgw('dlPgw') + '<div class="err"></div>' +
+      '<div class="grid2"><label class="field"><span>Pengawas <b class="req">*</b></span><input class="in" name="pengawas" maxlength="60" list="dlPgw" autocomplete="off" value="' + esc(a.pengawas) + '"></label><label class="field"><span>Kode / no.</span><input class="in" name="kode" maxlength="20" value="' + esc(a.kode) + '" placeholder="145"></label></div>' + daftarPgw('dlPgw') +
+      (adaRutin() ? '<fieldset class="at-set dp-rt"><legend>Pekerjaan rutin pengawas</legend><label class="sw"><input type="checkbox" name="rutin"' + (pakaiR ? ' checked' : '') + '><i></i><span>Penyiraman, observasi jalan, dan observasi trafficman</span></label><div class="stack sm" data-rt' + (pakaiR ? '' : ' hidden') + '><div class="field"><span>Nomor WT</span>' + pilihWt(awal.wt) + '</div><label class="field"><span>Nomor LV</span><input class="in" name="lv" maxlength="30" autocapitalize="characters" autocomplete="off" value="' + esc(awal.lv) + '" placeholder="LV SIS - 145"><small class="cap">Awalnya sama dengan kode pengawas. Ubah bila memakai LV lain.</small></label></div></fieldset>' : '') + '<div class="err"></div>' +
       '<div class="row">' + (ai >= 0 ? '<button type="button" class="btn btn-danger" data-h>' + ic('trash', 's16') + ' Hapus area</button>' : '') + '<button class="btn btn-primary" style="flex:1">Pakai</button></div></form>', { label: 'Area' });
-    const f = $('form', el);
-    f.pengawas.addEventListener('change', () => { const p = pilihPgw(f.pengawas.value); if (p) { f.pengawas.value = p[0]; if (p[1]) f.kode.value = p[1]; } });
-    f.onsubmit = e => { e.preventDefault(); const v = { area: f.area.value.trim(), pengawas: f.pengawas.value.trim(), kode: f.kode.value.trim() }; if (!v.area || !v.pengawas) { $('.err', el).innerHTML = '<div class="ferr">Nama area dan pengawas wajib diisi.</div>'; return; } const D = drafkan(); if (ai < 0) D.areas.push(Object.assign({ jobs: [] }, v)); else Object.assign(D.areas[ai], v); simpanDraf(); closeSheet(); gambarPlan(); };
+    const f = $('form', el), RT = adaRutin(); let lvOto = awal.lv, wtOto = awal.wt.join();
+    // nomor LV & WT ikut berubah saat pengawas/area diganti, selama belum diubah tangan
+    const ikut = () => { if (!RT) return; const n = rutinIsi({ area: f.area.value, pengawas: f.pengawas.value.trim(), kode: f.kode.value.trim() }, P.data), kini = $$('[name=wt]:checked', el).map(x => x.value); if (f.lv.value.trim() === lvOto && n.lv) { f.lv.value = n.lv; lvOto = n.lv; } if (kini.join() === wtOto && n.wt.length) { $$('[name=wt]', el).forEach(x => { x.checked = n.wt.indexOf(x.value) >= 0; }); wtOto = $$('[name=wt]:checked', el).map(x => x.value).join(); } };
+    f.pengawas.addEventListener('change', () => { const p = pilihPgw(f.pengawas.value); if (p) { f.pengawas.value = p[0]; if (p[1]) f.kode.value = p[1]; } ikut(); });
+    f.kode.addEventListener('change', ikut); f.area.addEventListener('change', ikut);
+    if (RT) f.rutin.addEventListener('change', () => { $('[data-rt]', el).hidden = !f.rutin.checked; });
+    f.onsubmit = e => {
+      e.preventDefault(); const v = { area: f.area.value.trim(), pengawas: f.pengawas.value.trim(), kode: f.kode.value.trim() }; if (!v.area || !v.pengawas) { $('.err', el).innerHTML = '<div class="ferr">Nama area dan pengawas wajib diisi.</div>'; return; }
+      const D = drafkan(), lama = ai < 0 ? null : D.areas[ai].area; if (ai < 0) D.areas.push(Object.assign({ jobs: [] }, v)); else Object.assign(D.areas[ai], v);
+      if (RT) {
+        const A = D.areas[ai < 0 ? D.areas.length - 1 : ai], isi = { wt: $$('[name=wt]:checked', el).map(x => x.value), lv: T.lvRapi(f.lv.value) }, ada = A.jobs.some(rutin);
+        if (!f.rutin.checked) A.jobs = A.jobs.filter(j => !rutin(j));
+        else {
+          A.jobs.filter(rutin).forEach(j => { const r = T.rutinDef(j); j.unit = siram(j) ? isi.wt : isi.lv ? [isi.lv] : []; j.kerja = r.kerja(isi.lv); if (lama !== null && j.lokasi === T.rutinBaru(j.kategori, { area: lama }, []).lokasi) j.lokasi = T.rutinBaru(j.kategori, A, []).lokasi; });
+          if (!ada) T.rutinLengkapi(A, isi); // yang sengaja dihapus satu per satu tidak muncul lagi
+        }
+      }
+      simpanDraf(); closeSheet(); gambarPlan();
+    };
     const h = $('[data-h]', el); if (h) h.onclick = () => { drafkan().areas.splice(ai, 1); simpanDraf(); closeSheet(); gambarPlan(); };
   }
 
+  /** V1.6.3: pekerjaan rutin punya form sendiri; uraiannya baku. */
+  function formRutin(ai, ji) {
+    const D = P.draf ? P.draf.areas : keAreas(P.data.rows), a = D[ai], j = clone(a.jobs[ji]), s = siram(j);
+    const el = openSheet('<h2 class="h-sm">Ubah pekerjaan ' + (ji + 1) + '</h2><p class="cap" style="margin:2px 0 12px">' + esc(a.area) + ' · ' + esc(j.kerja) + '</p><form class="stack">' +
+      (s ? '<div class="field"><span>Nomor WT</span>' + pilihWt(j.unit) + '</div>' : '<label class="field"><span>Nomor LV</span><input class="in" name="lv" maxlength="30" autocapitalize="characters" value="' + esc(j.unit[0] || '') + '" placeholder="LV SIS - 145"></label>') +
+      '<label class="field"><span>Lokasi</span><input class="in" name="lokasi" maxlength="120" value="' + esc(j.lokasi) + '"></label><label class="field"><span>PIC</span><input class="in" name="tm" maxlength="80" list="dlPic" autocomplete="off" value="' + esc(j.tm) + '" placeholder="' + esc(a.pengawas) + '"><small class="cap">Kosong = pengawas area.</small></label>' + daftarPgw('dlPic') +
+      '<label class="field"><span>Catatan</span><input class="in" name="catatan" maxlength="300" value="' + esc(j.catatan) + '" placeholder="Opsional"></label><div class="row"><button type="button" class="btn btn-danger" data-h aria-label="Hapus pekerjaan">' + ic('trash', 's16') + ' Hapus</button><button class="btn btn-primary" style="flex:1">Pakai</button></div></form>', { label: 'Pekerjaan rutin' });
+    const f = $('form', el), tutup = () => { simpanDraf(); closeSheet(); gambarPlan(); };
+    f.onsubmit = e => { e.preventDefault(); const lv = s ? '' : T.lvRapi(f.lv.value); drafkan().areas[ai].jobs[ji] = Object.assign(j, { unit: s ? $$('[name=wt]:checked', el).map(x => x.value) : lv ? [lv] : [], kerja: T.rutinDef(j).kerja(lv), lokasi: f.lokasi.value.trim() || T.rutinBaru(j.kategori, a, []).lokasi, tm: f.tm.value.trim(), catatan: f.catatan.value.trim() }); tutup(); };
+    $('[data-h]', el).onclick = () => { drafkan().areas[ai].jobs.splice(ji, 1); tutup(); };
+  }
+
   function formJob(ai, ji) {
+    if (ji >= 0 && rutin((P.draf ? P.draf.areas : keAreas(P.data.rows))[ai].jobs[ji])) return formRutin(ai, ji);
     const D = P.draf ? P.draf.areas : keAreas(P.data.rows), j = ji < 0 ? { jenis: 'KERJA', kategori: '', kerja: '', unit: [], lokasi: '', seg: [], tm: '', catatan: '', info: [] } : clone(D[ai].jobs[ji]);
     const lokAwal = j.lokasi || j.seg.map(s => 'KM ' + sta(s[0]) + ' - KM ' + sta(s[1])).join(', ');
     const el = openSheet('<h2 class="h-sm">' + (ji < 0 ? 'Tambah pekerjaan' : 'Ubah pekerjaan ' + (ji + 1)) + '</h2><p class="cap" style="margin:2px 0 12px">' + esc(D[ai].area) + '</p><form class="stack">' +
@@ -206,7 +257,7 @@ window.DopUI = (() => {
       '<div class="k-kerja stack"><label class="field"><span>Kategori <b class="req">*</b></span><select class="in" name="kategori"><option value="">Pilih kategori</option>' + M('KATEGORI').map(k => '<option value="' + esc(k.k) + '"' + (k.k === j.kategori ? ' selected' : '') + '>' + esc(k.l) + '</option>').join('') + '</select></label>' +
       '<label class="field"><span>Unit</span><input class="in" name="unit" autocapitalize="characters" value="' + esc(j.unit.join(', ')) + '" placeholder="GD 34, CP 09"><small class="cap" data-b="unit"></small></label>' +
       '<label class="field"><span>Lokasi</span><input class="in" name="lokasi" value="' + esc(j.jenis === 'WTF' ? '' : lokAwal) + '" placeholder="KM 68+000 - KM 69+000"><small class="cap" data-b="lokasi"></small></label>' +
-      '<label class="field"><span>Trafficman</span><input class="in" name="tm" maxlength="80" value="' + esc(j.tm) + '"></label></div>' +
+      '<label class="field"><span>PIC</span><input class="in" name="tm" maxlength="80" list="dlPic" autocomplete="off" value="' + esc(j.tm) + '" placeholder="' + esc(D[ai].pengawas) + '"><small class="cap">Nama di kolom PIC. Kosong = pengawas area.</small></label></div>' + daftarPgw('dlPic') +
       '<div class="k-wtf"><p class="l-md" style="margin:0 0 8px">Waterfill <b class="req">*</b></p><div class="dp-wf">' + wfM().map(w => '<label><input type="checkbox" name="wf" value="' + esc(w) + '"' + (j.unit.indexOf(w) >= 0 ? ' checked' : '') + '><span>' + esc(w) + '</span></label>').join('') + '</div></div>' +
       '<label class="field"><span>Catatan</span><input class="in" name="catatan" maxlength="300" value="' + esc(j.catatan) + '" placeholder="Opsional"></label><div class="err"></div>' +
       '<div class="row">' + (ji >= 0 ? '<button type="button" class="btn btn-danger" data-h aria-label="Hapus pekerjaan">' + ic('trash', 's16') + ' Hapus</button>' : '') + '<button class="btn btn-primary" style="flex:1">Pakai</button></div></form>', { label: 'Pekerjaan' });
@@ -232,7 +283,7 @@ window.DopUI = (() => {
         if (!baca.l.ok) return er('STA harus 0+000 – 78+000.');
         Object.assign(v, { kategori: f.kategori.value, unit: baca.unit, lokasi: f.lokasi.value.trim(), seg: baca.l.seg, tm: f.tm.value.trim() });
       }
-      const A = drafkan().areas; if (ji < 0) A[ai].jobs.push(v); else A[ai].jobs[ji] = v;
+      const A = drafkan().areas; if (ji < 0) { const k = A[ai].jobs.findIndex(rutin); A[ai].jobs.splice(k < 0 ? A[ai].jobs.length : k, 0, v); } else A[ai].jobs[ji] = v; // pekerjaan rutin tetap di urutan terakhir
       simpanDraf(); closeSheet(); gambarPlan();
     };
     const h = $('[data-h]', el); if (h) h.onclick = () => { drafkan().areas[ai].jobs.splice(ji, 1); simpanDraf(); closeSheet(); gambarPlan(); };
@@ -293,14 +344,14 @@ window.DopUI = (() => {
   function kartuJob(j, D) {
     const st = ST[j.status] || ST.BELUM, fs = fotoJob(j), kunciA = D.area[j.ai] && D.area[j.ai].final, bisa = !!D.boleh && !D.offline && !kunciA; // V1.5.1: terkirim = terkunci untuk semua peran
     const wtf = j.jenis === 'WTF';
-    return '<article class="lp-job s-' + j.status + '" data-job="' + j.id + '"><div class="lp-h"><span class="dp-no num">' + j.no + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(j) + AturUI.kartu(j.atur) + '</div><span class="pill ' + st[1] + '">' + ic(st[2], 's16') + (wtf && j.status === 'BELUM' ? 'Belum diisi' : st[0]) + '</span></div>' +
+    return '<article class="lp-job s-' + j.status + '" data-job="' + j.id + '"><div class="lp-h"><span class="dp-no num">' + j.no + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(j) + AturUI.kartu(j.atur) + AturUI.risiko(j.risiko) + '</div><span class="pill ' + st[1] + '">' + ic(st[2], 's16') + (j.status === 'BELUM' && (wtf || rutin(j)) ? (wtf ? 'Belum diisi' : 'Belum dipastikan') : st[0]) + '</span></div>' +
       (j.laporan.length ? '<div class="lp-laps">' + j.laporan.map(l => lapBaris(l, !!(j.bdl && j.bdl.length))).join('') + '</div>' : '') +
       (wtf ? '<p class="cap lp-airt">' + ic('drop', 's16') + airJudul(j) + '</p><div class="lp-air">' + j.air.map(a => kotakAir(a)).concat((j.airLain || []).map(a => kotakAir(a, true))).join('') + '</div>' + (kunciA ? '' : airKosong(j.airKosong, j.airTgl)) : '') +
       bdKartu(j) +
       (!j.manual && j.oto.ket && j.status !== 'BELUM' ? '<p class="lp-oto">' + esc(j.oto.ket) + '</p>' : '') +
       (j.issue || j.catLph ? '<p class="lp-cat">' + (j.issue ? '<b>' + esc(j.issue) + '</b>' + (j.catLph ? ': ' : '') : '') + esc(j.catLph) + (j.olehLph ? '<small>' + esc(nameOf(j.olehLph)) + ', ' + fWaktu(j.padaLph) + '</small>' : '') + '</p>' : '') +
       (fs.length ? '<div class="thumbs lp-foto">' + fs.map(f => '<button type="button" class="thumb" data-foto="' + esc(f.id) + '" aria-label="Buka foto' + (f.ket ? ' ' + esc(f.ket) : '') + '"><img alt="" data-fid="' + esc(f.id) + '"></button>').join('') + '</div>' : '') +
-      (bisa ? '<div class="lp-act">' + (!wtf && bolehInput() ? '<button class="btn btn-sm ' + (j.status === 'BELUM' ? 'btn-primary' : 'btn-sec') + '" data-l="buat">' + ic('pencil', 's16') + (j.laporan.length ? ' Tambah laporan' : ' Buat Laporan Harian') + '</button>' : '') + '<button class="btn btn-sm ' + (wtf && j.status !== 'OK' ? 'btn-primary' : 'btn-sec') + '" data-l="isi">' + (wtf ? ic('drop', 's16') + ' Flow meter & foto' : ic('clipboard', 's16') + ' Status & catatan') + '</button></div>' : '') + '</article>';
+      (bisa ? '<div class="lp-act">' + (!wtf && !rutin(j) && bolehInput() ? '<button class="btn btn-sm ' + (j.status === 'BELUM' ? 'btn-primary' : 'btn-sec') + '" data-l="buat">' + ic('pencil', 's16') + (j.laporan.length ? ' Tambah laporan' : ' Buat Laporan Harian') + '</button>' : '') + '<button class="btn btn-sm ' + (wtf && j.status !== 'OK' || rutin(j) && j.status === 'BELUM' ? 'btn-primary' : 'btn-sec') + '" data-l="isi">' + (wtf ? ic('drop', 's16') + ' Flow meter & foto' : ic('clipboard', 's16') + ' Status & catatan') + '</button></div>' : '') + '</article>';
   }
   function gambarLph() {
     const D = L.data; let isi;
@@ -312,12 +363,12 @@ window.DopUI = (() => {
       isi = '<section class="card lp-sum"><div class="lp-bar" role="img" aria-label="' + G.map(g => g[1] + ' ' + g[2]).join(', ') + '">' + G.filter(g => g[2]).map(g => '<i class="s-' + g[0] + '" style="flex:' + g[2] + '"></i>').join('') + '</div><div class="lp-leg">' + G.map(g => '<button type="button" data-saring="' + g[0] + '" aria-pressed="' + (L.saring === g[0]) + '"><i class="s-' + g[0] + '"></i><b class="num">' + g[2] + '</b> ' + g[1] + '</button>').join('') + '<span class="cap">dari ' + n + ' pekerjaan</span></div></section>' +
         '<div class="dp-aksi"><button class="btn btn-primary" data-l="unduh">' + ic('download') + ' Unduh LPH</button><button class="btn btn-sec" data-l="salin">' + ic('link') + ' Salin teks WA</button><button class="btn btn-ghost" data-l="ulang">' + ic('refresh') + ' Perbarui</button></div>' +
         areas.map(a => {
-          const F = D.area[a.ai] || {}, kurang = a.jobs.filter(j => j.status === 'BELUM' || j.status === 'CEK').length, tampil = a.jobs.filter(j => !L.saring || j.status === L.saring || (L.saring === 'BELUM' && j.status === 'CEK'));
+          const F = D.area[a.ai] || {}, rt = a.jobs.filter(j => rutin(j) && j.status === 'BELUM').length, kurang = a.jobs.filter(j => j.status === 'BELUM' || j.status === 'CEK').length, tampil = a.jobs.filter(j => !L.saring || j.status === L.saring || (L.saring === 'BELUM' && j.status === 'CEK'));
           return '<section class="card dp-area" data-area="' + a.ai + '"><header><div><h2 class="t-md">' + esc(a.area) + '</h2><p class="cap" style="margin:2px 0 0">Pengawas: <b>' + esc(a.pengawas) + '</b>' + (a.kode ? ' (' + esc(a.kode) + ')' : '') + AturUI.komp(a.komp, a.kompX) + '</p></div>' + (F.final ? '<span class="pill p-ok">' + ic('check', 's16') + 'Terkirim' + (F.rev ? ' · Revisi ' + F.rev : '') + '</span>' : '<span class="pill p-lock">' + (kurang ? kurang + ' belum pasti' : 'Siap dikirim') + '</span>') + '</header>' +
             (F.final && F.beda && F.beda.length ? '<div class="banner warn lp-beda">' + ic('alert') + '<span><b>Laporan Harian berubah setelah LPH dikirim: pekerjaan no. ' + F.beda.join(', ') + '.</b> Isi di bawah dan dokumennya tetap seperti saat dikirim. ' + (bolehDop() ? 'Bila perlu diperbarui, tekan Buka kembali lalu kirim ulang.' : 'Beri tahu Unit Head bila dokumennya perlu diperbarui.') + '</span></div>' : '') +
             (tampil.length ? tampil.map(j => kartuJob(j, D)).join('') : '<p class="cap">Tidak ada pekerjaan dengan status ini.</p>') +
             (F.final ? '<div class="lp-kirim"><p class="b-md" style="margin:0">Dikirim ' + esc(nm(F, F.oleh)) + ', ' + fWaktu(F.pada) + (F.beku ? '<br><span class="cap">' + ic('lock', 's16') + ' Isi dibekukan · Revisi ' + F.rev + '</span>' : '') + (F.cat ? '<br><span class="muted">' + esc(F.cat) + '</span>' : '') + '</p>' + (D.boleh && !D.offline && App.rc !== 'GL' ? '<button class="btn btn-sm btn-ghost" data-l="buka">' + ic('undo', 's16') + ' Buka kembali</button>' : '') + '</div>'
-              : D.boleh && !D.offline ? '<div class="lp-kirim"><p class="cap" style="margin:0">' + (kurang ? 'Pastikan status ' + kurang + ' pekerjaan dulu, lalu kirim.' : 'Semua pekerjaan sudah punya status.') + '</p><button class="btn btn-sm btn-primary" data-l="kirim"' + (kurang ? ' disabled' : '') + '>Kirim LPH area ini</button></div>' : '') + '</section>';
+              : D.boleh && !D.offline ? '<div class="lp-kirim"><p class="cap" style="margin:0">' + (kurang ? 'Pastikan status ' + kurang + ' pekerjaan dulu, lalu kirim.' : 'Semua pekerjaan sudah punya status.') + '</p>' + (rt ? '<button class="btn btn-sm btn-sec" data-l="rutin">' + ic('check', 's16') + ' Tandai ' + rt + ' rutin terlaksana</button>' : '') + '<button class="btn btn-sm btn-primary" data-l="kirim"' + (kurang ? ' disabled' : '') + '>Kirim LPH area ini</button></div>' : '') + '</section>';
         }).join('');
     }
     if (D && D.airLuar && (D.airLuar.air.length || (D.airLuar.kosong || []).length || D.airLuar.beda)) isi += '<section class="card dp-area lp-airl"><header><div><h2 class="t-md">Penggunaan air ' + fTgl(D.airLuar.tgl) + ' (H-1)</h2><p class="cap" style="margin:2px 0 0">Rencana hari ini tidak punya pekerjaan waterfill. Ikut tercetak bila mengunduh semua area.' + (D.luarBeku ? ' Dibekukan bersama LPH.' : '') + (D.airLuar.beda ? '<br><b class="lp-telat">Data air berubah setelah LPH dikirim.</b>' : '') + '</p></div></header>' + (D.airLuar.air.length ? '<div class="lp-air">' + D.airLuar.air.map(a => kotakAir(a)).join('') + '</div>' : '') + airKosong(D.airLuar.kosong, D.airLuar.tgl) + '</section>';
@@ -336,6 +387,7 @@ window.DopUI = (() => {
       if (a === 'ulang') { L.err = ''; b.disabled = true; muatLph(); }
       if (a === 'buat') keInput(j);
       if (a === 'isi') formHasil(j);
+      if (a === 'rutin') { const n = D.jobs.filter(x => x.ai === +ar.dataset.area && rutin(x) && x.status === 'BELUM'); if (await confirmSheet('Pekerjaan rutin terlaksana?', n.map(x => 'No. ' + x.no + ' ' + esc(x.kerja) + (x.unit.length ? ' (' + esc(x.unit.join(', ')) + ')' : '')).join('<br>') + '<br><br>Tercatat atas nama Anda. Bila ada yang tidak terlaksana, isi satu per satu lewat Status &amp; catatan.', 'Ya, terlaksana')) { b.disabled = true; try { const r = await api('lph.rutin', { tanggal: L.tgl, shift: L.shift, area: +ar.dataset.area }, { timeout: 45000 }); toast(r.n + ' pekerjaan rutin ditandai terlaksana.', 'ok'); } catch (x) { toast(x.message, 'err', 6000); } muatLph(true); } }
       if (a === 'unduh') unduh('LPH');
       if (a === 'salin') salin(teksLph(D));
       if (a === 'kirim') { const el = openSheet('<h2 class="h-sm">Kirim LPH area ini?</h2><p class="b-md muted">Nama Anda tercatat sebagai pelapor. Isi LPH dibekukan: koreksi Laporan Harian sesudahnya tidak mengubah dokumen ini.</p><label class="field"><span>Catatan area (opsional)</span><textarea class="in" rows="3" maxlength="500"></textarea></label><div class="grid2" style="margin-top:16px"><button class="btn btn-sec" data-a="no">Kembali</button><button class="btn btn-primary" data-a="ya">Kirim LPH</button></div>', { label: 'Kirim LPH' }); el.onclick = async ev => { const x = ev.target.closest('[data-a]'); if (!x) return; if (x.dataset.a === 'no') { closeSheet(); return; } x.disabled = true; const cat = $('textarea', el).value; closeSheet(); await areaFinal(+ar.dataset.area, true, cat); }; }
@@ -354,7 +406,7 @@ window.DopUI = (() => {
     const kosongAir = j.air.filter(a => a.vol == null), luar = D.luar;
     const el = openSheet('<h2 class="h-sm">' + esc(j.kerja) + '</h2><p class="cap" style="margin:2px 0 12px">' + esc(j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)).join(', ') : [j.unit.join(', '), lokTeks(j)].filter(Boolean).join(' · ')) + '</p><form class="stack">' +
       (wtf ? '<div class="stack sm"><p class="l-md" style="margin:0">' + airJudul(j) + '</p>' + (kosongAir.length ? (App.rc === 'ADM' ? '<div class="banner info">' + ic('drop') + '<span>Flow meter diisi Group Leader atau Unit Head.</span></div>' : kosongAir.map((a, i) => '<div class="sub" data-air="' + i + '"><b>' + esc(a.wf) + '</b><div class="grid2 tight"><label class="field sm"><span>' + (a.prev ? 'HM awal · otomatis' : 'HM awal') + '</span><input class="in num" name="a' + i + '" inputmode="decimal" autocomplete="off" value="' + (a.prev ? a.prev.hm : '') + '"></label><label class="field sm"><span>Flow meter (HM akhir)</span><input class="in num" name="b' + i + '" inputmode="decimal" autocomplete="off" placeholder="' + (a.prev ? a.prev.hm : '0') + '"></label></div><small class="cap num" data-v>' + (a.prev ? 'HM akhir ' + fTgl(a.prev.tgl) + ': ' + fNum(a.prev.hm, 2) : 'Belum ada HM sebelumnya') + '</small></div>').join('') + '<p class="cap" style="margin:0">Angka ini langsung masuk ke Penggunaan Air tanggal <b>' + fTgl(j.airTgl || j.tgl) + '</b>, bukan tanggal LPH ini.</p>') : '<div class="banner info">' + ic('check') + '<span>Semua flow meter sudah terisi. Ubah angkanya lewat Historical Air.</span></div>') + '</div>' : '') +
-      '<div class="field"><span>Status</span><div class="lp-st" role="radiogroup" aria-label="Status pekerjaan">' + [['', 'Otomatis: ' + (wtf && j.oto.s === 'BELUM' ? 'belum diisi' : ST[j.oto.s][0].toLowerCase())], ['OK', ST.OK[0]], ['SBG', ST.SBG[0]], ['TDK', ST.TDK[0]]].map(x => '<button type="button" role="radio" class="chip" data-st="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
+      '<div class="field"><span>Status</span><div class="lp-st" role="radiogroup" aria-label="Status pekerjaan">' + [['', 'Otomatis: ' + (j.oto.s === 'BELUM' && (wtf || rutin(j)) ? (wtf ? 'belum diisi' : 'belum dipastikan') : ST[j.oto.s][0].toLowerCase())], ['OK', ST.OK[0]], ['SBG', ST.SBG[0]], ['TDK', ST.TDK[0]]].map(x => '<button type="button" role="radio" class="chip" data-st="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
       '<label class="field" data-iss><span>Penyebab <b class="req">*</b></span><select class="in" name="issue"><option value="">Pilih penyebab</option>' + ISSUE().map(i => '<option' + (i === (j.issue || (j.bdl && j.bdl.length ? 'Delay BD' : '')) ? ' selected' : '') + '>' + esc(i) + '</option>').join('') + '</select></label>' +
       '<label class="field"><span>Catatan</span><textarea class="in" name="catatan" rows="3" maxlength="500" placeholder="' + (wtf ? 'Kondisi papan, meter, atau pompa' : 'Kondisi lapangan, tindak lanjut') + '">' + esc(j.catLph) + '</textarea></label>' +
       (!wtf && (j.laporan.length || luar.length) ? '<details class="lp-taut"' + (j.status === 'CEK' ? ' open' : '') + '><summary>Laporan Harian yang dipakai (' + j.laporan.length + ')</summary><div class="stack sm">' + j.laporan.concat(luar).map(l => '<label><input type="checkbox" name="taut" value="' + esc(l.id) + '"' + (j.laporan.indexOf(l) >= 0 ? ' checked' : '') + '><span><b class="num">' + (l.lok ? esc(l.lok) : 'STA ' + staR(l.min, l.max)) + '</b> ' + esc(l.unit) + ' · ' + esc(nameOf(l.gl)) + '</span></label>').join('') + '</div></details>' : '') +
@@ -424,7 +476,7 @@ window.DopUI = (() => {
   function pilihRencana(F) {
     if (F.editId || F.jenis === 'BD') return '';
     if (F.refDop) return '<div class="banner info dp-ref">' + ic('calendar') + '<span>Dari rencana: <b>' + esc(F.refNama || F.refDop) + '</b></span><button type="button" class="btn btn-sm btn-sec" data-rlepas>Lepas</button></div>';
-    const rows = ((App.boot && App.boot.dop && App.boot.dop.rows) || []).filter(r => r.tgl === F.tanggal && r.shift === F.shift && r.jenis !== 'WTF'); if (!rows.length) return '';
+    const rows = ((App.boot && App.boot.dop && App.boot.dop.rows) || []).filter(r => r.tgl === F.tanggal && r.shift === F.shift && r.jenis === 'KERJA'); if (!rows.length) return '';
     const sudah = {}; mineGet().rows.forEach(r => { if (r[DS.ref] && r[DS.st] === 'Aktif') sudah[r[DS.ref]] = 1; });
     return '<section class="card dp-pilih"><div class="card-h"><h2 class="t-md">Rencana ' + (F.tanggal === todayWIB() ? 'hari ini' : fTgl(F.tanggal)) + '</h2><span class="cap">Pilih agar form terisi sendiri</span></div><div class="dp-pil">' + rows.map(r => '<button type="button" data-rpilih="' + r.id + '"' + (sudah[r.id] ? ' class="ok"' : '') + '><b>' + (sudah[r.id] ? ic('check', 's16') : '') + esc(r.unit.join(', ') || r.kerja) + '</b><span>' + esc(r.unit.length ? r.kerja : r.area) + '</span><span class="num">' + esc(lokTeks(r)) + '</span></button>').join('') + '</div></section>';
   }
@@ -437,7 +489,7 @@ window.DopUI = (() => {
   }
 
   // ---------------------------------------------------------------- teks & dokumen
-  const stTeks = j => j.jenis === 'WTF' && j.status === 'BELUM' ? 'Belum diisi' : ST[j.status][0];
+  const stTeks = j => j.status === 'BELUM' && j.jenis !== 'KERJA' ? (rutin(j) ? 'Belum dipastikan' : 'Belum diisi') : ST[j.status][0];
   /** Isi kolom "Laporan pelaksanaan" satu pekerjaan: { aktual: [], catatan: [] } */
   function pelaksanaan(j) {
     const ak = [], ct = [];
@@ -459,6 +511,8 @@ window.DopUI = (() => {
     return T.tulis({ tanggal: D.tanggal, shift: D.shift, areas: A }, j => { const p = pelaksanaan(j); return stTeks(j) + (p.aktual.length ? ' | ' + p.aktual.join('; ') : '') + (p.catatan.length ? ' | ' + p.catatan.join('; ') : ''); }) +
       (D.airLuar && D.airLuar.air.length ? '\n\nPenggunaan air ' + fTgl(D.airLuar.tgl) + ' (H-1):\n' + D.airLuar.air.map(a => airBaris(a)).join('\n') : '');
   }
+  /** Isi kolom PIC: nama, lalu kompetensinya di baris bawah. LPH yang dibekukan sebelum V1.6.3 tidak punya data pic: hanya nama yang tersimpan. */
+  const picBaris = j => !j.pic ? (j.tm ? [j.tm] : []) : [].concat.apply([], j.pic.map(p => [p.n, 'Kompetensi : ' + (p.k || '-')]));
   function loadDok() {
     if (window.Dok) return Promise.resolve();
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'js/dokumen.js?v=' + (window.APP_BUILD || '1'); s.onload = res; s.onerror = () => rej(new Error('Gagal memuat pembuat dokumen. Periksa sinyal.')); document.head.appendChild(s); });
@@ -477,11 +531,11 @@ window.DopUI = (() => {
         const no = +$('#udA').value, pilih = areas.filter(a => !no || a.ai === no), foto = !!($('#udF') && $('#udF').checked), S = (App.boot && App.boot.settings) || {};
         const dok = { jenis, tanggal: D.tanggal, shift: D.shift, set: S, areas: [] }; let k = 0, gagal = 0; const tot = pilih.reduce((t, a) => t + (foto ? a.jobs.reduce((x, j) => x + fotoJob(j).length, 0) : 0), 0);
         for (const a of pilih) {
-          const F = (jenis === 'LPH' && D.area[a.ai]) || {}, o = { area: a.area, pengawas: a.pengawas, kode: a.kode, komp: a.komp, dibuat: nm(F, a.oleh), dilaporkan: F.final ? nm(F, F.oleh) : '', rev: jenis !== 'LPH' ? '' : !F.final ? 'DRAF, BELUM DIKIRIM' : F.beku ? 'REVISI : ' + F.rev : '', waktu: F.final ? fWaktu(F.pada) : '', catatan: F.cat || '', jobs: [] };
+          const F = (jenis === 'LPH' && D.area[a.ai]) || {}, o = { area: a.area, pengawas: a.pengawas, kode: a.kode, komp: a.komp, dibuat: F.beku ? (F.nama && F.nama['*dibuat']) || nm(F, a.oleh) : D.dibuat || nm(F, a.oleh), dilaporkan: F.final ? nm(F, F.oleh) : '', rev: jenis !== 'LPH' ? '' : !F.final ? 'DRAF, BELUM DIKIRIM' : F.beku ? 'REVISI : ' + F.rev : '', waktu: F.final ? fWaktu(F.pada) : '', catatan: F.cat || '', jobs: [] };
           for (const j of a.jobs) {
             const p = jenis === 'LPH' ? pelaksanaan(j) : { aktual: [], catatan: [] }, fs = [];
             if (foto) for (const f of fotoJob(j)) { st('Memuat foto ' + (++k) + ' dari ' + tot + '…'); try { fs.push({ data: await kecilkan(await fotoCached(f.id)), ket: f.ket ? 'WTF ' + wfAngka(f.ket) : '' }); } catch (x) { gagal++; } }
-            o.jobs.push({ no: j.no, kerja: j.kerja, lokasi: j.jenis === 'WTF' ? j.unit.map(w => 'Km ' + wfAngka(w)).join(', ') : lokTeks(j), unit: j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)).join(', ') : j.unit.join(', '), tm: j.tm, atur: AturUI.baris(j.atur), ket: j.catatan, st: jenis === 'LPH' ? j.status : '', status: jenis === 'LPH' ? stTeks(j) : '', aktual: p.aktual, catatan: p.catatan, foto: fs });
+            o.jobs.push({ no: j.no, kerja: j.kerja, lokasi: j.jenis === 'WTF' ? j.unit.map(w => 'Km ' + wfAngka(w)).join(', ') : lokTeks(j), unit: j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)).join(', ') : j.unit.join(', ') + ((T.rutinDef(j) || {}).alat ? (j.unit.length ? '\n' : '') + T.rutinDef(j).alat : ''), pic: picBaris(j), risiko: (j.risiko || []).join('\n'), atur: AturUI.baris(j.atur), ket: j.catatan, st: jenis === 'LPH' ? j.status : '', status: jenis === 'LPH' ? stTeks(j) : '', aktual: p.aktual, catatan: p.catatan, foto: fs });
           }
           dok.areas.push(o);
         }

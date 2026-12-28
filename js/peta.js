@@ -32,7 +32,7 @@ window.Peta = (function () {
    * Kategori hanya dipakai bila rencananya tidak menyebut satu pun tipe itu: Grading & Compacting / Resheeting Gravel → grader, kategori lain → tanpa ikon.
    */
   function rencana() {
-    const tgl = hariKerja(), b = App.boot && App.boot.dop, rows = ((b && b.rows) || []).filter(r => r.tgl === tgl && r.jenis !== 'WTF');
+    const tgl = hariKerja(), b = App.boot && App.boot.dop, rows = ((b && b.rows) || []).filter(r => r.tgl === tgl && r.jenis === 'KERJA'); // tanpa papan waterfill & pekerjaan rutin
     const o = { tgl, n: rows.length, titik: [], tampil: 0, tanpaSta: 0, tanpaUnit: 0, ada: !!b };
     rows.forEach(j => {
       const jalan = /grading|resheeting/i.test(j.kategori + ' ' + mLabel('KATEGORI', j.kategori));

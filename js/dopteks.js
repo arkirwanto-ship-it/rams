@@ -95,11 +95,48 @@
     return { out, cat, tak };
   }
 
+  // ---------------------------------------------------------------- pekerjaan rutin (V1.6.3)
+  /* No. 5, 6, 7 di form PKH Road Maintenance 28 Des 2026: sama untuk setiap pengawas, yang berubah hanya area, nomor WT, nomor LV, dan nama pengawas.
+     k = isi kolom Kategori di sheet DOP (sama dengan RUTIN_RM di Aturan.gs). alat = keterangan di kolom UNIT dokumen. */
+  const RUTIN = [
+    { k: 'Penyiraman', re: /^penyiraman(?=\s*$|\s*\d|\s+(?:segmen|jalan|hauling|km|sta)\b)(?:\s+(?:segmen|jalan|hauling))*/i, kerja: () => 'Penyiraman Segmen Jalan Hauling' },
+    { k: 'Observasi Jalan', re: /^observasi\s+(?:segmen\s+)?jalan\b(?:\s+hauling)?(?:\s+dengan\s+mengoperasikan)?(?:\s+LV\s*[-.]?\s*(?:SIS)?\s*[-.]?\s*\d{1,4})?/i, kerja: lv => 'Observasi segmen jalan hauling dengan mengoperasikan ' + (lv ? lvTeks(lv) : 'LV') },
+    { k: 'Observasi Trafficman', re: /^observasi\b.*traff?ic\s*-?\s*man/i, kerja: () => 'Observasi aktivitas dan kelengkapan peralatan trafficman', lok: ' pada titik road maintenance', alat: '(Kelengkapan trafficman : Payung, radio komunikasi, kursi trafficman)' }
+  ];
+  const rutinDef = j => j && j.jenis === 'RUTIN' ? RUTIN.find(r => r.k === j.kategori) || null : null;
+  const lvTeks = lv => rapi(lv).replace(/\s*-\s*/g, ' '); // "LV SIS - 145" → "LV SIS 145" (di uraian)
+  /** "145", "LV 145", "SIS-145" → "LV SIS - 145". Nomor yang sudah punya awalan lain dibiarkan. */
+  function lvRapi(s) { const t = rapi(s).toUpperCase(); if (!t) return ''; const m = /^(?:LV)?[\s.-]*(?:SIS)?[\s.-]*(\d{1,4}[A-Z]?)$/.exec(t); return m ? 'LV SIS - ' + m[1] : /^LV\b/.test(t) ? t : 'LV ' + t; }
+  /** Nomor WT bebas ("03, 04, WT 44") → No. unit di Master. */
+  function wtBaca(s, master) { const out = []; (String(s || '').replace(/20\s*-\s*(?=\d)/g, '').match(/\d{1,3}/g) || []).forEach(n => { const u = unitDari('WT', n, null, master).no; if (out.indexOf(u) < 0) out.push(u); }); return out; }
+  /** Nama area → lokasi pekerjaan rutin. Area yang hanya berupa rentang Km ditulis lengkap, selain itu memakai nama areanya. */
+  function lokArea(nama) { const l = lokasi(nama, true); return l.ok && l.seg.length && !l.sisa && !/[a-z]{3,}/i.test(String(nama).replace(/\b(km|sta|dan|sampai|hingga)\b/gi, '')) ? l.teks : rapi(nama); }
+  function rutinBaru(k, a, unit) {
+    const r = RUTIN.find(x => x.k === k), lv = k === 'Penyiraman' ? '' : (unit || [])[0] || '';
+    return { jenis: 'RUTIN', kategori: k, kerja: r.kerja(lv), unit: (unit || []).slice(), lokasi: (lokArea(a.area) + (r.lok || '')).slice(0, 120), seg: [], tm: '', catatan: '', teks: '', info: [] };
+  }
+  /** Lengkapi satu area dengan pekerjaan rutin yang belum ada, dan taruh semuanya di urutan terakhir. isi = { wt: [], lv: '' } */
+  function rutinLengkapi(a, isi) {
+    const R = RUTIN.map(r => a.jobs.find(j => j.jenis === 'RUTIN' && j.kategori === r.k) || rutinBaru(r.k, a, r.k === 'Penyiraman' ? isi.wt : isi.lv ? [isi.lv] : []));
+    a.jobs = a.jobs.filter(j => j.jenis !== 'RUTIN').concat(R); return a;
+  }
+  /** Baris teks yang isinya pekerjaan rutin → job RUTIN, selain itu null. Unit boleh di depan ("WT 04, WT 03 : Penyiraman …"). */
+  function bacaRutin(s0, opt) {
+    const pic = /[\s.,;(]*\bPIC\s*[:=]\s*([^()|]+)\)?\s*$/i.exec(s0), s = pic ? s0.slice(0, pic.index) : s0, kolom = s.split('|').map(rapi);
+    const p = /^(.*?)\s*(?::|\||-{1,3}>)\s*/.exec(s), depan = p && /\b(wt|lv|water\s?truck)\b/i.test(p[1]) ? p[1] : '', badan = (depan ? s.slice(p[0].length) : s).split('|')[0].trim(), r = RUTIN.find(x => x.re.test(badan)); if (!r) return null;
+    const sisa = rapi(badan.replace(r.re, ' ').replace(/\bpada titik road maintenance\b/i, ' ')).replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, ''), lv = /\bLV\s*[-.]?\s*(?:SIS)?\s*[-.]?\s*\d{1,4}/i.exec(depan) || /\bLV\s*[-.]?\s*(?:SIS)?\s*[-.]?\s*\d{1,4}/i.exec(badan);
+    const j = rutinBaru(r.k, { area: '' }, r.k === 'Penyiraman' ? cariUnit(depan || badan, opt.units).units.map(x => x.no) : lv ? [lvRapi(lv[0])] : []);
+    j.lokasi = sisa ? (lokArea(sisa) + (r.lok || '')).slice(0, 120) : ''; j.teks = rapi(s0).slice(0, 300);
+    j.tm = pic ? judul(pic[1]) : kolom[depan ? 2 : 1] ? judul(kolom[depan ? 2 : 1]) : '';
+    return j;
+  }
+
   function bacaJob(asal, opt) {
     let s = rapi(asal.replace(/-{2,}\s*report\s*-*>*.*$/i, ''));
+    const rt = opt.rutin === false ? null : bacaRutin(s, opt); if (rt) return rt;
     const j = { jenis: 'KERJA', kategori: '', kerja: '', unit: [], lokasi: '', seg: [], tm: '', catatan: '', teks: rapi(asal).slice(0, 300), info: [] };
-    // trafficman
-    const tm = /[([,;|-]?\s*traff?ic\s*-?\s*man\s*[:=-]?\s*([^()[\]|]*)[)\]]?\s*$/i.exec(s);
+    // PIC (V1.6.3 b2; teks lama "Trafficman:" tetap dibaca ke kolom yang sama)
+    const tm = /[([,;|-]?\s*(?:traff?ic\s*-?\s*man\s*[:=-]?|\bpic\s*[:=-])\s*([^()[\]|]*)[)\]]?\s*$/i.exec(s);
     if (tm) { j.tm = judul(tm[1].replace(/[.\s]+$/, '')); s = s.slice(0, tm.index); }
     const kolom = s.split('|').map(rapi), pendek = kolom.length > 1;
     if (pendek) { if (kolom[2] && !j.tm) j.tm = judul(kolom[2]); if (kolom[3]) j.catatan = kolom[3]; }
@@ -160,7 +197,10 @@
       if (bernomor && A._baris.length) { A._baris[A._baris.length - 1] += ' ' + b; return; } // sambungan baris job
       A._baris.push(b.replace(/^[-•]\s*/, ''));
     });
-    out.areas.forEach(a => { a.jobs = a._baris.map(x => bacaJob(x, opt)); delete a._baris; });
+    out.areas.forEach(a => {
+      a.jobs = []; a._baris.forEach(x => { let j = bacaJob(x, opt); if (j.jenis === 'RUTIN' && a.jobs.some(y => y.jenis === 'RUTIN' && y.kategori === j.kategori)) j = bacaJob(x, Object.assign({}, opt, { rutin: false })); a.jobs.push(j); }); // yang kedua dan seterusnya: pekerjaan biasa
+      a.jobs.forEach(j => { if (j.jenis === 'RUTIN' && !j.lokasi) j.lokasi = rutinBaru(j.kategori, a, []).lokasi; }); delete a._baris;
+    });
     out.areas = out.areas.filter(a => a.jobs.length || a.pengawas);
     if (!out.tanggal) out.masalah.push('Tanggal DOP tidak ditemukan di teks. Pilih tanggalnya di atas.');
     if (!out.areas.some(a => a.jobs.length)) out.masalah.push('Tidak ada pekerjaan yang terbaca. Pastikan ada baris "Area:" dan daftar job bernomor.');
@@ -171,8 +211,9 @@
   const tglPanjang = t => +t.slice(8, 10) + ' ' + HARIBLN[+t.slice(5, 7) - 1] + ' ' + t.slice(0, 4);
   function barisJob(j) {
     if (j.jenis === 'WTF') return (/pompa/i.test(j.kerja) ? 'Pengecekan Pompa' : 'Update Papan') + ' WTF ' + j.unit.map(w => (/\d+/.exec(w) || [w])[0]).join(', ');
+    if (j.jenis === 'RUTIN') return (j.unit.length && j.kategori !== 'Observasi Jalan' ? j.unit.join(', ') + ' : ' : '') + j.kerja + (j.lokasi ? ' ' + j.lokasi : '') + (j.tm ? '. PIC: ' + j.tm : '');
     const lok = j.lokasi && !adaDiTeks(j) ? ' ' + j.lokasi : '';
-    return (j.unit.length ? j.unit.join(', ') + ' : ' : '') + j.kerja + lok + (j.tm ? '. Trafficman: ' + j.tm : '');
+    return (j.unit.length ? j.unit.join(', ') + ' : ' : '') + j.kerja + lok + (j.tm ? '. PIC: ' + j.tm : '');
   }
   /** Lokasi sudah tertulis di dalam uraian (tidak perlu diulang). */
   function adaDiTeks(j) { return (j.seg || []).length > 0 && lokasi(j.kerja, false).seg.length > 0; }
@@ -185,6 +226,6 @@
   }
   const CONTOH = 'DOP 25/12/2026 S1\n#KM 49-78 | Budi 145\nWTF 53, 61, 70\nGD34 CP09 | RM 68+000-69+000 | Dodi\nGD35 CP11 CP04 | RM 62-64 | Rudi\nEX01 | Drainase 75+400-74+900 | Joko\n#PORT, KM 27-46 | Cahyo 129\nWTF 35, 42\nGD37 CP08 | RM bypass 29+500-31+500 | Seno\nBL01 | Support loading tyre';
 
-  root.DopTeks = { parse, tulis, bacaJob, barisJob, adaDiTeks, kategori, lokasi, tanggal, tglPanjang, CONTOH };
+  root.DopTeks = { RUTIN, rutinDef, rutinBaru, rutinLengkapi, lokArea, lvRapi, wtBaca, parse, tulis, bacaJob, barisJob, adaDiTeks, kategori, lokasi, tanggal, tglPanjang, CONTOH };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.DopTeks;
 })(typeof window !== 'undefined' ? window : globalThis);

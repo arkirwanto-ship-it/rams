@@ -1312,3 +1312,16 @@ i.s-OK { background: #2E8B3E; } i.s-SBG { background: #C26A00; } i.s-TDK { backg
 .sb-ptr { font-size: 14px !important; line-height: 20px !important; font-weight: 500 !important; } .sb-ptr b, .sb-ptr span { display: block; } .sb-ptr + .sb-ptr { margin-top: 6px !important; }
 @media (min-width: 720px) { .sb-em { grid-template-columns: 1fr 1fr; gap: 24px; } }
 @media (min-width: 1024px) { .sb-isi { max-width: 860px; } }
+
+/* V1.6.3: PIC, pekerjaan rutin, Profil Risiko */
+.dp-pic small { font-size: 12px; font-weight: 600; color: var(--text-2); } .dp-pic small.kurang { color: var(--on-accent-c); }
+.dp-wt { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.dp-rt { padding-top: 12px; border-top: 1px solid var(--border); } .dp-rt [data-rt] { margin-top: 12px; }
+.dp-rutin { flex-wrap: wrap; } .dp-rutin span { flex: 1; min-width: 200px; } .dp-rutin .btn { flex: none; }
+.at-risk > li { display: grid; gap: 8px; } .at-risk textarea { min-height: 64px; font-size: 14px; line-height: 20px; resize: vertical; }
+.at-pilih { display: grid; gap: 6px; max-height: 44vh; overflow: auto; } .at-pilih label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; } .at-pilih input { width: 20px; height: 20px; accent-color: var(--primary); flex: none; }
+.at-pilih b { display: block; font-size: 14px; line-height: 20px; } .at-pilih small { display: block; font-size: 12px; line-height: 16px; color: var(--text-2); } .at-pilih label:has(:disabled) { opacity: .6; cursor: default; }
+@media (min-width: 900px) { .at-risk > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: start; } }
+@media (max-width: 640px) { .dp-rutin .btn { width: 100%; } }
+.at-simpan[hidden] { display: none; }
+.dp-meta > span:has(> svg + b:last-child) { flex-wrap: nowrap; }
