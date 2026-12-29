@@ -22,23 +22,23 @@ function shiftShort(s) { return s; }
 // [rute, label, ikon, label pendek nav HP, (tidak dipakai), warna ubin, kelompok]
 // V1.6: menu umum (berlaku untuk ketiga sub section) lebih dulu, lalu kelompok Road Maintenance (kolom ke-7 = 'RM')
 const N_ = {
-  input: ['input', 'Input', 'pencil', '', false, 'navy', ''], mine: ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy', ''], dop: ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green', ''], lph: ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple', ''], aturan: ['aturan', 'Kompetensi & Peraturan', 'award', 'Kompetensi', false, 'orange', ''],
+  input: ['input', 'Input', 'pencil', '', false, 'navy', ''], mine: ['mine', 'Laporan Saya', 'clipboard', 'Laporan', false, 'navy', ''], lineup: ['lineup', 'Line Up', 'users', '', false, 'blue', ''], dop: ['dop', 'Daily Operation Plan', 'calendar', 'Daily Plan', false, 'green', ''], lph: ['lph', 'Laporan Pekerjaan Harian', 'layers', 'LPH', false, 'purple', ''], aturan: ['aturan', 'Kompetensi & Peraturan', 'award', 'Kompetensi', false, 'orange', ''],
   dash: ['dash', 'Dashboard', 'dash', '', false, 'blue', 'RM'], rekap: ['rekap', 'Rekap', 'table', '', false, 'purple', 'RM'], km: ['km', 'Historical Maintenance', 'pin', 'Hist. Maint.', false, 'blue', 'RM'], bd: ['bd', 'Historical BD', 'wrench', 'Hist. BD', false, 'red', 'RM'], air: ['air', 'Historical Air', 'drop', 'Hist. Air', false, 'blue', 'RM'], gravel: ['gravel', 'Historical Gravel', 'gravel', 'Hist. Gravel', false, 'orange', 'RM'],
   admin: ['admin', 'Pengaturan', 'shield', '', false, 'navy', ' '], panduan: ['panduan', 'Panduan', 'book', '', false, 'navy', ' ']
 };
 const NAV = {};
-[['GL', 'input mine dop lph km bd air gravel panduan'], ['UH', 'input mine dop lph aturan dash rekap km bd air gravel panduan'], ['SH', 'dop lph aturan dash rekap km bd air gravel panduan'], ['ADM', 'dop lph aturan dash rekap km bd air gravel admin panduan']].forEach(x => { NAV[x[0]] = x[1].split(' ').map(k => N_[k]); });
+[['GL', 'input mine lineup dop lph km bd air gravel panduan'], ['UH', 'input mine lineup dop lph aturan dash rekap km bd air gravel panduan'], ['SH', 'lineup dop lph aturan dash rekap km bd air gravel panduan'], ['ADM', 'lineup dop lph aturan dash rekap km bd air gravel admin panduan']].forEach(x => { NAV[x[0]] = x[1].split(' ').map(k => N_[k]); });
 /** V1.4.3: menu sesuai peran; Dashboard & Rekap tampil hanya bila akunnya diizinkan (CAN.ds). */
 function navList() {
-  const nav = (NAV[App.rc] || []).filter(n => (n[0] !== 'dash' && n[0] !== 'rekap') || CAN.ds(App.rc));
+  const nav = (NAV[App.rc] || []).filter(n => (n[0] !== 'dash' && n[0] !== 'rekap') || CAN.ds(App.rc)).filter(n => n[0] !== 'lineup' || App.rc === 'ADM' || !App.boot || LineUpUI.siap()); // V1.6.4: Line Up muncul setelah servernya siap
   if (CAN.ds(App.rc) && !nav.some(n => n[0] === 'dash')) {
     const i = nav.findIndex(n => n[6] === 'RM');
     nav.splice(i < 0 ? nav.length : i, 0, ['dash', 'Dashboard', 'dash', '', false, 'blue', 'RM'], ['rekap', 'Rekap', 'table', '', false, 'purple', 'RM']);
   }
   return nav;
 }
-const SHORT = { air: 'Hist. Air', gravel: 'Hist. Gravel', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap', dash: 'Dashboard', dop: 'Daily Plan', lph: 'LPH', aturan: 'Kompetensi' };
-const TITLES = { aturan: 'Kompetensi & Peraturan', dop: 'Daily Operation Plan', lph: 'Laporan Pekerjaan Harian', input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', gravel: 'Historical Supply – Usage Gravel', panduan: 'Panduan', dash: 'Dashboard Road Maintenance', rekap: 'Rekap Road Maintenance', admin: 'Pengaturan' };
+const SHORT = { lineup: 'Line Up', air: 'Hist. Air', gravel: 'Hist. Gravel', input: 'Input Laporan', km: 'Hist. Maintenance', rekap: 'Rekap', dash: 'Dashboard', dop: 'Daily Plan', lph: 'LPH', aturan: 'Kompetensi' };
+const TITLES = { lineup: 'Line Up Kepengawasan', aturan: 'Kompetensi & Peraturan', dop: 'Daily Operation Plan', lph: 'Laporan Pekerjaan Harian', input: 'Input Laporan', mine: 'Laporan Saya', km: 'Historical Maintenance', bd: 'Historical BD', air: 'Historical Air', gravel: 'Historical Supply – Usage Gravel', panduan: 'Panduan', dash: 'Dashboard Road Maintenance', rekap: 'Rekap Road Maintenance', admin: 'Pengaturan' };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -90,10 +90,10 @@ const siapKunci = b => JSON.stringify([b && b.siap, !!(b && b.sub), (b && b.sub 
 function siapBanner(name) {
   if (!App.bootSegar || !App.boot || (App.rc !== 'ADM' && ['input', 'mine', 'dop', 'lph', 'aturan'].indexOf(name) < 0)) return '';
   const z = App.boot.siap;
-  if (z && z.sub && z.atur) { // V1.6.2 & V1.6.3: hanya Admin, menu yang ada tetap bisa dipakai
-    if ((z.rtp && z.rm) || App.rc !== 'ADM') return '';
-    const tua = z.rtp === undefined ? 'V1.6.1' : z.rm === undefined ? 'V1.6.2' : '';
-    return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (tua ? '<b>Server masih ' + tua + '.</b> Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.</span>' : '<b>' + (z.rtp ? 'Profil risiko untuk PKH Road Maintenance' : 'Data awal PKH RTP dan profil risiko') + ' belum disiapkan di server.</b> Data yang ada tidak berubah.</span><button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>') + '</div>';
+  if (z && z.sub && z.atur) { // V1.6.2 – V1.6.4: hanya Admin, menu yang ada tetap bisa dipakai
+    if ((z.rtp && z.rm && z.lu) || App.rc !== 'ADM') return '';
+    const tua = z.rtp === undefined ? 'V1.6.1' : z.rm === undefined ? 'V1.6.2' : z.lu === undefined ? 'V1.6.3' : '';
+    return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (tua ? '<b>Server masih ' + tua + '.</b> Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.</span>' : '<b>' + (z.rm ? 'Line up dan area Patrol Zona' : z.rtp ? 'Profil risiko, line up, dan area Patrol Zona' : 'Data awal PKH RTP, profil risiko, dan line up') + ' belum disiapkan di server.</b> Data yang ada tidak berubah.</span><button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>') + '</div>';
   }
   const apa = !z || !z.sub ? 'RTP, Port, serta Kompetensi & Peraturan' : 'Kompetensi & Peraturan', adm = App.rc === 'ADM';
   return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (!z ? '<b>Server masih versi lama.</b> ' + esc(apa) + ' belum bisa dipakai. ' + (adm ? 'Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.' : 'Beri tahu Admin.') : '<b>' + esc(apa) + ' belum disiapkan di server.</b> ' + (adm ? 'Data yang ada tidak berubah.' : 'Admin perlu membuka aplikasi dan menekan Siapkan sekarang.')) + '</span>' + (z && adm ? '<button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>' : '') + '</div>';
@@ -267,13 +267,13 @@ async function router() {
   if (s.mustChange) { renderChangePin(true); return; }
   if (!App.boot) { renderSkeleton(); return; }
   const nav = navList().map(n => n[0]);
-  let r = name; const awal = CAN.input(App.rc) || nav.indexOf('dash') < 0 ? nav[0] : 'dash'; // V1.6: menu umum kini di urutan pertama, halaman pembuka SH/Admin tetap Dashboard
+  let r = name; const awal = CAN.input(App.rc) || nav.indexOf('dash') < 0 ? nav.find(x => x !== 'lineup') : 'dash'; // V1.6: menu umum kini di urutan pertama, halaman pembuka SH/Admin tetap Dashboard
   if (r === 'input' && params.edit && App.rc === 'ADM') { /* admin boleh membuka form untuk koreksi */ }
   else if (nav.indexOf(r) < 0) { r = awal; history.replaceState(null, '', '#/' + r); }
   App.route = r;
   window.scrollTo(0, 0);
   if (['dash', 'rekap', 'admin'].indexOf(r) >= 0 || (r === 'km' && CAN.ds(App.rc))) await loadReview();
-  const views = { aturan: () => AturUI.page(), dop: p => SubUI.kini('dop', p) === 'RM' ? DopUI.plan(p) : SubUI.plan(p), lph: p => SubUI.kini('lph', p) === 'RM' ? DopUI.lph(p) : SubUI.lph(p), input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, air: () => AirUI.hist(), gravel: () => GravelUI.hist(), panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
+  const views = { lineup: () => LineUpUI.page(), aturan: () => AturUI.page(), dop: p => SubUI.kini('dop', p) === 'RM' ? DopUI.plan(p) : SubUI.plan(p), lph: p => SubUI.kini('lph', p) === 'RM' ? DopUI.lph(p) : SubUI.lph(p), input: viewInput, mine: viewMine, km: viewKm, bd: viewBd, air: () => AirUI.hist(), gravel: () => GravelUI.hist(), panduan: viewPanduan, dash: () => Review.dash(), rekap: () => Review.rekap(), admin: () => Review.admin() };
   try { views[r](params); }
   catch (e) { console.error(e); shell(r, '<div class="banner err">' + ic('alert') + '<span>Gagal menampilkan halaman: ' + esc(e.message) + '</span></div>'); }
 }
@@ -315,7 +315,7 @@ async function refreshBoot() {
   if (CAN.ds(rcGuess)) { await loadReview(); dsMeta = await Review.dsMeta(); }
   try {
     const b = await api('boot', { ds: dsMeta });
-    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur && b.siap.rtp && b.siap.rm)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
+    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur && b.siap.rtp && b.siap.rm && b.siap.lu)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
     const mine = b.mine; delete b.mine;
     const ds = b.ds; delete b.ds;
     App.boot = b; App.rc = b.user.rc;

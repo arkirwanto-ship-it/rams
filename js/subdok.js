@@ -33,7 +33,7 @@ window.SubDok = (() => {
     const S = d.set || {}, lph = d.jenis === 'LPH', K = kop({ jenis: d.jenis, set: S }), a = d.angka || {}, dicetak = {};
     K.lokasi = S.DOK_LOKASI_RTP || 'Hauling Road'; K.form = lph ? S.DOK_FORM_LPH_RTP || '' : S.DOK_FORM_RTP === undefined ? 'PROD06F-009' : S.DOK_FORM_RTP; K.rev = lph ? '' : S.DOK_REVISI_RTP === undefined ? '1' : S.DOK_REVISI_RTP;
     K.catatan = [S.DOK_CATATAN_RTP || CAT_RTP, lph ? a.catatan : ''].filter(Boolean).join('. '); K.kanan = lph ? d.catatan : a.catatan || '';
-    const akhir = d.areas.reduce((n, x, i) => x.area === 'DI LUAR RENCANA' ? n : i, -1); // kotak patrol di samping area terakhir, seperti di formnya
+    const akhir = d.areas.reduce((n, x, i) => x.luar || x.area === 'DI LUAR RENCANA' ? n : i, -1); // kotak patrol di samping area terakhir, seperti di formnya
     // Dokumen yang sama muncul di keempat area: nomor + judul pada kemunculan pertama, sesudahnya nomornya saja
     const areas = d.areas.map((x, i) => Object.assign({}, x, { jobs: x.jobs.map(j => { const p = [], s = []; (j.dok || []).forEach(k => { if (dicetak[k[0]]) s.push(k[1].replace(/ /g, '\u00a0')); else { dicetak[k[0]] = 1; p.push(k[0]); } }); return Object.assign({}, j, { jsa: p.concat(i === akhir && d.patrol.length ? s : s.length ? s.join(', ') : [], j.dok && !j.dok.length ? '-' : []) }); }) }));
     const uh = (d.patrol || []).find(p => /unit\s*head/i.test(p.judul)), k = uh ? [uh.s1 && uh.s1 + ' (Shift 1)', uh.s2 && uh.s2 + ' (Shift 2)'].filter(Boolean).join(' & ').toUpperCase() : '';

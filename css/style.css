@@ -1325,3 +1325,24 @@ i.s-OK { background: #2E8B3E; } i.s-SBG { background: #C26A00; } i.s-TDK { backg
 @media (max-width: 640px) { .dp-rutin .btn { width: 100%; } }
 .at-simpan[hidden] { display: none; }
 .dp-meta > span:has(> svg + b:last-child) { flex-wrap: nowrap; }
+
+/* ---------- V1.6.4: line up kepengawasan, area patrol ---------- */
+.lu-grid { display: grid; gap: 16px; } .lu-grid > .stack { min-width: 0; align-content: start; }
+table.lu { width: 100%; border-collapse: collapse; table-layout: fixed; } .lu th, .lu td { text-align: left; vertical-align: top; padding: 0; }
+.lu thead th { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-2); padding: 0 0 8px; } .lu thead th:not(:first-child) { padding-left: 9px; }
+.lu tbody tr { border-top: 1px solid var(--border); } .lu tbody tr.lu-sub { border-top: 0; }
+.lu tbody th { font-size: 14px; line-height: 20px; font-weight: 600; padding: 11px 4px 10px 0; overflow-wrap: anywhere; } .lu tbody th small { display: block; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-2); }
+.lu td { padding: 2px 0; } .lu td > button { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; width: 100%; min-height: 44px; padding: 8px; margin: 0; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; } .lu td > button:hover { background: var(--surface-muted); border-color: var(--border); } .lu td:not(:has(> button)) { padding: 11px 0 10px 9px; }
+.lu-o { display: block; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; } .lu-o + .lu-o { margin-top: 6px; } .lu-o b { font-weight: 600; } .lu-o small { display: block; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-2); }
+.lu-o.saya b { background: var(--info-soft); color: var(--primary); border-radius: 4px; padding: 1px 5px; margin-left: -5px; }
+.lu-x { font-size: 14px; line-height: 20px; color: var(--text-2); } .lu-x.perlu { display: inline-block; background: var(--accent-c); color: var(--on-accent-c); font-weight: 600; font-size: 13px; line-height: 18px; border-radius: 6px; padding: 2px 8px; }
+.lu-rm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -4px 0 12px; } .lu-rm .seg { flex: 1 1 260px; max-width: 360px; }
+.lu-cek ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; } .lu-cek li { display: flex; gap: 8px; font-size: 14px; line-height: 20px; color: var(--text-2); } .lu-cek li svg { flex: none; margin-top: 2px; } .lu-cek li.warn { color: var(--on-accent-c); font-weight: 600; } .lu-cek li span { min-width: 0; overflow-wrap: anywhere; }
+.lu-saku dl { margin: 10px 0 0; display: grid; gap: 12px; } .lu-saku dt { font-size: 13px; line-height: 18px; color: var(--text-2); } .lu-saku dd { margin: 0; } .lu-saku dd > b { font-size: 17px; line-height: 24px; } .lu-saku ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; line-height: 22px; } .lu-saku small { color: var(--text-2); font-size: 13px; }
+.lu-hasil h3 { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; } .lu-beda { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; line-height: 20px; } .lu-beda span, .lu-beda s { color: var(--text-2); } .lu-beda b { font-weight: 600; }
+.lu-simpan { margin-top: 4px; } .lu-kaki { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
+.lu-saya { display: flex; gap: 8px; margin: 12px 0 0; } .lu-saya svg { flex: none; margin-top: 2px; }
+@media (min-width: 720px) { .lu-saku dl { grid-template-columns: 1fr 1fr; gap: 24px; } }
+@media (min-width: 1100px) { .lu-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; } }
+.sb-area:has(.ptr) { grid-template-columns: repeat(6, minmax(0, 1fr)); } .sb-area:has(.ptr) .chip { grid-column: span 3; } .sb-area .chip.ptr { grid-column: span 2; padding-left: 10px; padding-right: 6px; } .sb-area .chip.ptr b { font-size: 14px; line-height: 18px; }
+@media (min-width: 720px) { .sb-area:has(.ptr) { grid-template-columns: repeat(12, minmax(0, 1fr)); } .sb-area:has(.ptr) .chip { grid-column: span 3; } .sb-area .chip.ptr { grid-column: span 4; } }
