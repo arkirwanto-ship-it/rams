@@ -88,6 +88,8 @@
     const muat = (p, q) => q.every(w => p.some(v => v === w || (w.length === 1 && v[0] === w))) && q.some(w => w.length > 1);
     return x.join(' ') === y.join(' ') || muat(x, y) || muat(y, x);
   }
+  /** V1.6.5: nama akun (lengkap) ↔ nama di line up, dengan kelonggaran ejaan: huruf kembar ("Syafiudin" = "Syafiuddin") dan inisial yang disambung ("Rbagas" = "M. R. Bagas"). Hanya untuk mengenali pemakai aplikasi; pencocokan kompetensi tetap memakai samaOrang. */
+  function samaAkun(akun, n) { const r = s => kata(s).map(x => x.replace(/(.)\1+/g, '$1')), x = r(akun), y = r(n), a = x.join(''), b = y.join(''); return samaOrang(akun, n) || samaOrang(x.join(' '), y.join(' ')) || (b.length >= 5 && a.slice(-b.length) === b); }
   const samaIsi = (a, b) => { const p = s => String(s || '').split(/\s*(?:[/;,+&]|\bdan\b)\s*/i).map(x => x.replace(/\(.*?\)/g, '')).filter(x => x.trim()), x = p(a), y = p(b); return x.length === y.length && x.every((n, i) => samaOrang(n, y[i])); };
 
   // ================================================================ pasangan line up ↔ area rencana
@@ -159,5 +161,5 @@
     return o.map(x => x.trimEnd()).join('\n');
   }
 
-  root.LuTeks = { BAGIAN, DEPAN, kelompok, tulis, baca, tanggal, orang, samaOrang, samaIsi, posArea, isiPos, isiArea, posNama, cek, milik, kmBaca };
+  root.LuTeks = { BAGIAN, DEPAN, kelompok, tulis, baca, tanggal, orang, samaOrang, samaAkun, samaIsi, posArea, isiPos, isiArea, posNama, cek, milik, kmBaca };
 })(typeof window !== 'undefined' ? window : globalThis);

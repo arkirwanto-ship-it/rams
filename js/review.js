@@ -174,7 +174,7 @@ const Review = (() => {
     const dTot = prev ? pct(rows.length, prev) : null, dMen = prevMenit ? pct(menit, prevMenit) : null;
     const foot = (d, goodUp, sub) => d == null ? '<span>' + sub + '</span>' : '<b class="' + ((d >= 0) === goodUp ? 'up-good' : 'up-bad') + '">' + (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '%</b><span>' + sub + '</span>';
     const kpi = (icn, color, lab, val, sp, spc, ft, id) => '<article class="card kpi2"' + (id ? ' id="' + id + '"' : '') + '><div class="top">' + tile(icn, color, 'solid', 'lg') + '<div style="min-width:0"><div class="lab">' + lab + '</div><div class="v">' + val + '</div></div></div>' + spark(sp, spc) + '<div class="foot">' + ft + '</div></article>';
-    if (!rows.length && !D.rows.length) { body.innerHTML = '<div class="card"><div class="empty">' + ic('dash') + '<h3>Belum ada data</h3><p class="b-md">Laporan dari Group Leader akan tampil di sini.</p></div></div>'; return; }
+    if (!rows.length && !D.rows.length) { body.innerHTML = '<div class="card"><div class="empty">' + ic('dash') + '<h3>Belum ada data</h3><p class="b-md">Laporan dari pengawas akan tampil di sini.</p></div></div>'; return; }
     setDeskSub('Pemeliharaan jalan tambang Km 0–78 · ' + fTgl(DF.dari) + ' – ' + fTgl(DF.sampai));
     { const ps0 = $('#pSub'); if (ps0) ps0.classList.add('desk-hide'); }
     // kategori
@@ -455,14 +455,17 @@ const Review = (() => {
   /** V1.4: baca tabel karyawan yang ditempel (tab dari Excel, atau ; / ,). Kolom NRP, NAMA, POSISI; kolom NO di depan diabaikan. */
   function parseTabelKaryawan(t) {
     const judul = s => String(s).toLowerCase().replace(/(^|[\s'.-])\S/g, m => m.toUpperCase());
-    let col = null;
+    let col = null; // hanya dipakai bila barisnya memang terbagi menjadi kolom
     return String(t || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
       const c = (l.indexOf('\t') >= 0 ? l.split('\t') : l.indexOf(';') >= 0 ? l.split(';') : l.split(/\s{2,}|,/)).map(x => x.trim().replace(/^'/, ''));
       const up = c.map(x => x.toUpperCase());
+      if (/^(NO\s+)?NRP\s+NAMA\s+POSISI$/i.test(l.replace(/\t/g, ' ').replace(/\s+/g, ' ')) && c.length < 3) return null;
       if (up.indexOf('NRP') >= 0) { col = { nrp: up.indexOf('NRP'), nama: up.indexOf('NAMA'), pos: up.indexOf('POSISI') }; return null; }
       if (col && col.nrp >= 0 && col.nama >= 0 && col.pos >= 0) return { nrp: c[col.nrp] || '', nama: judul(c[col.nama] || ''), posisi: c[col.pos] || '' };
       const d = c.length >= 4 && /^\d{1,4}$/.test(c[0]) ? c.slice(1) : c;
-      return d.length >= 3 ? { nrp: d[0], nama: judul(d[1]), posisi: d[2] } : null;
+      if (d.length >= 3) return { nrp: d[0], nama: judul(d[1]), posisi: d[2] };
+      const m = /^(?:\d{1,4}[.)]?\s+)?([A-Za-z0-9._-]{5,32})\s+(.+?)\s+((?:SH|UH|GL|MPS|SECTION HEAD|UNIT HEAD|GROUP LEADER|PENGAWAS)[\s_].*)$/i.exec(l); // V1.6.5: tab berubah menjadi satu spasi saat disalin dari chat
+      return m ? { nrp: m[1], nama: judul(m[2]), posisi: m[3].trim() } : null;
     }).filter(Boolean);
   }
   function pinSheet(username, pin, isNew) {
@@ -479,26 +482,28 @@ const Review = (() => {
     box.innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px" id="uTitle">Tambah pengguna</h2><form id="uF" class="filters" novalidate>' +
       '<label class="field"><span>Username</span><input class="in" name="username" placeholder="gl.rizky" autocapitalize="none" required></label>' +
       '<label class="field"><span>Nama lengkap</span><input class="in" name="nama" placeholder="Rizky Pratama" required></label>' +
-      '<label class="field"><span>Peran</span><select class="in" name="peran">' + ['Group Leader', 'Unit Head', 'Section Head', 'Admin'].map(p => opt(p, p)).join('') + '</select></label>' +
+      '<label class="field u-peran"><span>Peran</span><select class="in" name="peran">' + opt('', 'Pilih peran') + ['RTP', 'RM', 'PORT'].map(k => opt(PERAN_PENGAWAS[k], PERAN_PENGAWAS[k])).concat(['Group Leader', 'Unit Head', 'Section Head', 'Admin'].map(p => opt(p, p))).join('') + '</select></label>' +
       '<label class="field"><span>Zona / Shift</span><input class="in" name="zona" placeholder="Shift 1 · Km 0–40"></label>' +
       '<label class="field"><span>Email (opsional)</span><input class="in" type="email" name="email" placeholder="nama@perusahaan.co.id"></label>' +
-      '<fieldset class="u-sub"><legend>Sub section untuk input</legend>' + SUBK.map(k => '<label class="check"><input type="checkbox" name="sub" value="' + k[0] + '"> ' + k[1] + '</label>').join('') + '<span class="cap">Kosong = semua</span></fieldset>' +
+      '<fieldset class="u-sub"><legend>Sub section untuk input</legend>' + SUBK.map(k => '<label class="check"><input type="checkbox" name="sub" value="' + k[0] + '"> ' + k[1] + '</label>').join('') + '<span class="cap" id="uSubK">Kosong = semua</span></fieldset>' +
       '<label class="check"><input type="checkbox" name="aktif" checked> Aktif</label>' +
       '<label class="check" id="uDashW" title="Bisa diatur untuk setiap akun — peran tidak berubah"><input type="checkbox" name="dash"> Boleh membuka Dashboard &amp; Rekap</label>' +
       '<div class="row"><button class="btn btn-primary" id="uSave">Simpan pengguna</button><button type="button" class="btn btn-ghost hidden" id="uCancel">Batal</button></div></form><div id="uErr"></div></section>' +
       '<section class="card" id="uImp"><div class="row between wrap" style="gap:8px;margin-bottom:8px"><h2 class="t-md c-primary">' + ic('user', 's16') + ' Impor akun dari tabel karyawan</h2><span class="cap">Username & PIN awal = NRP</span></div>' +
-      '<p class="b-md muted" style="margin:0 0 10px">Salin baris dari Excel (kolom <b>NO, NRP, NAMA, POSISI</b> atau <b>NRP, NAMA, POSISI</b>) lalu tempel di sini. Posisi diawali <b>SH</b> → Section Head, <b>UH</b> → Unit Head, <b>GL</b> → Group Leader. Akhiran <b>_RTP</b>, <b>_RM</b>, atau <b>PORT</b> menentukan sub section. NRP yang sudah terdaftar dilewati.</p>' +
+      '<p class="b-md muted" style="margin:0 0 10px">Salin baris dari Excel (kolom <b>NO, NRP, NAMA, POSISI</b> atau <b>NRP, NAMA, POSISI</b>) lalu tempel di sini. Posisi <b>GL</b> dengan akhiran <b>_RTP</b>, <b>_RM</b>, atau <b>_PORT</b> menjadi Pengawas sub section itu, <b>MPS</b> menjadi Pengawas Hauling RTP, <b>UH</b> Unit Head, <b>SH</b> Section Head. PIN akun yang sudah ada tidak berubah.</p>' +
       '<textarea class="in" id="uImpT" rows="5" placeholder="1&#9;0123456&#9;NAMA KARYAWAN&#9;GL PRODUKSI" spellcheck="false"></textarea>' +
-      '<div class="row wrap" style="gap:12px;margin-top:10px"><label class="check"><input type="checkbox" id="uImpW"> Wajibkan ganti PIN saat pertama masuk</label><span style="flex:1"></span><button type="button" class="btn btn-sec" id="uImpP">' + ic('search', 's16') + ' Pratinjau</button></div>' +
+      '<div class="row wrap" style="gap:12px;margin-top:10px"><label class="check"><input type="checkbox" id="uImpW"> Wajibkan ganti PIN saat pertama masuk</label><label class="check"><input type="checkbox" id="uImpS" checked> Samakan peran akun yang sudah ada</label><span style="flex:1"></span><button type="button" class="btn btn-sec" id="uImpP">' + ic('search', 's16') + ' Pratinjau</button></div>' +
       '<div id="uImpR"></div></section>' +
       '<section class="card"><div class="row between" style="margin-bottom:12px"><h2 class="t-md c-primary">Daftar pengguna</h2><button class="btn btn-sm btn-ghost" id="uRef">' + ic('refresh', 's16') + ' Muat ulang</button></div><div id="uList"><div class="sk" style="height:160px"></div></div></section>';
     const f = $('#uF'); let mode = 'baru';
-    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : 'Group Leader'; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = u ? dashAkun(u) : dashBawaan(roleOf(f.peran.value)); $$('[name=sub]', f).forEach(c => { c.checked = !!(u && u.sub && u.sub.indexOf(c.value) >= 0); }); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
+    /** V1.6.5: sub section Pengawas melekat pada perannya; yang lain boleh dicentang sebagai tambahan. */
+    const subPeran = () => { const k = subPengawas(f.peran.value); $$('[name=sub]', f).forEach(c => { if (c.disabled && c.value !== k) c.checked = false; c.disabled = c.value === k; if (c.disabled) c.checked = true; }); $('#uSubK').textContent = k ? 'Sub section lain boleh dicentang sebagai tambahan. Menu tetap mengikuti peran.' : 'Kosong = semua'; };
+    const fill = u => { mode = u ? 'ubah' : 'baru'; f.username.value = u ? u.username : ''; f.username.readOnly = !!u; f.nama.value = u ? u.nama : ''; f.peran.value = u ? (u.peran === 'Peninjau' ? 'Section Head' : u.peran) : ''; f.zona.value = u ? u.zona : ''; f.email.value = u ? u.email : ''; f.aktif.checked = u ? u.aktif : true; f.dash.checked = u ? dashAkun(u) : dashBawaan(roleOf(f.peran.value)); $$('[name=sub]', f).forEach(c => { c.checked = !!(u && u.sub && u.sub.indexOf(c.value) >= 0); }); subPeran(); $('#uTitle').textContent = u ? 'Ubah pengguna ' + u.username : 'Tambah pengguna'; $('#uCancel').classList.toggle('hidden', !u); $('#uErr').innerHTML = ''; };
     // V1.4.3: izin Dashboard & Rekap untuk semua peran; ganti peran → centang mengikuti bawaan peran itu, lalu bisa diubah
-    f.peran.addEventListener('change', () => { f.dash.checked = dashBawaan(roleOf(f.peran.value)); });
+    f.peran.addEventListener('change', () => { f.dash.checked = dashBawaan(roleOf(f.peran.value)); subPeran(); });
     $('#uCancel').onclick = () => fill(null);
     f.onsubmit = async e => {
-      e.preventDefault();
+      e.preventDefault(); if (!f.peran.value) { $('#uErr').innerHTML = '<div class="ferr" style="margin-top:8px">Pilih peran.</div>'; f.peran.focus(); return; }
       const b = $('#uSave'); b.disabled = true;
       try {
         const r = await api('admin.users.save', { mode, username: f.username.value.trim().toLowerCase(), nama: f.nama.value.trim(), peran: f.peran.value, zona: f.zona.value.trim(), email: f.email.value.trim(), aktif: f.aktif.checked, dash: f.dash.checked, sub: $$('[name=sub]:checked', f).map(c => c.value) });
@@ -518,14 +523,14 @@ const Review = (() => {
       if (!impRows.length) { out.innerHTML = '<div class="ferr" style="margin-top:8px">Tidak ada baris yang terbaca. Tempel minimal kolom NRP, NAMA, POSISI.</div>'; return; }
       const bP = $('#uImpP'); bP.disabled = true;
       try {
-        const r = await api('admin.users.import', { rows: impRows, dry, wajibGanti: $('#uImpW').checked });
+        const r = await api('admin.users.import', { rows: impRows, dry, wajibGanti: $('#uImpW').checked, samakan: $('#uImpS').checked }), sama = $('#uImpS').checked;
         const n = st => r.rows.filter(x => x.status === st).length;
-        const pill = x => x.status === 'baru' ? '<span class="pill ' + (dry ? 'p-info">Akan dibuat' : 'p-ok">Dibuat') + '</span>' : x.status === 'ada' ? '<span class="pill p-lock">Sudah terdaftar</span>' : '<span class="pill p-err" title="' + esc(x.pesan) + '">' + esc(x.pesan) + '</span>';
+        const pill = x => x.status === 'baru' ? '<span class="pill ' + (dry ? 'p-info">Akan dibuat' : 'p-ok">Dibuat') + '</span>' : x.status === 'ubah' ? '<span class="pill ' + (sama ? dry ? 'p-info">Peran akan disamakan' : 'p-ok">Peran disamakan' : 'p-lock">Sudah ada, peran tetap') + '</span>' : x.status === 'ada' ? '<span class="pill p-lock">Sudah terdaftar</span>' : '<span class="pill p-err" title="' + esc(x.pesan) + '">' + esc(x.pesan) + '</span>';
         out.innerHTML = '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>NRP (username)</th><th>Nama</th><th>Posisi</th><th>Peran HARPA</th><th>Sub section</th><th>Status</th></tr></thead><tbody>' +
-          r.rows.map(x => '<tr><td class="idtag">' + esc(x.nrp) + '</td><td>' + esc(x.nama) + '</td><td class="cap">' + esc(x.posisi) + '</td><td>' + esc(x.peran || '—') + '</td><td>' + esc(subTeks(x.sub)) + '</td><td>' + pill(x) + '</td></tr>').join('') + '</tbody></table></div>' +
-          (dry ? '<p class="cap" style="margin:8px 0">Periksa NRP yang diawali 0 (mis. 0123456) — harus tetap tampil dengan 0 di atas. ' + n('ada') + ' sudah terdaftar · ' + n('gagal') + ' perlu diperbaiki.</p>' +
-            (n('baru') ? '<button type="button" class="btn btn-primary" id="uImpGo">' + ic('check', 's16') + ' Buat ' + n('baru') + ' akun</button>' : '')
-            : '<div class="banner ok" style="margin-top:10px">' + ic('check') + '<span><b>' + r.dibuat + ' akun dibuat.</b> Username & PIN awal = NRP' + ($('#uImpW').checked ? '; wajib ganti PIN saat pertama masuk.' : '. Pengguna boleh tetap memakai NRP atau mengganti PIN lewat menu Akun.') + '</span></div>');
+          r.rows.map(x => '<tr><td class="idtag">' + esc(x.nrp) + '</td><td>' + esc(x.nama) + '</td><td class="cap">' + esc(x.posisi) + '</td><td>' + esc((x.status === 'ada' || (x.status === 'ubah' && !sama) ? x.dari : x.peran) || '—') + (x.status === 'ubah' && sama ? '<span class="cap imp-ket">dulu ' + esc(x.dari) + '</span>' : x.catat && !/angka/.test(x.catat) ? '<span class="cap imp-ket">Di tabel: ' + esc(x.peran) + '. Tidak diubah lewat impor.</span>' : '') + (/angka/.test(x.catat || '') ? '<small class="imp-cat">' + ic('alert', 's16') + '<span>NRP ' + esc(x.catat.charAt(0).toLowerCase() + x.catat.slice(1)) + '</span></small>' : '') + '</td><td>' + esc(subTeks(x.sub)) + '</td><td>' + pill(x) + '</td></tr>').join('') + '</tbody></table></div>' +
+          (dry ? '<p class="cap" style="margin:8px 0">Periksa NRP yang diawali 0 (mis. 0123456) — harus tetap tampil dengan 0 di atas. ' + (n('ada') + n('ubah')) + ' sudah terdaftar · ' + n('gagal') + ' perlu diperbaiki.</p>' +
+            (n('baru') || (sama && n('ubah')) ? '<button type="button" class="btn btn-primary" id="uImpGo">' + ic('check', 's16') + ' ' + [n('baru') ? 'Buat ' + n('baru') + ' akun' : '', sama && n('ubah') ? 'samakan peran ' + n('ubah') + ' akun' : ''].filter(Boolean).join(', ').replace(/^s/, 'S') + '</button>' : '')
+            : '<div class="banner ok" style="margin-top:10px">' + ic('check') + '<span><b>' + r.dibuat + ' akun dibuat' + (r.diubah ? ', peran ' + r.diubah + ' akun disamakan' : '') + '.</b> Username & PIN awal = NRP' + ($('#uImpW').checked ? '; wajib ganti PIN saat pertama masuk.' : '. Pengguna boleh tetap memakai NRP atau mengganti PIN lewat menu Akun.') + '</span></div>');
         const go = $('#uImpGo'); if (go) go.onclick = () => impRun(false);
         if (!dry) { Cache.users = null; loadUsers(); r.rows.filter(x => x.status === 'baru').forEach(x => { App.boot.names[x.nrp] = x.nama; }); }
       } catch (ex) { out.innerHTML = '<div class="ferr" style="margin-top:8px">' + esc(ex.message) + '</div>'; }
@@ -696,7 +701,7 @@ const Review = (() => {
   }
   async function tSettings() {
     const S = App.boot.settings;
-    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu Group Leader mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang (laporan harian & input air).'], ['AMBANG_AIR', 'Ambang waspada air (% pagu)', 'Penggunaan air harian ≥ nilai ini ditandai WASPADA; di atas 100% = OVER PAGU.'], ['GRAVEL_MENIPIS', 'Batas stok gravel menipis (m³)', 'Sisa stock area × material di bawah nilai ini ditandai Menipis.'], ['GRAVEL_MUNDUR_HARI', 'Batas tanggal mundur input gravel (hari)', 'Transaksi gravel boleh diinput untuk tanggal sejauh ini ke belakang.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Historical Maintenance', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
+    const F = [['EDIT_JAM', 'Jendela edit laporan (jam)', 'Batas waktu pembuat laporan mengubah, membatalkan, atau menambah foto.'], ['MUNDUR_HARI', 'Batas tanggal mundur (hari)', 'Tanggal kerja paling lama ke belakang untuk laporan harian, input air, dan LPH yang diisi pengawas.'], ['AMBANG_AIR', 'Ambang waspada air (% pagu)', 'Penggunaan air harian ≥ nilai ini ditandai WASPADA; di atas 100% = OVER PAGU.'], ['GRAVEL_MENIPIS', 'Batas stok gravel menipis (m³)', 'Sisa stock area × material di bawah nilai ini ditandai Menipis.'], ['GRAVEL_MUNDUR_HARI', 'Batas tanggal mundur input gravel (hari)', 'Transaksi gravel boleh diinput untuk tanggal sejauh ini ke belakang.'], ['MAKS_FOTO', 'Maksimal foto per laporan', 'Jumlah foto lapangan per laporan.'], ['MAKS_FOTO_KB', 'Batas ukuran foto (KB)', 'Setelah dikompres di ponsel.'], ['MAKS_GAGAL_LOGIN', 'Batas gagal login', 'Akun dikunci setelah gagal berturut-turut.'], ['KUNCI_MENIT', 'Lama kunci akun (menit)', ''], ['SESI_JAM', 'Masa sesi (jam)', 'Berlaku untuk login berikutnya.'], ['RIWAYAT_N', 'Jumlah aktivitas di Historical Maintenance', ''], ['BATAS_EKSPOR', 'Batas baris per ekspor', ''], ['JENDELA_DATA_HARI', 'Jendela data cepat (hari)', 'Data lebih lama diambil dari arsip (lebih lambat).']];
     $('#aBody').innerHTML = '<section class="card"><h2 class="t-md c-primary" style="margin-bottom:12px">Pengaturan sistem</h2><form id="sF"><div class="filters">' +
       F.map(f => '<label class="field"><span>' + f[1] + '</span><input class="in num" type="number" min="0" name="' + f[0] + '" value="' + esc(S[f[0]]) + '">' + (f[2] ? '<span class="cap" style="font-weight:500">' + f[2] + '</span>' : '') + '</label>').join('') +
       '</div><div class="row" style="margin-top:16px"><button class="btn btn-primary">Simpan pengaturan</button></div></form></section>' +

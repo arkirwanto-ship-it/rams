@@ -5,7 +5,7 @@ const APP_NAMA = 'HARPA', APP_PANJANG = 'Hauling, Road &amp; Port Activity';
 
 const App = {
   boot: null,          // data boot (master, pengaturan, panduan, nama pengguna)
-  rc: null,            // kode peran: GL | REV | ADM
+  rc: null,            // kode peran: GL | UH | SH | ADM
   route: null,
   installPrompt: null,
   reviewLoaded: null
@@ -30,7 +30,7 @@ const NAV = {};
 [['GL', 'input mine lineup dop lph km bd air gravel panduan'], ['UH', 'input mine lineup dop lph aturan dash rekap km bd air gravel panduan'], ['SH', 'lineup dop lph aturan dash rekap km bd air gravel panduan'], ['ADM', 'lineup dop lph aturan dash rekap km bd air gravel admin panduan']].forEach(x => { NAV[x[0]] = x[1].split(' ').map(k => N_[k]); });
 /** V1.4.3: menu sesuai peran; Dashboard & Rekap tampil hanya bila akunnya diizinkan (CAN.ds). */
 function navList() {
-  const nav = (NAV[App.rc] || []).filter(n => (n[0] !== 'dash' && n[0] !== 'rekap') || CAN.ds(App.rc)).filter(n => n[0] !== 'lineup' || App.rc === 'ADM' || !App.boot || LineUpUI.siap()); // V1.6.4: Line Up muncul setelah servernya siap
+  const nav = (NAV[App.rc] || []).filter(n => bukaModul(n[0])).filter(n => (n[0] !== 'dash' && n[0] !== 'rekap') || CAN.ds(App.rc)).filter(n => n[0] !== 'lineup' || App.rc === 'ADM' || !App.boot || LineUpUI.siap()); // V1.6.4: Line Up muncul setelah servernya siap
   if (CAN.ds(App.rc) && !nav.some(n => n[0] === 'dash')) {
     const i = nav.findIndex(n => n[6] === 'RM');
     nav.splice(i < 0 ? nav.length : i, 0, ['dash', 'Dashboard', 'dash', '', false, 'blue', 'RM'], ['rekap', 'Rekap', 'table', '', false, 'purple', 'RM']);
@@ -86,14 +86,14 @@ function shell(name, inner) {
   return $('#page');
 }
 // V1.6.1: server yang belum lengkap diberitahukan, bukan sekadar menyembunyikan pilihan RTP/Port atau menu Kompetensi
-const siapKunci = b => JSON.stringify([b && b.siap, !!(b && b.sub), (b && b.sub && b.sub.izin) || []]);
+const siapKunci = b => JSON.stringify([b && b.siap, !!(b && b.sub), (b && b.sub && b.sub.izin) || [], (b && b.user && b.user.tutup) || []]);
 function siapBanner(name) {
   if (!App.bootSegar || !App.boot || (App.rc !== 'ADM' && ['input', 'mine', 'dop', 'lph', 'aturan'].indexOf(name) < 0)) return '';
   const z = App.boot.siap;
-  if (z && z.sub && z.atur) { // V1.6.2 – V1.6.4: hanya Admin, menu yang ada tetap bisa dipakai
-    if ((z.rtp && z.rm && z.lu) || App.rc !== 'ADM') return '';
-    const tua = z.rtp === undefined ? 'V1.6.1' : z.rm === undefined ? 'V1.6.2' : z.lu === undefined ? 'V1.6.3' : '';
-    return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (tua ? '<b>Server masih ' + tua + '.</b> Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.</span>' : '<b>' + (z.rm ? 'Line up dan area Patrol Zona' : z.rtp ? 'Profil risiko, line up, dan area Patrol Zona' : 'Data awal PKH RTP, profil risiko, dan line up') + ' belum disiapkan di server.</b> Data yang ada tidak berubah.</span><button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>') + '</div>';
+  if (z && z.sub && z.atur) { // V1.6.2 – V1.6.5: hanya Admin, menu yang ada tetap bisa dipakai
+    if ((z.rtp && z.rm && z.lu && z.pgw) || App.rc !== 'ADM') return '';
+    const tua = z.rtp === undefined ? 'V1.6.1' : z.rm === undefined ? 'V1.6.2' : z.lu === undefined ? 'V1.6.3' : z.pgw === undefined ? 'V1.6.4' : '';
+    return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (tua ? '<b>Server masih ' + tua + '.</b> Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.</span>' : '<b>' + (z.lu ? 'Batas laporan susulan 10 hari' : z.rm ? 'Line up, area Patrol Zona, dan batas laporan 10 hari' : z.rtp ? 'Profil risiko, line up, dan batas laporan 10 hari' : 'Data awal PKH RTP, profil risiko, dan line up') + ' belum disiapkan di server.</b> Data yang ada tidak berubah.</span><button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>') + '</div>';
   }
   const apa = !z || !z.sub ? 'RTP, Port, serta Kompetensi & Peraturan' : 'Kompetensi & Peraturan', adm = App.rc === 'ADM';
   return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (!z ? '<b>Server masih versi lama.</b> ' + esc(apa) + ' belum bisa dipakai. ' + (adm ? 'Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.' : 'Beri tahu Admin.') : '<b>' + esc(apa) + ' belum disiapkan di server.</b> ' + (adm ? 'Data yang ada tidak berubah.' : 'Admin perlu membuka aplikasi dan menekan Siapkan sekarang.')) + '</span>' + (z && adm ? '<button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>' : '') + '</div>';
@@ -167,6 +167,7 @@ const BdAktif = {
   refresh(force) {
     if (!force && this.p) return this.p;
     if (!force && Date.now() - this.t < 60000) return Promise.resolve(this.rows());
+    if (!bacaModul('bd')) { this.t = Date.now(); this.set([]); return Promise.resolve([]); } // V1.6.5
     this.p = api('bd.aktif', {}).then(d => { this.t = Date.now(); this.set(d.rows); return d.rows; }).catch(() => this.rows()).finally(() => { this.p = null; });
     return this.p;
   }
@@ -188,7 +189,7 @@ const Alerts = {
       this.t = Date.now();
       await BdAktif.refresh(force);
     }
-    this.masih = BdAktif.masih();
+    this.masih = bukaModul('bd') ? BdAktif.masih() : [];
     this.render();
   },
   async render() {
@@ -208,9 +209,9 @@ async function bellSheet() {
       : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Semua laporan terkirim</b></span></div>') +
     (la.length ? it(tile('drop', laErr ? 'red' : 'blue', 'soft', 'md'), 'Penggunaan air: ' + (laErr ? laErr + ' gagal kirim' : '') + (laErr && la.length - laErr ? ' · ' : '') + (la.length - laErr ? (la.length - laErr) + ' menunggu kirim' : ''), 'Ketuk untuk melihat antrean air', 'data-b="airq"') : '') +
     (lg.length ? it(tile('gravel', lgErr ? 'red' : 'orange', 'soft', 'md'), 'Gravel: ' + (lgErr ? lgErr + ' gagal kirim' : '') + (lgErr && lg.length - lgErr ? ' · ' : '') + (lg.length - lgErr ? (lg.length - lgErr) + ' menunggu kirim' : ''), 'Ketuk untuk melihat antrean gravel', 'data-b="grvq"') : '') + '</div>' +
-    '<p class="sr-group">Unit masih breakdown / servis · aktual saat ini</p><div class="ilist">' +
+    (!bukaModul('bd') ? '' : '<p class="sr-group">Unit masih breakdown / servis · aktual saat ini</p><div class="ilist">' +
     (Alerts.masih.length ? Alerts.masih.map(m => it(tile('wrench', isServis(m.last) ? 'blue' : 'red', 'soft', 'md'), esc(m.unit) + ' <span class="m" style="font-weight:500">' + esc(tipeUnit(m.unit)) + '</span>', esc(m.last[BD.komp] || 'Komponen belum diisi') + ' · sejak ' + (m.last[BD.a] ? fJamTgl(m.last[BD.a]) : fTgl(m.last[BD.tmul] || m.last[BD.tgl])) + ' · ' + fMenit(m.menit), 'data-unit="' + esc(m.unit) + '"')).join('')
-      : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD atau diservis</b></span></div>') + '</div>';
+      : '<div class="it" style="cursor:default">' + tile('check', 'green', 'soft', 'md') + '<span class="tx"><b>Tidak ada unit yang masih BD atau diservis</b></span></div>') + '</div>');
   const el = openSheet(html, { label: 'Notifikasi' });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-b],[data-unit]'); if (!b) return;
@@ -237,8 +238,8 @@ function openSearch(q0) {
     const menu = navList().filter(n => normQ(n[1]).indexOf(nq) >= 0).map(n => ({ html: tile(n[2], n[5], 'soft', 'md') + '<span class="tx"><b>' + esc(n[1]) + '</b><br><span class="m">Buka menu</span></span>', go: () => go(n[0]) }));
     if (menu.length) groups.push(['Menu', menu]);
     const m = /^(?:km\s*)?(\d{1,2})(?:\s*\+\s*(\d{1,3}))?$/i.exec(q);
-    if (m && +m[1] <= 78) { const km = +m[1]; groups.push(['Lokasi', [{ html: tile('pin', 'blue', 'soft', 'md') + '<span class="tx"><b>Historical Maintenance Km ' + km + '</b><br><span class="m">' + setNum('RIWAYAT_N', 15) + ' aktivitas terbaru yang melewati Km ' + km + '</span></span>', go: () => go('km', { km }) }]]); }
-    const units = M('UNIT', true).filter(u => normQ(u.k).indexOf(nq) >= 0 || normQ(u.l).indexOf(nq) >= 0).slice(0, 6).map(u => ({ html: tile('truck', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(u.l) + '</b> <span class="m">' + esc(u.g) + '</span><br><span class="m">Lihat riwayat breakdown unit ini</span></span>', go: () => { BdView.unit = u.k; BdView.tipe = ''; BdView.st = ''; go('bd'); } }));
+    if (m && +m[1] <= 78 && bukaModul('km')) { const km = +m[1]; groups.push(['Lokasi', [{ html: tile('pin', 'blue', 'soft', 'md') + '<span class="tx"><b>Historical Maintenance Km ' + km + '</b><br><span class="m">' + setNum('RIWAYAT_N', 15) + ' aktivitas terbaru yang melewati Km ' + km + '</span></span>', go: () => go('km', { km }) }]]); }
+    const units = (bukaModul('bd') ? M('UNIT', true) : []).filter(u => normQ(u.k).indexOf(nq) >= 0 || normQ(u.l).indexOf(nq) >= 0).slice(0, 6).map(u => ({ html: tile('truck', 'red', 'soft', 'md') + '<span class="tx"><b>' + esc(u.l) + '</b> <span class="m">' + esc(u.g) + '</span><br><span class="m">Lihat riwayat breakdown unit ini</span></span>', go: () => { BdView.unit = u.k; BdView.tipe = ''; BdView.st = ''; go('bd'); } }));
     if (units.length) groups.push(['Unit', units]);
     const rows = (CAN.ds(App.rc) && window.Review && Review.rows().length) ? Review.rows() : mineGet().rows;
     const hits = rows.filter(r => normQ(r[DS.id] + ' ' + r[DS.unit] + ' ' + r[DS.kat] + ' ' + r[DS.ket] + ' ' + nameOf(r[DS.gl]) + ' ' + lokasiLap(r) + ' ' + kjNames(r[DS.kj])).indexOf(nq) >= 0)
@@ -269,7 +270,7 @@ async function router() {
   const nav = navList().map(n => n[0]);
   let r = name; const awal = CAN.input(App.rc) || nav.indexOf('dash') < 0 ? nav.find(x => x !== 'lineup') : 'dash'; // V1.6: menu umum kini di urutan pertama, halaman pembuka SH/Admin tetap Dashboard
   if (r === 'input' && params.edit && App.rc === 'ADM') { /* admin boleh membuka form untuk koreksi */ }
-  else if (nav.indexOf(r) < 0) { r = awal; history.replaceState(null, '', '#/' + r); }
+  else if (nav.indexOf(r) < 0) { if (!bukaModul(r)) toast((TITLES[r] || 'Menu ini') + ' tidak dibuka untuk peran ' + App.boot.user.peran + '.', 'warn', 5000); r = awal; history.replaceState(null, '', '#/' + r); }
   App.route = r;
   window.scrollTo(0, 0);
   if (['dash', 'rekap', 'admin'].indexOf(r) >= 0 || (r === 'km' && CAN.ds(App.rc))) await loadReview();
@@ -315,10 +316,11 @@ async function refreshBoot() {
   if (CAN.ds(rcGuess)) { await loadReview(); dsMeta = await Review.dsMeta(); }
   try {
     const b = await api('boot', { ds: dsMeta });
-    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur && b.siap.rtp && b.siap.rm && b.siap.lu)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
+    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur && b.siap.rtp && b.siap.rm && b.siap.lu && b.siap.pgw)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
     const mine = b.mine; delete b.mine;
     const ds = b.ds; delete b.ds;
-    App.boot = b; App.rc = b.user.rc;
+    App.boot = b; App.rc = b.user.rc; const kini = Session.raw(); // V1.6.5: peran yang diganti Admin langsung tampil, tanpa masuk ulang
+    if (kini && kini.user.username === b.user.username && (kini.user.peran !== b.user.peran || kini.user.nama !== b.user.nama)) { Object.assign(kini.user, { peran: b.user.peran, nama: b.user.nama }); Session.set(kini); }
     LS.set('boot:' + s.user.username, b);
     if (b.settings && b.settings.SESI_JAM) LS.set('sesiJam', b.settings.SESI_JAM);
     SubUI.boot(b.sub); // V1.6
@@ -476,6 +478,8 @@ function userMenu() {
 }
 
 // ================================================================ antrean kirim (offline-first)
+/** V1.6.5: laporan susulan untuk LPH yang sudah dikirim. Dokumennya dibekukan, jadi pembuatnya perlu tahu bahwa isinya belum ikut berubah. */
+function lphSudah(r, it) { if (r && r.lph) setTimeout(() => toast('LPH ' + fTgl(it.payload.tanggal) + ' ' + it.payload.shift + ' sudah dikirim, jadi laporan ini belum masuk ke dokumennya. Minta Unit Head membuka kembali LPH-nya.', 'warn', 12000), 2600); }
 const Outbox = {
   busy: false, timer: null, lastOk: 0,
   async list() { return (await IDB.get('outbox')) || []; },
@@ -494,7 +498,7 @@ const Outbox = {
         if (it.status === 'error' || (it.user && it.user !== ss.user.username)) continue; // milik pengguna lain: dikirim saat ia masuk
         try {
           if (!it.id && (it.type === 'sub' || it.type === 'subupd')) { // V1.6: laporan RTP / Port
-            const r = await api(it.type === 'sub' ? 'sub.lap.save' : 'sub.lap.update', it.payload, { timeout: 45000 }); it.id = r.id; SubUI.mineUpsert(r.row); await this.patch(it);
+            const r = await api(it.type === 'sub' ? 'sub.lap.save' : 'sub.lap.update', it.payload, { timeout: 45000 }); it.id = r.id; SubUI.mineUpsert(r.row); await this.patch(it); lphSudah(r, it);
             toast((it.type === 'sub' ? 'Laporan ' : 'Perubahan ') + r.id + ' tersimpan.' + (it.photos.length ? ' Mengunggah foto...' : ''));
           }
           if (!it.id && it.type === 'lph') { it.id = (await api('lph.save', it.payload, { timeout: 45000 })).id; await this.patch(it); } // V1.5: hasil LPH yang diisi saat offline
@@ -504,7 +508,7 @@ const Outbox = {
             mineUpsert(r.row);
             if (window.Review) Review.dsUpsert(r.row);
             BdView.cache = {}; _kmCacheClear(); Alerts.t = 0; BdAktif.t = 0;
-            await this.patch(it);
+            await this.patch(it); lphSudah(r, it);
             toast((it.type === 'update' ? 'Perubahan ' : 'Laporan ') + r.id + ' tersimpan.' + (it.photos.length ? ' Mengunggah foto...' : ''));
           }
           for (const p of it.photos) {

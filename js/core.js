@@ -315,13 +315,20 @@ async function fotoCached(idFoto) {
 
 
 // ---------------------------------------------------------------- peran (V1.0 build 2)
-// GL Group Leader · UH Unit Head · SH Section Head (dulu Peninjau) · ADM Admin
+// GL Pengawas (dulu Group Leader; tiga peran per sub section sejak V1.6.5) · UH Unit Head · SH Section Head (dulu Peninjau) · ADM Admin
 const LAP_BD = 'Laporan BD'; // laporan breakdown tanpa aktivitas maintenance (sama dengan backend Config.gs)
 const CAN = {
   input: rc => rc === 'GL' || rc === 'UH',
   // V1.4.3: Dashboard & Rekap mengikuti izin akun dari server (boot.user.dash); backend lama → bawaan peran + 'DASH'
   ds: rc => { const u = typeof App !== 'undefined' && App.boot && App.boot.user; return u && typeof u.dash === 'boolean' ? u.dash : dashBawaan(rc) || aksesDash(); }
 };
+/** V1.6.5: modul yang ditutup untuk peran akun ini (boot.user.tutup dari server: km, bd, air, gravel). Server tetap menolak datanya; ini hanya menyembunyikan jalannya. */
+function modulTutup() { const u = typeof App !== 'undefined' && App.boot && App.boot.user; return (u && u.tutup) || []; }
+const bukaModul = k => modulTutup().indexOf(k) < 0;
+/** Datanya boleh diminta walau menunya tidak tampil: izin Dashboard atau tambahan sub section Road Maintenance dari Admin (sama dengan modulDijaga_ di server). */
+const bacaModul = k => bukaModul(k) || CAN.ds(App.rc) || ((App.boot.user.sub || []).indexOf('RM') >= 0);
+const PERAN_PENGAWAS = { RTP: 'Pengawas Hauling RTP', RM: 'Pengawas Road Maintenance', PORT: 'Pengawas Port' };
+const subPengawas = peran => Object.keys(PERAN_PENGAWAS).find(k => PERAN_PENGAWAS[k] === peran) || '';
 function dashBawaan(rc) { return rc === 'UH' || rc === 'SH' || rc === 'ADM'; }
 function aksesDash() { return typeof App !== 'undefined' && !!App.boot && !!App.boot.user && (App.boot.user.akses || []).indexOf('DASH') >= 0; }
 function isLapBd(r) { return r && r[DS.kat] === LAP_BD; }

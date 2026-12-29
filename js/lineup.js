@@ -19,7 +19,7 @@ window.LineUpUI = (() => {
   /** Baris line up milik pemakai aplikasi. Nama yang juga cocok dengan akun lain tidak ditebak. */
   function saya(tgl, shift) {
     const lu = hari(tgl); if (!lu) return []; const u = Session.get().user, N = (App.boot && App.boot.names) || {}, lain = Object.keys(N).filter(k => k !== u.username).map(k => N[k]);
-    return T.milik(efektif(lu), u.nama, shift ? nS(shift) : 0).filter(r => !lain.some(n => T.samaOrang(n, r.o)));
+    const s = shift ? nS(shift) : 0; return efektif(lu).filter(r => r.o && (!s || !r.s || r.s === s) && T.samaAkun(u.nama, r.o) && !lain.some(n => T.samaAkun(n, r.o)));
   }
   function areaSaya(tgl, shift, daftar) {
     const L = saya(tgl, shift).filter(r => r.b === 'RTP'), lu = hari(tgl), p = L.find(r => r.j === 'PATROL'), a = L.find(r => r.j === 'AREA');
@@ -95,7 +95,7 @@ window.LineUpUI = (() => {
     setDeskSub('Susunan pengawas dan tugas per shift'); pasangBilah(p, S, ganti); pasang(p);
   }
   /** Sama dengan saya(), untuk line up yang sedang dibuka (draf belum masuk hari()). */
-  function sayaRows(lu) { const u = Session.get().user, N = (App.boot && App.boot.names) || {}, lain = Object.keys(N).filter(k => k !== u.username).map(k => N[k]); return lu.rows.filter(r => r.o && T.samaOrang(r.o, u.nama) && !lain.some(n => T.samaOrang(n, r.o))); }
+  function sayaRows(lu) { const u = Session.get().user, N = (App.boot && App.boot.names) || {}, lain = Object.keys(N).filter(k => k !== u.username).map(k => N[k]); return lu.rows.filter(r => r.o && T.samaAkun(u.nama, r.o) && !lain.some(n => T.samaAkun(n, r.o))); }
 
   function pasang(p) {
     p.onchange = e => { if (e.target.id === 'luPkh') S.isiPkh = e.target.checked; };
@@ -172,5 +172,7 @@ window.LineUpUI = (() => {
   /** Pita di layar rencana bila namanya berbeda dari line up. */
   const pita = (tgl, beda, attr) => '<div class="banner info dp-rutin lu-pita">' + ic('users') + '<span><b>Berbeda dari line up ' + fTgl(tgl) + '.</b> ' + esc(beda.slice(0, 3).map(b => b.apa + ': ' + b.ke).join('; ')) + (beda.length > 3 ? '; dan ' + (beda.length - 3) + ' lainnya' : '') + '.</span><button class="btn btn-sm btn-sec" ' + attr + '>Isi dari line up</button></div>';
 
-  return { page, hari, saya, areaSaya, kalimatSaya, efektif, pita, siap, _S: S };
+  /** Line up tanggal lama yang ikut terbaca bersama rencananya (laporan susulan). */
+  const ingat = (tgl, lu) => { if (lu && !(S.baru[tgl] && S.baru[tgl].rev >= lu.rev)) S.baru[tgl] = { rm: lu.rm, rows: lu.rows, rev: lu.rev }; };
+  return { page, hari, saya, ingat, areaSaya, kalimatSaya, efektif, pita, siap, _S: S };
 })();

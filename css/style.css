@@ -1346,3 +1346,10 @@ table.lu { width: 100%; border-collapse: collapse; table-layout: fixed; } .lu th
 @media (min-width: 1100px) { .lu-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; } }
 .sb-area:has(.ptr) { grid-template-columns: repeat(6, minmax(0, 1fr)); } .sb-area:has(.ptr) .chip { grid-column: span 3; } .sb-area .chip.ptr { grid-column: span 2; padding-left: 10px; padding-right: 6px; } .sb-area .chip.ptr b { font-size: 14px; line-height: 18px; }
 @media (min-width: 720px) { .sb-area:has(.ptr) { grid-template-columns: repeat(12, minmax(0, 1fr)); } .sb-area:has(.ptr) .chip { grid-column: span 3; } .sb-area .chip.ptr { grid-column: span 4; } }
+
+/* V1.6.5: laporan susulan & impor akun */
+.dp-muat { align-items: center; } .dp-muat .btn { margin-left: auto; flex: none; }
+#dpWrap .banner + .card { margin-top: 12px; }
+.imp-cat { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; max-width: 340px; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; color: #7A4A00; } .imp-cat svg { flex: none; }
+.imp-ket { display: block; max-width: 260px; white-space: normal; line-height: 1.35; }
+@media (min-width: 900px) { .u-peran { grid-column: span 2; } }

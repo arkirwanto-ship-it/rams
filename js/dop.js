@@ -331,7 +331,7 @@ window.DopUI = (() => {
     }
   }
   function perbaruiBoot(r) {
-    const b = App.boot && App.boot.dop; if (!b) return;
+    delete HL[r.tanggal + '|' + r.shift]; const b = App.boot && App.boot.dop; if (!b) return;
     b.rows = b.rows.filter(x => !(x.tgl === r.tanggal && x.shift === r.shift)); if (r.tanggal >= todayWIB(-1) && r.tanggal <= todayWIB(1)) b.rows = b.rows.concat(r.rows);
     LS.set('boot:' + Session.get().user.username, App.boot);
   }
@@ -432,7 +432,7 @@ window.DopUI = (() => {
     let status = j.manual ? j.status : '';
     const kosongAir = j.air.filter(a => a.vol == null), luar = D.luar;
     const el = openSheet('<h2 class="h-sm">' + esc(j.kerja) + '</h2><p class="cap" style="margin:2px 0 12px">' + esc(j.jenis === 'WTF' ? j.unit.map(w => 'WTF ' + wfAngka(w)).join(', ') : [j.unit.join(', '), lokTeks(j)].filter(Boolean).join(' · ')) + '</p><form class="stack">' +
-      (wtf ? '<div class="stack sm"><p class="l-md" style="margin:0">' + airJudul(j) + '</p>' + (kosongAir.length ? (App.rc === 'ADM' ? '<div class="banner info">' + ic('drop') + '<span>Flow meter diisi Group Leader atau Unit Head.</span></div>' : kosongAir.map((a, i) => '<div class="sub" data-air="' + i + '"><b>' + esc(a.wf) + '</b><div class="grid2 tight"><label class="field sm"><span>' + (a.prev ? 'HM awal · otomatis' : 'HM awal') + '</span><input class="in num" name="a' + i + '" inputmode="decimal" autocomplete="off" value="' + (a.prev ? a.prev.hm : '') + '"></label><label class="field sm"><span>Flow meter (HM akhir)</span><input class="in num" name="b' + i + '" inputmode="decimal" autocomplete="off" placeholder="' + (a.prev ? a.prev.hm : '0') + '"></label></div><small class="cap num" data-v>' + (a.prev ? 'HM akhir ' + fTgl(a.prev.tgl) + ': ' + fNum(a.prev.hm, 2) : 'Belum ada HM sebelumnya') + '</small></div>').join('') + '<p class="cap" style="margin:0">Angka ini langsung masuk ke Penggunaan Air tanggal <b>' + fTgl(j.airTgl || j.tgl) + '</b>, bukan tanggal LPH ini.</p>') : '<div class="banner info">' + ic('check') + '<span>Semua flow meter sudah terisi. Ubah angkanya lewat Historical Air.</span></div>') + '</div>' : '') +
+      (wtf ? '<div class="stack sm"><p class="l-md" style="margin:0">' + airJudul(j) + '</p>' + (kosongAir.length ? (App.rc === 'ADM' ? '<div class="banner info">' + ic('drop') + '<span>Flow meter diisi Pengawas atau Unit Head.</span></div>' : kosongAir.map((a, i) => '<div class="sub" data-air="' + i + '"><b>' + esc(a.wf) + '</b><div class="grid2 tight"><label class="field sm"><span>' + (a.prev ? 'HM awal · otomatis' : 'HM awal') + '</span><input class="in num" name="a' + i + '" inputmode="decimal" autocomplete="off" value="' + (a.prev ? a.prev.hm : '') + '"></label><label class="field sm"><span>Flow meter (HM akhir)</span><input class="in num" name="b' + i + '" inputmode="decimal" autocomplete="off" placeholder="' + (a.prev ? a.prev.hm : '0') + '"></label></div><small class="cap num" data-v>' + (a.prev ? 'HM akhir ' + fTgl(a.prev.tgl) + ': ' + fNum(a.prev.hm, 2) : 'Belum ada HM sebelumnya') + '</small></div>').join('') + '<p class="cap" style="margin:0">Angka ini langsung masuk ke Penggunaan Air tanggal <b>' + fTgl(j.airTgl || j.tgl) + '</b>, bukan tanggal LPH ini.</p>') : '<div class="banner info">' + ic('check') + '<span>Semua flow meter sudah terisi. Ubah angkanya lewat Historical Air.</span></div>') + '</div>' : '') +
       '<div class="field"><span>Status</span><div class="lp-st" role="radiogroup" aria-label="Status pekerjaan">' + [['', 'Otomatis: ' + (j.oto.s === 'BELUM' && (wtf || rutin(j)) ? (wtf ? 'belum diisi' : 'belum dipastikan') : ST[j.oto.s][0].toLowerCase())], ['OK', ST.OK[0]], ['SBG', ST.SBG[0]], ['TDK', ST.TDK[0]]].map(x => '<button type="button" role="radio" class="chip" data-st="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
       '<label class="field" data-iss><span>Penyebab <b class="req">*</b></span><select class="in" name="issue"><option value="">Pilih penyebab</option>' + ISSUE().map(i => '<option' + (i === (j.issue || (j.bdl && j.bdl.length ? 'Delay BD' : '')) ? ' selected' : '') + '>' + esc(i) + '</option>').join('') + '</select></label>' +
       '<label class="field"><span>Catatan</span><textarea class="in" name="catatan" rows="3" maxlength="500" placeholder="' + (wtf ? 'Kondisi papan, meter, atau pompa' : 'Kondisi lapangan, tindak lanjut') + '">' + esc(j.catLph) + '</textarea></label>' +
@@ -499,18 +499,35 @@ window.DopUI = (() => {
     if (!(Form.F.refDop === j.id && Form.dirty)) { Form.F = Form.blank(); isiForm(Form.F, j); Form.errs = {}; Form.persist(); }
     LS.set('inTab', 'LAP'); go('input');
   }
+  /** V1.6.5: boot hanya memuat rencana kemarin sampai besok. Tanggal lain dimuat saat dipilih di form, supaya laporan susulan tetap tertaut ke pekerjaannya. → { st: ADA | MUAT | GAGAL, rows, kunci: { no area: nama } } */
+  const HL = {}, diBoot = (tgl, a) => { const t = (App.boot && App.boot.today) || todayWIB(); return tgl >= tglPlus(t, a) && tgl <= tglPlus(t, 1); };
+  const lphBeku = apa => '<div class="banner warn">' + ic('lock') + '<span><b>' + esc(apa) + ' sudah dikirim.</b> Laporan susulan tetap tersimpan, tetapi dokumennya baru berubah setelah Unit Head membuka kembali LPH-nya.</span></div>';
+  function gambarRencana() { const w = $('#dpWrap'), F = Form.F; if (w && F && App.route === 'input' && !F.editId) w.innerHTML = pilihRencana(F); }
+  function hariRencana(tgl, shift) {
+    if (!tgl || diBoot(tgl, -1)) return { st: 'ADA', rows: ((App.boot && App.boot.dop && App.boot.dop.rows) || []).filter(r => r.tgl === tgl && r.shift === shift) };
+    const k = tgl + '|' + shift; if (HL[k] && !(HL[k].st === 'ADA' && Date.now() - HL[k].t > 300000)) return HL[k];
+    if (!App.boot || !App.boot.dop) return { st: 'ADA', rows: [] };
+    const lama = HL[k]; HL[k] = { st: 'MUAT', rows: [] };
+    ambil('dop.get', tgl, shift).then(d => { HL[k] = { st: 'ADA', rows: d.rows, kunci: d.kunci, t: Date.now() }; }, () => { HL[k] = lama || { st: 'GAGAL', rows: [] }; }).then(gambarRencana);
+    return HL[k];
+  }
   /** Kartu pilihan rencana di atas form Laporan Harian. */
   function pilihRencana(F) {
     if (F.editId || F.jenis === 'BD') return '';
     if (F.refDop) return '<div class="banner info dp-ref">' + ic('calendar') + '<span>Dari rencana: <b>' + esc(F.refNama || F.refDop) + '</b></span><button type="button" class="btn btn-sm btn-sec" data-rlepas>Lepas</button></div>';
-    const rows = ((App.boot && App.boot.dop && App.boot.dop.rows) || []).filter(r => r.tgl === F.tanggal && r.shift === F.shift && r.jenis === 'KERJA'); if (!rows.length) return '';
+    const H = hariRencana(F.tanggal, F.shift);
+    if (H.st === 'MUAT') return '<div class="banner info dp-muat">' + ic('refresh', 'spin') + '<span>Memuat rencana ' + fTgl(F.tanggal) + '…</span></div>';
+    if (H.st === 'GAGAL') return '<div class="banner warn dp-muat">' + ic('wifioff') + '<span><b>Rencana ' + fTgl(F.tanggal) + ' belum termuat.</b> Tanpa itu laporan tidak tertaut ke pekerjaannya.</span><button type="button" class="btn btn-sm btn-sec" data-rmuat>Muat lagi</button></div>';
+    const beku = Object.keys(H.kunci || {}).map(k => H.kunci[k]), tandaBeku = beku.length ? lphBeku('LPH ' + beku.join(', ')) : '';
+    const rows = H.rows.filter(r => r.jenis === 'KERJA'); if (!rows.length) return tandaBeku;
     const sudah = {}; mineGet().rows.forEach(r => { if (r[DS.ref] && r[DS.st] === 'Aktif') sudah[r[DS.ref]] = 1; });
-    return '<section class="card dp-pilih"><div class="card-h"><h2 class="t-md">Rencana ' + (F.tanggal === todayWIB() ? 'hari ini' : fTgl(F.tanggal)) + '</h2><span class="cap">Pilih agar form terisi sendiri</span></div><div class="dp-pil">' + rows.map(r => '<button type="button" data-rpilih="' + r.id + '"' + (sudah[r.id] ? ' class="ok"' : '') + '><b>' + (sudah[r.id] ? ic('check', 's16') : '') + esc(r.unit.join(', ') || r.kerja) + '</b><span>' + esc(r.unit.length ? r.kerja : r.area) + '</span><span class="num">' + esc(lokTeks(r)) + '</span></button>').join('') + '</div></section>';
+    return tandaBeku + '<section class="card dp-pilih"><div class="card-h"><h2 class="t-md">Rencana ' + (F.tanggal === todayWIB() ? 'hari ini' : fTgl(F.tanggal)) + '</h2><span class="cap">Pilih agar form terisi sendiri</span></div><div class="dp-pil">' + rows.map(r => '<button type="button" data-rpilih="' + r.id + '"' + (sudah[r.id] ? ' class="ok"' : '') + '><b>' + (sudah[r.id] ? ic('check', 's16') : '') + esc(r.unit.join(', ') || r.kerja) + '</b><span>' + esc(r.unit.length ? r.kerja : r.area) + '</span><span class="num">' + esc(lokTeks(r)) + '</span></button>').join('') + '</div></section>';
   }
   function pasangRencana(page, F) {
     page.addEventListener('click', e => {
       const p = e.target.closest('[data-rpilih]'), l = e.target.closest('[data-rlepas]');
-      if (p) { const j = App.boot.dop.rows.find(r => r.id === p.dataset.rpilih), simpan = { photos: F.photos, keterangan: F.keterangan }; isiForm(F, j); Object.assign(F, simpan); Form.errs = {}; Form.persist(); viewInput({}); }
+      if (e.target.closest('[data-rmuat]')) { delete HL[F.tanggal + '|' + F.shift]; gambarRencana(); }
+      if (p) { const j = hariRencana(F.tanggal, F.shift).rows.find(r => r.id === p.dataset.rpilih), simpan = { photos: F.photos, keterangan: F.keterangan }; isiForm(F, j); Object.assign(F, simpan); Form.errs = {}; Form.persist(); viewInput({}); }
       if (l) { F.refDop = ''; F.refNama = ''; Form.persist(); viewInput({}); }
     });
   }
@@ -577,5 +594,5 @@ window.DopUI = (() => {
     const im = await new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = url; }), s = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
     c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { url: c.toDataURL('image/jpeg', .72), w: c.width, h: c.height };
   }
-  return { plan, lph, buka, dariLineup, segarkan: () => { if (App.route === 'lph') muatLph(true); }, pilihRencana, pasangRencana, _P: P, _L: L, alat: { bilah, pasangBilah, kosong, salin, kecilkan, loadDok, Kas, daftarPgw, tulisPgw } }; // alat: dipakai js/sub.js (V1.6)
+  return { plan, lph, buka, dariLineup, segarkan: () => { if (App.route === 'lph') muatLph(true); }, pilihRencana, pasangRencana, _P: P, _L: L, alat: { diBoot, lphBeku, ambil, bilah, pasangBilah, kosong, salin, kecilkan, loadDok, Kas, daftarPgw, tulisPgw } }; // alat: dipakai js/sub.js (V1.6)
 })();

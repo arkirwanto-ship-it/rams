@@ -4,7 +4,7 @@
    SubUI.plan() / lph() / mine() = rencana, LPH, dan daftar laporan sub section itu
    Road Maintenance tetap memakai layar lama (viewInput, DopUI, viewMine); modul ini tidak menyentuh datanya. */
 window.SubUI = (() => {
-  const { bilah: bilahTgl, pasangBilah, kosong, salin, kecilkan, loadDok, Kas, daftarPgw } = DopUI.alat;
+  const { diBoot, lphBeku, bilah: bilahTgl, pasangBilah, kosong, salin, kecilkan, loadDok, Kas, daftarPgw } = DopUI.alat;
   const SUB = { RTP: { n: 'Produksi Hauling RTP', a: 'RTP', b: 'ROM to Port', ik: 'truck' }, RM: { n: 'Road Maintenance', a: 'Road', b: 'Maintenance', ik: 'route' }, PORT: { n: 'Port Management', a: 'Port', b: 'Management', ik: 'ship' } };
   const ST = { OK: ['Terlaksana', 'p-ok', 'check'], SBG: ['Sebagian', 'p-warn', 'clock'], TDK: ['Tidak terlaksana', 'p-err', 'x'], BELUM: ['Belum ada laporan', 'p-lock', 'clock'] };
   const ST_SU = { OK: 'Selesai', SBG: 'Masih proses', TDK: 'Belum ditindak' }; // Speak Up: status tindak lanjut
@@ -71,7 +71,19 @@ window.SubUI = (() => {
   const terisi = i => !!(i.st || i.cat || i.ton || i.rit || i.jml || i.tmu || i.mulai);
   function persist(sub) { clearTimeout(tKirim[sub]); tKirim[sub] = setTimeout(() => { if (Session.get() && FS[sub]) IDB.set(drafK(sub), { F: FS[sub], t: Date.now() }); }, 300); }
   async function hapusDraf(sub) { clearTimeout(tKirim[sub]); FS[sub] = blank(sub); errs[sub] = {}; await IDB.del(drafK(sub)); }
-  const rencanaHari = (sub, tgl) => ((S6() && S6().job) || []).filter(j => j.sub === sub && j.tgl === tgl);
+  /** V1.6.5: boot memuat rencana dua hari lalu sampai besok. Tanggal lain (laporan susulan) dimuat saat dipilih di form → { st: ADA | MUAT | GAGAL, jobs, kunci: [shift yang LPH-nya sudah dikirim] } */
+  const HS = {};
+  function hariSub(sub, tgl) {
+    if (!tgl || !S6() || diBoot(tgl, -2)) return { st: 'ADA', jobs: ((S6() && S6().job) || []).filter(j => j.sub === sub && j.tgl === tgl), kunci: [] };
+    const k = sub + tgl; if (HS[k] && !(HS[k].st === 'ADA' && Date.now() - HS[k].t > 300000)) return HS[k];
+    const lama = HS[k], pakai = d => { HS[k] = { st: 'ADA', jobs: d.jobs, kunci: d.kunci || [], t: Date.now() }; if (sub === 'RTP') LineUpUI.ingat(tgl, d.lu); };
+    HS[k] = { st: 'MUAT', jobs: [], kunci: [] };
+    api('sub.get', { sub, tanggal: tgl }).then(d => { Kas.set('sub.get' + sub + tgl, d); pakai(d); }, () => { const c = Kas.get('sub.get' + sub + tgl); if (c) pakai(c); else HS[k] = lama || { st: 'GAGAL', jobs: [], kunci: [] }; }).then(() => {
+      const F = FS[sub]; if (App.route === 'input' && !$('#sheet') && F && !F.editId && F.tanggal === tgl && kini('input') === sub && $('#fSub')) gambarForm(sub, {});
+    });
+    return HS[k];
+  }
+  const rencanaHari = (sub, tgl) => hariSub(sub, tgl).jobs;
   /** V1.6.4: pos patrol (PATROL ZONA 1 – 3) ada di Master seperti area lain, tetapi tidak menjadi area di PKH. */
   const patroli = a => /^\s*patrol/i.test(a);
   /** Area RTP pada tanggal itu: dari PKH bila sudah diisi, selain itu dari daftar bawaan di Master. Pos patrol selalu ikut. */
@@ -113,7 +125,7 @@ window.SubUI = (() => {
   function dobel(F) { return F.editId ? null : mineAmbil().rows.find(r => r[R.sub] === F.sub && r[R.tgl] === F.tanggal && r[R.shift] === F.shift && r[R.area] === F.area && r[R.st] === 'Aktif'); }
 
   function gambarForm(sub, params) {
-    const F = FS[sub], rtp = sub === 'RTP'; sinkron(F);
+    const F = FS[sub], rtp = sub === 'RTP', H = F.editId ? { st: 'ADA', kunci: [] } : hariSub(sub, F.tanggal), muat = H.st === 'MUAT'; if (!muat) sinkron(F); // rencananya masih dimuat: isian tidak disentuh dulu
     const A = rtp && !F.editId ? areaRtp(F.tanggal) : [], adaPlan = F.editId || (rencanaHari(sub, F.tanggal).length > 0 && !(rtp && patroli(F.area))), luSaya = rtp && !F.editId ? LineUpUI.kalimatSaya(F.tanggal, F.shift) : '';
     const page = shell('input',
       (F.editId ? '<div class="banner info">' + ic('pencil') + '<span><b>Mode ubah</b> · ' + esc(F.editId) + (F.owner && F.owner !== user() ? ' · milik ' + esc(nameOf(F.owner)) : '') + '</span><button class="btn btn-sm btn-sec" data-f="batal">Batal ubah</button></div>' : heroInput()) +
@@ -122,9 +134,9 @@ window.SubUI = (() => {
       '<label class="field"><span>Shift <b class="req">*</b></span><select class="in" name="shift">' + M('SHIFT').map(s => '<option value="' + esc(s.k) + '"' + (s.k === F.shift ? ' selected' : '') + '>' + esc(s.l) + '</option>').join('') + '</select></label></div><div data-err="tanggal"></div><div data-err="shift"></div>' +
       (rtp ? (F.editId ? '<p class="b-md" style="margin:12px 0 0">Area <b>' + esc(F.area) + '</b></p>' : '<p class="l-md" style="margin:16px 0 8px">Area <b class="req">*</b></p><div class="sb-area" role="radiogroup" aria-label="Area">' + A.filter(a => !patroli(a.area)).concat(A.filter(a => patroli(a.area))).map(a => '<button type="button" role="radio" class="chip' + (patroli(a.area) ? ' ptr' : '') + '" data-area="' + esc(a.area) + '" aria-pressed="' + (a.area === F.area) + '" aria-checked="' + (a.area === F.area) + '"><span><b>' + esc(a.area) + '</b>' + (a.seg.length ? '<small class="num">' + (patroli(a.area) ? kmT(a.seg).replace('– Km ', '– ') : kmT(a.seg)) + '</small>' : '') + '</span></button>').join('') + '</div>' + (luSaya ? '<p class="cap lu-saya">' + ic('users', 's16') + '<span>Line up: ' + esc(luSaya) + '</span></p>' : ''))
         : '<label class="field" style="margin-top:12px"><span>Area kerja <b class="req">*</b></span><input class="in" name="area" maxlength="60" list="dlPA" value="' + esc(F.area) + '" placeholder="' + PORT_AREA + '"></label><datalist id="dlPA">' + Array.from(new Set([PORT_AREA, 'Jetty', 'Stockpile port'].concat(rencanaHari('PORT', F.tanggal).map(j => j.area)))).map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>') +
-      '<div data-err="area"></div></section><div id="sbDobel"></div>' +
+      '<div data-err="area"></div></section>' + (H.kunci.indexOf(F.shift) >= 0 ? lphBeku('LPH ' + SUB[sub].a + ' ' + fTgl(F.tanggal) + ' ' + F.shift) : '') + (H.st === 'GAGAL' ? '<div class="banner warn dp-muat">' + ic('wifioff') + '<span><b>Rencana ' + fTgl(F.tanggal) + ' belum termuat.</b> Daftar di bawah bukan dari PKH tanggal itu.</span><button type="button" class="btn btn-sm btn-sec" data-f="muatlagi">Muat lagi</button></div>' : '') + '<div id="sbDobel"></div>' +
       '<section class="card" id="secKeg"><div class="card-h"><h2 class="t-md">' + (rtp ? 'Kegiatan' : 'Pekerjaan') + '</h2><span class="cap num" id="sbHit"></span></div>' +
-      (F.editId || (rtp && !F.area) ? '' : '<p class="cap" style="margin:-6px 0 12px">' + (adaPlan ? 'Dari rencana ' + fTgl(F.tanggal) + '.' : rtp && patroli(F.area) ? 'Kegiatan patrol bawaan. Admin bisa mengubahnya di Pengaturan, Data Master.' : rtp ? 'PKH ' + fTgl(F.tanggal) + ' belum diisi. Daftar ini memakai kegiatan bawaan area.' : 'Belum ada rencana ' + fTgl(F.tanggal) + '. Tambahkan pekerjaan yang dilakukan.') + '</p>') +
+      (F.editId || muat || H.st === 'GAGAL' || (rtp && !F.area) ? '' : '<p class="cap" style="margin:-6px 0 12px">' + (adaPlan ? 'Dari rencana ' + fTgl(F.tanggal) + '.' : rtp && patroli(F.area) ? 'Kegiatan patrol bawaan. Admin bisa mengubahnya di Pengaturan, Data Master.' : rtp ? 'PKH ' + fTgl(F.tanggal) + ' belum diisi. Daftar ini memakai kegiatan bawaan area.' : 'Belum ada rencana ' + fTgl(F.tanggal) + '. Tambahkan pekerjaan yang dilakukan.') + '</p>') +
       '<div id="sbItems"></div><div data-err="items"></div>' + (rtp ? '' : '<p class="l-md" style="margin:16px 0 8px">Tambah pekerjaan</p><div class="sb-jenis">' + Object.keys(KERJA).map(k => '<button type="button" data-tambah="' + k + '">' + tile(KERJA[k].ik, KERJA[k].w, 'soft', 'md') + '<span><b>' + KERJA[k].l + '</b><small>' + KERJA[k].ket + '</small></span></button>').join('') + '</div>') + '</section>' +
       '<section class="card" id="secFoto"><div class="card-h"><h2 class="t-md">Foto umum &amp; keterangan</h2></div><div data-fotobox="">' + '<div class="thumbs" data-th></div>' + fotoTombol() + '<p class="cap ft-n"></p></div>' +
       '<label class="field" style="margin-top:12px"><span>Keterangan</span><textarea class="in" name="keterangan" maxlength="500" rows="3" placeholder="' + (rtp ? 'Kondisi hauling, cuaca, antrean, dan hal yang perlu diteruskan ke shift berikutnya' : 'Kondisi port, cuaca, antrean tongkang, dan hal yang perlu diteruskan') + '">' + esc(F.keterangan) + '</textarea></label><div data-err="keterangan"></div></section></div>' +
@@ -166,6 +178,7 @@ window.SubUI = (() => {
       return isNaN(t) && i.ton !== '' ? 'Tonase harus angka, mis. 7.500' : o.join(' · ');
     }
     function gambarItems() {
+      if (muat) { $('#sbItems').innerHTML = '<div class="banner info dp-muat">' + ic('refresh', 'spin') + '<span>Memuat rencana ' + fTgl(F.tanggal) + '…</span></div>'; ringkas(); return; }
       const kosongT = rtp ? (F.area ? 'Area ini belum punya kegiatan.' : 'Pilih area untuk menampilkan kegiatannya.') : 'Belum ada pekerjaan.';
       $('#sbItems').innerHTML = F.items.length ? (rtp && F.items.some(i => !i.st) ? '<button type="button" class="btn btn-sec btn-block sb-semua" data-f="semua">' + ic('check') + ' Tandai yang kosong sebagai terlaksana</button>' : '') + '<ol class="sb-list">' + F.items.map(rtp ? kartuRtp : kartuPort).join('') + '</ol>' + (rtp ? '<button type="button" class="btn btn-dash" data-f="lain" style="margin-top:12px">' + ic('plus') + ' Kegiatan di luar PKH</button>' : '') : '<p class="cap sb-kosong">' + kosongT + '</p>';
       gambarFoto(); ringkas(); tampilErr();
@@ -224,6 +237,7 @@ window.SubUI = (() => {
         try { const r = await api('foto.delete', { idFoto: D.hl }); F.fotoLama = F.fotoLama.filter(p => p.id !== D.hl); if (r.sub) mineUp(r.sub); simpan(); gambarFoto(); ringkas(); toast('Foto dihapus.'); } catch (x) { toast(x.message, 'err'); } return;
       }
       if (D.ubah) { go('input', { edit: D.ubah }); return; }
+      if (D.f === 'muatlagi') { delete HS[sub + F.tanggal]; gambarForm(sub, {}); return; }
       if (D.f === 'semua') { const k = F.items.filter(x => !x.st); k.forEach(x => { x.st = 'OK'; }); errs[sub] = {}; simpan(); gambarItems(); toast(k.length + ' kegiatan ditandai terlaksana. Ubah yang tidak sesuai.', 'info', 4000); }
       if (D.f === 'lain') { const n = itemBaru({ lain: true }); F.items.push(n); simpan(); gambarItems(); $('[data-u="' + n.u + '"] textarea', f).focus(); }
       if (D.f === 'reset' && await confirmSheet('Kosongkan form?', 'Semua isian draf akan dihapus.', 'Kosongkan', true)) { await hapusDraf(sub); gambarForm(sub, {}); }
@@ -233,7 +247,7 @@ window.SubUI = (() => {
     async function keluarEdit() { await hapusDraf(sub); if (App.rc === 'ADM') go('lph', { sub }); else go('mine'); }
 
     f.onsubmit = async e => {
-      e.preventDefault(); errs[sub] = periksa(F); tampilErr(); const n = Object.keys(errs[sub]).length;
+      e.preventDefault(); if (muat) { toast('Tunggu sebentar, rencana ' + fTgl(F.tanggal) + ' masih dimuat.', 'info'); return; } errs[sub] = periksa(F); tampilErr(); const n = Object.keys(errs[sub]).length;
       if (n) { $('#fErrTop').innerHTML = '<div class="banner err" role="alert">' + ic('alert') + '<span>' + n + ' isian perlu diperbaiki.</span></div>'; const p = $('.ferr', f); if (p) (p.closest('.sb-it') || p.closest('.card')).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       if (dobel(F) && !(await confirmSheet('Kirim laporan kedua?', 'Laporan Anda untuk area dan shift ini sudah ada. LPH akan menggabungkan keduanya.', 'Tetap kirim'))) return;
       const no = {}; F.items.forEach((i, x) => { no[i.u] = x + 1; }); const ed = !!F.editId;
@@ -252,7 +266,7 @@ window.SubUI = (() => {
   }
   /** Aturan sama dengan backend subCekLap_; server tetap memeriksa ulang. */
   function periksa(F) {
-    const E = {}; if (!F.tanggal) E.tanggal = 'Tanggal wajib diisi.'; else if (F.tanggal > todayWIB()) E.tanggal = 'Tanggal tidak boleh di masa depan.';
+    const E = {}; if (!F.tanggal) E.tanggal = 'Tanggal wajib diisi.'; else if (F.tanggal > todayWIB()) E.tanggal = 'Tanggal tidak boleh di masa depan.'; else if (!F.editId && F.tanggal < todayWIB(-setNum('MUNDUR_HARI', 2))) E.tanggal = 'Tanggal maksimal ' + setNum('MUNDUR_HARI', 2) + ' hari ke belakang.';
     if (!F.shift) E.shift = 'Pilih shift.'; if (!F.area.trim()) E.area = F.sub === 'RTP' ? 'Pilih area.' : 'Isi area kerja.';
     if (!F.items.length && F.area) E.items = F.sub === 'RTP' ? 'Area ini belum punya kegiatan.' : 'Tambahkan minimal satu pekerjaan.';
     F.items.forEach((i, x) => {
@@ -484,7 +498,7 @@ window.SubUI = (() => {
       toast(e.code === 'NET' ? 'Tidak ada sinyal. Rencana tersimpan sebagai draf di perangkat, tekan Simpan lagi saat online.' : e.fields ? e.fields[Object.keys(e.fields)[0]] : e.message, 'err', 6000);
     }
   }
-  function perbaruiBoot(sub, r) { const z = S6(); if (!z) return; z.job = (z.job || []).filter(j => !(j.sub === sub && j.tgl === r.tanggal)); if (r.tanggal >= todayWIB(-2) && r.tanggal <= todayWIB(1)) z.job = z.job.concat(r.jobs); LS.set('boot:' + user(), App.boot); }
+  function perbaruiBoot(sub, r) { delete HS[sub + r.tanggal]; const z = S6(); if (!z) return; z.job = (z.job || []).filter(j => !(j.sub === sub && j.tgl === r.tanggal)); if (r.tanggal >= todayWIB(-2) && r.tanggal <= todayWIB(1)) z.job = z.job.concat(r.jobs); LS.set('boot:' + user(), App.boot); }
 
   // ================================================================ LPH
   async function lph(params) {
