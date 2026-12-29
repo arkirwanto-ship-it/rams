@@ -1,4 +1,4 @@
-/* HARPA (dulu RAMS) V1.5, diperbarui V1.6.3 — dokumen PKH (Perintah Kerja Harian) & LPH (Laporan Pekerjaan Harian) Road Maintenance dalam Excel dan PDF.
+/* HARPA (dulu RAMS) V1.5, diperbarui V1.6.6 — dokumen LPH (Laporan Pekerjaan Harian) Road Maintenance dalam Excel dan PDF, dan alat bersama untuk js/pkh.js dan js/subdok.js.
    Kolom mengikuti form PKH Road Maintenance 28 Des 2026 (PIC, PROFIL RESIKO, (INK/JSA/SOP) TERKAIT). Susunan mengikuti form "Perintah Kerja Harian": instruksi kerja di kiri, laporan pelaksanaan di kanan, satu lembar per area pengawas.
    Dimuat hanya saat tombol unduh ditekan. Pustaka: ExcelJS 4.4.0 & jsPDF 4.2.1 (js/lib, lisensi MIT). */
 window.Dok = (() => {
@@ -6,12 +6,15 @@ window.Dok = (() => {
   const tglDok = t => +t.slice(8, 10) + ' ' + BLN[+t.slice(5, 7) - 1] + ' ' + t.slice(0, 4);
   const WARNA = { OK: '1F6B2E', SBG: '8A4500', TDK: 'A61B1B', CEK: '8A4500', BELUM: '4A5866' };
   const KOLOM = ['NO', 'PEKERJAAN', 'LOKASI', 'UNIT', 'PIC', 'PROFIL RESIKO', '(INK/JSA/SOP) TERKAIT', 'STATUS', 'AKTUAL PELAKSANAAN', 'CATATAN / ISSUE']; // judul persis seperti di form
+  const CAT_RTP = 'CHECKLIST OPERASIONAL HAULING DAN TES FATIGUE WAJIB DIBUAT & DITANDATANGANI SERTA WAJIB DIPENDINGKAN KE SPV/GL SHIFT BERIKUTNYA';
   const shiftNo = s => String(s).replace(/\D/g, '') || s;
+  /** Isi kepala dan catatan dokumen dari Pengaturan. d: { jenis: PKH | LPH, sub: RM (bawaan) | RTP | PORT, set } */
   function kop(d) {
-    const S = d.set || {}, v = (k, x) => S[k] || x, l = d.jenis === 'LPH';
-    return { judul: l ? 'LAPORAN PEKERJAAN HARIAN' : 'PERINTAH KERJA HARIAN', pt: v('DOK_PERUSAHAAN', 'PT. SAPTAINDRA SEJATI'), site: v('DOK_JOBSITE', 'MARUWAI COAL OPERATION'), lokasi: v('DOK_LOKASI', 'Hauling Road MACO'),
+    const S = d.set || {}, v = (k, x) => S[k] || x, l = d.jenis === 'LPH', ub = d.sub === 'RTP' ? { lokasi: v('DOK_LOKASI_RTP', 'Hauling Road'), form: l ? v('DOK_FORM_LPH_RTP', '') : S.DOK_FORM_RTP === undefined ? 'PROD06F-009' : S.DOK_FORM_RTP, rev: l ? '' : S.DOK_REVISI_RTP === undefined ? '1' : S.DOK_REVISI_RTP, catatan: v('DOK_CATATAN_RTP', CAT_RTP) }
+      : d.sub === 'PORT' ? { lokasi: v('DOK_LOKASI_PORT', 'Port'), form: v(l ? 'DOK_FORM_LPH_PORT' : 'DOK_FORM_PORT', ''), catatan: v('DOK_CATATAN_PORT', '') } : {};
+    return Object.assign({ judul: l ? 'LAPORAN PEKERJAAN HARIAN' : 'PERINTAH KERJA HARIAN', pt: v('DOK_PERUSAHAAN', 'PT. SAPTAINDRA SEJATI'), site: v('DOK_JOBSITE', 'MARUWAI COAL OPERATION'), lokasi: v('DOK_LOKASI', 'Hauling Road MACO'),
       dari: v('DOK_DARI', 'SECTION HEAD PRODUKSI'), kepada: v('DOK_KEPADA', 'SUPERVISOR & GROUP LEADER PRODUKSI'), tembusan: v('DOK_TEMBUSAN', 'ENGINEERING SECTION'), form: l ? v('DOK_FORM_LPH', '') : v('DOK_FORM', ''),
-      catatan: v('DOK_CATATAN', 'RAMBU MAINTENANCE WAJIB TERPASANG DAN WAJIB TERDAPAT TRAFFICMAN DI LOKASI PEKERJAAN.') };
+      catatan: v('DOK_CATATAN', 'RAMBU MAINTENANCE WAJIB TERPASANG DAN WAJIB TERDAPAT TRAFFICMAN DI LOKASI PEKERJAAN.') }, ub);
   }
   const muat = (src, ada) => ada() ? Promise.resolve() : new Promise((r, j) => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = () => j(new Error('Pustaka dokumen gagal dimuat. Periksa sinyal.')); document.head.appendChild(s); });
   async function gambar(src) { const b = await (await fetch(src)).blob(); return new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); }
@@ -27,7 +30,7 @@ window.Dok = (() => {
   async function pdf(d, nama) {
     await muat('js/lib/jspdf.umd.min.js?v=4.2.1', () => window.jspdf);
     const [L1, L2] = await Promise.all([gambar('img/dok-alamtri.png'), gambar('img/dok-sms.png')]);
-    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), K = kop(d), lph = d.jenis === 'LPH';
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), K = kop(d);
     const X0 = 7, X1 = 290, Y0 = 8, BW = 203, w = X1 - X0;
     // lebar kolom: kiri instruksi kerja, kanan laporan pelaksanaan
     const C = [7, 33, 25, 21, 29, 19, 32, 17, 34, 29, 37].map((b, i) => [KOLOM[i] || 'FOTO', b]); // jumlah 283
@@ -64,7 +67,7 @@ window.Dok = (() => {
       const t = [[String(j.no)], pecah(j.kerja + (j.ket ? '\n' + j.ket : ''), C[1][1] - 2.4), pecah(j.lokasi, C[2][1] - 2.4), pecah(j.unit, C[3][1] - 2.4), pecah((j.pic || []).join('\n'), C[4][1] - 2.4), pecah(j.risiko, C[5][1] - 2.4), [].concat.apply([], (j.atur || []).map(z => pecah(z, C[6][1] - 2.4))), pecah(j.status, C[7][1] - 2.4),
         [].concat.apply([], j.aktual.map(z => pecah(z, C[8][1] - 2.4))), [].concat.apply([], j.catatan.map(z => pecah((j.catatan.length > 1 ? '- ' : '') + z, C[9][1] - 2.4)))];
       const nf = isiFoto(j).length, hf = nf ? Math.ceil(nf / 2) * (FH + (isiFoto(j).some(f => f.ket) ? 4 : 1)) + 1.4 : 0;
-      return { t, h: Math.max(lph || UK < 7.2 ? 9 : 10, Math.max.apply(null, t.map(z => z.length)) * LH + 3, hf) };
+      return { t, h: Math.max(true ? 9 : 10, Math.max.apply(null, t.map(z => z.length)) * LH + 3, hf) };
     }
     function gambarBaris(j, b, y) {
       C.forEach(c => kotak(c[2], y, c[1], b.h));
@@ -77,7 +80,7 @@ window.Dok = (() => {
       fon('helvetica', 'normal', 7); doc.text(pecah(a.catatan, X1 - XM - 24).slice(0, 2), XM + 20, y + 4); y += 11;
       kotak(X0, y, XM - X0, 13); kotak(XM, y, X1 - XM, 13); fon('times', 'bold', 7);
       doc.text('DIBUAT OLEH', X0 + 1.5, y + 4.5); doc.text(': ' + aman(a.dibuat).toUpperCase(), X0 + 24, y + 4.5); doc.text('KEPADA', X0 + 1.5, y + 10); doc.text(': ' + (a.luar ? '' : aman(a.pengawas).toUpperCase()), X0 + 24, y + 10); doc.text('PARAF : (                              )', X0 + 76, y + 7.5);
-      doc.text('DILAPORKAN OLEH', XM + 1.5, y + 4.5); { const L = X1 - 40 - XM - 28, tx = ': ' + aman(a.dilaporkan).toUpperCase() + (a.waktu ? '  (' + aman(a.waktu) + ')' : ''); let u = 7; while (doc.getTextWidth(tx) > L && u > 5) { u -= .2; doc.setFontSize(u); } doc.text(tx, XM + 28, y + 4.5); doc.setFontSize(7); } doc.text('SHIFT', XM + 1.5, y + 10); doc.text(': ' + (lph && !a.luar ? aman(shiftNo(d.shift)) : ''), XM + 28, y + 10); if (a.rev) { if (/^DRAF/.test(a.rev)) doc.setTextColor('#A61B1B'); doc.text(aman(a.rev), XM + 38, y + 10); doc.setTextColor('#000000'); } doc.text('PARAF : (                              )', X1 - 38, y + 7.5);
+      doc.text('DILAPORKAN OLEH', XM + 1.5, y + 4.5); { const L = X1 - 40 - XM - 28, tx = ': ' + aman(a.dilaporkan).toUpperCase() + (a.waktu ? '  (' + aman(a.waktu) + ')' : ''); let u = 7; while (doc.getTextWidth(tx) > L && u > 5) { u -= .2; doc.setFontSize(u); } doc.text(tx, XM + 28, y + 4.5); doc.setFontSize(7); } doc.text('SHIFT', XM + 1.5, y + 10); doc.text(': ' + (!a.luar ? aman(shiftNo(d.shift)) : ''), XM + 28, y + 10); if (a.rev) { if (/^DRAF/.test(a.rev)) doc.setTextColor('#A61B1B'); doc.text(aman(a.rev), XM + 38, y + 10); doc.setTextColor('#000000'); } doc.text('PARAF : (                              )', X1 - 38, y + 7.5);
     }
     LS.forEach((a, ai) => {
       if (ai) doc.addPage(); let y = kepala(a);
@@ -104,7 +107,7 @@ window.Dok = (() => {
   // ================================================================ EXCEL
   async function excel(d, nama) {
     await muat('js/lib/exceljs.min.js?v=4.4.0', () => window.ExcelJS);
-    const [L1, L2] = await Promise.all([gambar('img/dok-alamtri.png'), gambar('img/dok-sms.png')]), K = kop(d), lph = d.jenis === 'LPH';
+    const [L1, L2] = await Promise.all([gambar('img/dok-alamtri.png'), gambar('img/dok-sms.png')]), K = kop(d);
     const wb = new ExcelJS.Workbook(); wb.creator = 'HARPA'; const g1 = wb.addImage({ base64: L1, extension: 'png' }), g2 = wb.addImage({ base64: L2, extension: 'png' });
     const tipis = { style: 'thin', color: { argb: 'FF444444' } }, B = { top: tipis, left: tipis, bottom: tipis, right: tipis }, isi = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + c } });
     const kolF = 3, LB = [5, 28, 23, 17, 20, 13, 28, 15, 31, 28, 16, 16, 16], dipakai = {}; // lebar seperti form 28 Des 2026; PIC dilebarkan (15 → 20) agar kompetensi muat, foto: 3 kolom K–M
@@ -126,7 +129,7 @@ window.Dok = (() => {
       let r = 7; const bar = (t, lb) => String(t || '').split('\n').reduce((n, s) => n + Math.max(1, Math.ceil(s.length * 1.08 / lb)), 0);
       a.jobs.forEach(j => {
         const ak = j.aktual.join('\n'), ct = j.catatan.map(z => (j.catatan.length > 1 ? '- ' : '') + z).join('\n'), kerja = j.kerja + (j.ket ? '\n' + j.ket : ''), at = (j.atur || []).join('\n'), pic = (j.pic || []).join('\n'), foto = j.foto.slice(0, 6), nb = Math.ceil(foto.length / kolF);
-        const h = Math.max(lph ? 30 : 34, Math.max(bar(kerja, LB[1]), bar(j.lokasi, LB[2]), bar(j.unit, LB[3]), bar(pic, LB[4]), bar(j.risiko, LB[5]), bar(at, LB[6]), bar(ak, LB[8]), bar(ct, LB[9])) * 12.5 + 6, nb * 78 + (nb ? 14 : 0));
+        const h = Math.max(30, Math.max(bar(kerja, LB[1]), bar(j.lokasi, LB[2]), bar(j.unit, LB[3]), bar(pic, LB[4]), bar(j.risiko, LB[5]), bar(at, LB[6]), bar(ak, LB[8]), bar(ct, LB[9])) * 12.5 + 6, nb * 78 + (nb ? 14 : 0));
         ws.getRow(r).height = Math.min(h, 400);
         const T = { v: 'top' }; sel(r, 1, r, 1, j.no, { b: 1, h: 'center', v: 'top' }); [kerja, j.lokasi, j.unit, pic, j.risiko || '', at].forEach((t, i) => sel(r, i + 2, r, i + 2, t, T)); sel(r, 8, r, 8, j.status, { b: 1, v: 'top', w: WARNA[j.st] || '000000' }); sel(r, 9, r, 9, ak, T); sel(r, 10, r, 10, ct, T); [0, 1, 2].forEach(k => sel(r, 11 + k, r, 11 + k, foto.filter((f, i) => i % 3 === k && f.ket).map(f => f.ket).join(' / ') + (k === 2 && j.foto.length > 6 ? ' +' + (j.foto.length - 6) + ' foto di aplikasi' : ''), { v: 'bottom', s: 7, h: 'center' }));
         foto.forEach((f, i) => { const W = 108, H = 98, s = Math.min(W / f.data.w, H / f.data.h), id = wb.addImage({ base64: f.data.url, extension: 'jpeg' }); ws.addImage(id, { tl: { col: 10 + (i % kolF) + .05, row: r - 1 + (Math.floor(i / kolF) * 78 + 3) / ws.getRow(r).height }, ext: { width: f.data.w * s, height: f.data.h * s }, editAs: 'oneCell' }); });
@@ -135,7 +138,7 @@ window.Dok = (() => {
       ws.getRow(r).height = 30; sel(r, 1, r, 7, 'CATATAN : ' + K.catatan, { f: TN, b: 1, v: 'top' }); sel(r, 8, r, 13, 'CATATAN : ' + a.catatan, { f: TN, b: 1, v: 'top' }); r++;
       ws.getRow(r).height = 20; ws.getRow(r + 1).height = 20;
       sel(r, 1, r, 3, 'DIBUAT OLEH : ' + String(a.dibuat).toUpperCase(), { f: TN, b: 1 }); sel(r + 1, 1, r + 1, 3, 'KEPADA : ' + (a.luar ? '' : a.pengawas.toUpperCase()), { f: TN, b: 1 }); sel(r, 4, r + 1, 7, 'PARAF : (                         )', { f: TN, b: 1, h: 'center' });
-      sel(r, 8, r, 10, 'DILAPORKAN OLEH : ' + a.dilaporkan.toUpperCase() + (a.waktu ? '  (' + a.waktu + ')' : ''), { f: TN, b: 1 }); sel(r + 1, 8, r + 1, 10, 'SHIFT : ' + (lph && !a.luar ? shiftNo(d.shift) : '') + (a.rev ? '          ' + a.rev : ''), { f: TN, b: 1, w: /^DRAF/.test(a.rev || '') ? 'A61B1B' : '' }); sel(r, 11, r + 1, 13, 'PARAF : (                         )', { f: TN, b: 1, h: 'center' });
+      sel(r, 8, r, 10, 'DILAPORKAN OLEH : ' + a.dilaporkan.toUpperCase() + (a.waktu ? '  (' + a.waktu + ')' : ''), { f: TN, b: 1 }); sel(r + 1, 8, r + 1, 10, 'SHIFT : ' + (!a.luar ? shiftNo(d.shift) : '') + (a.rev ? '          ' + a.rev : ''), { f: TN, b: 1, w: /^DRAF/.test(a.rev || '') ? 'A61B1B' : '' }); sel(r, 11, r + 1, 13, 'PARAF : (                         )', { f: TN, b: 1, h: 'center' });
       ws.pageSetup.printArea = 'A1:M' + (r + 1);
     });
     simpan(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nama + '.xlsx');

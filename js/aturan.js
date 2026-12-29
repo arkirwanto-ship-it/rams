@@ -1,4 +1,4 @@
-/* HARPA V1.6.3 — menu Kompetensi & Peraturan (Unit Head, Section Head, Admin) dan teksnya untuk layar & dokumen.
+/* HARPA V1.6.3, diperbarui V1.6.6 — menu Kompetensi & Peraturan (Unit Head, Section Head, Admin) dan teksnya untuk layar & dokumen.
    AturUI.page()        = halaman dengan tiga tab: Kompetensi pengawas & PIC (diubah Admin), Peraturan Terkait dan Profil Risiko (diubah ketiganya)
    AturUI.label(r)      = [jenis, nomor, judul] → "JSA-012 Grading jalan hauling"; AturUI.baris(atur) = daftar untuk kolom dokumen
    AturUI.komp(k, x)    = baris kompetensi di bawah nama pengawas pada layar rencana & LPH */
@@ -20,7 +20,8 @@ window.AturUI = (() => {
   const kartu = atur => atur && atur.length ? '<p class="at-job" title="' + esc(atur.map(label).join('\n')) + '">' + ic('book', 's16') + '<span>' + atur.map(r => esc(singkat(r))).join(' · ') + '</span></p>' : '';
 
   const risiko = r => r && r.length ? '<p class="at-job">' + ic('shield', 's16') + '<span>Risiko: ' + r.map(esc).join(' · ').replace(/\n/g, ', ') + '</span></p>' : '';
-  const adaRisk = () => !!(App.boot && App.boot.siap && App.boot.siap.rm !== undefined); // server V1.6.3
+  const siapK = k => !!(App.boot && App.boot.siap && App.boot.siap[k] !== undefined), adaRisk = () => siapK('rm'); // server V1.6.3
+  const SUBR = () => siapK('pkh') ? ['RTP', 'RM', 'PORT'] : ['RM']; // V1.6.6: profil risiko untuk ketiga sub section
 
   // ---------------------------------------------------------------- tempelan dari Excel
   /** Teks tempelan → sel. Sel berisi beberapa baris (dikutip Excel) tetap satu sel. */
@@ -90,6 +91,7 @@ window.AturUI = (() => {
     const kurang = D.belum.length ? '<section class="card"><div class="card-h"><h2 class="t-md">Perlu dibereskan <span class="num at-n">' + D.belum.length + '</span></h2></div><p class="cap" style="margin:0">Nama pengawas dan PIC di rencana ' + D.hari + ' hari terakhir. Kompetensinya tercetak "-" di PKH dan LPH.</p><ul class="at-list">' + D.belum.map((b, i) => '<li><div class="at-main"><h3>' + esc(b.nama) + (b.kode ? ' <span class="num at-kode">' + esc(b.kode) + '</span>' : '') + '</h3><p class="cap">' + esc(b.x) + ', dipakai ' + b.n + ' kali</p></div>' + (admin() && b.x === 'Belum terdaftar' ? '<button class="btn btn-sm btn-sec" data-tambah="' + i + '" aria-label="Daftarkan ' + esc(b.nama) + '">Daftarkan</button>' : '') + '</li>').join('') + '</ul></section>' : '';
     return '<div class="at-grid">' + daftar + kurang + '</div>';
   }
+  const pilihSub = () => '<div class="seg at-sub" role="group" aria-label="Sub section">' + [['*', 'Semua'], ['RTP', 'RTP'], ['RM', 'Road'], ['PORT', 'Port']].map(x => '<button type="button" data-sub="' + x[0] + '" aria-pressed="' + (S.sub === x[0]) + '">' + x[1] + '</button>').join('') + '</div>';
   const cariKotak = p => '<label class="field at-cari"><span class="sr">' + p + '</span><input class="in" type="search" id="atQ" value="' + esc(S.q) + '" placeholder="' + p + '"></label>';
   function isiAkt(D) {
     const pas = k => S.sub === '*' || k === S.sub || (k === '' && S.sub !== '*'), L = D.akt.filter(a => pas(a.sub) && cari([a.nama].concat(a.kunci, a.aturan.map(label)).join(' '))), T = tanpa(D).filter(t => S.sub === '*' || t[0] === S.sub), tampil = S.semua ? T : T.slice(0, 8);
@@ -97,26 +99,26 @@ window.AturUI = (() => {
       (L.length ? '<ul class="at-list">' + L.map(a => '<li><div class="at-main"><h3>' + esc(a.nama) + '</h3><p class="cap">' + esc(namaSub(a.sub)) + (a.kunci.length ? ', kata kunci: ' + a.kunci.map(esc).join(', ') : '') + '</p>' + (a.aturan.length ? '<ul class="at-atur">' + a.aturan.map(r => '<li><b>' + esc(depan(r) || 'Lainnya') + '</b> ' + esc(r[2]) + '</li>').join('') + '</ul>' : '<p class="at-kosong">Belum ada peraturan</p>') + '</div><button class="btn btn-sm btn-sec" data-ak="' + a.id + '" aria-label="Ubah ' + esc(a.nama) + '">Ubah</button></li>').join('') + '</ul>'
         : '<p class="b-md muted" style="margin:8px 0 0">' + (D.akt.length ? 'Tidak ada aktivitas di pilihan ini.' : 'Belum ada. Mulai dari daftar pekerjaan yang belum punya peraturan, atau tempel tabel dari Excel.') + '</p>') + '</section>';
     const kurang = T.length ? '<section class="card"><div class="card-h"><h2 class="t-md">Pekerjaan tanpa peraturan <span class="num at-n">' + T.length + '</span></h2></div><p class="cap" style="margin:0">Dari rencana ' + D.hari + ' hari terakhir dan kegiatan bawaan RTP. Kolomnya tercetak "-".</p><ul class="at-list">' + tampil.map(t => '<li><div class="at-main"><h3>' + esc(t[2]) + '</h3><p class="cap">' + esc(namaSub(t[0])) + (t[1] && norm(t[1]) !== norm(t[2]) ? ', ' + esc(t[1]) : '') + (t[3] ? ', ' + t[3] + ' kali' : '') + '</p></div><button class="btn btn-sm btn-sec" data-isi="' + D.teks.indexOf(t) + '" aria-label="Isi peraturan ' + esc(t[2]) + '">Isi</button></li>').join('') + '</ul>' + (T.length > 8 ? '<button class="btn btn-ghost btn-block" data-semua>' + (S.semua ? 'Tampilkan sedikit' : 'Tampilkan ' + (T.length - 8) + ' lainnya') + '</button>' : '') + '</section>' : '';
-    return '<div class="seg at-sub" role="group" aria-label="Sub section">' + [['*', 'Semua'], ['RTP', 'RTP'], ['RM', 'Road'], ['PORT', 'Port']].map(x => '<button type="button" data-sub="' + x[0] + '" aria-pressed="' + (S.sub === x[0]) + '">' + x[1] + '</button>').join('') + '</div><div class="at-grid">' + daftar + kurang + '</div>';
+    return pilihSub() + '<div class="at-grid">' + daftar + kurang + '</div>';
   }
   // ---------------------------------------------------------------- Profil Risiko (V1.6.3)
-  /** Satu baris per aktivitas Road Maintenance, ditambah pekerjaan yang belum punya aktivitas. n = berapa kali dipakai di rencana. */
-  function barisRisk(D) {
-    const T = D.teks.filter(t => t[0] === 'RM'), A = D.akt.filter(a => a.sub === 'RM' || !a.sub), pakai = a => T.filter(t => cocok(a, 'RM', t[1], t[2]));
+  /** Satu baris per aktivitas, ditambah pekerjaan yang belum punya aktivitas. subs = sub section yang disertakan; n = berapa kali dipakai di rencana. */
+  function barisRisk(D, subs) {
+    const T = D.teks.filter(t => subs.indexOf(t[0]) >= 0), A = D.akt.filter(a => !a.sub || subs.indexOf(a.sub) >= 0), pakai = a => T.filter(t => cocok(a, t[0], t[1], t[2]));
     const L = A.map(a => { const t = pakai(a); return { k: a.id, id: a.id, sub: a.sub, nama: a.nama, isi: a.risiko || '', n: t.reduce((x, y) => x + y[3], 0), di: t.map(x => x[2]).filter((x, i, s) => norm(x) !== norm(a.nama) && s.indexOf(x) === i) }; });
-    const lepas = {}; T.filter(t => !A.some(a => cocok(a, 'RM', t[1], t[2]))).forEach(t => { const k = 'baru:' + norm(t[2]); if (lepas[k]) lepas[k].n += t[3]; else L.push(lepas[k] = { k, id: '', sub: 'RM', nama: t[2].slice(0, 150), isi: '', n: t[3], di: [] }); });
+    const lepas = {}; T.filter(t => !A.some(a => cocok(a, t[0], t[1], t[2]))).forEach(t => { const k = 'baru:' + (t[0] === 'RM' ? '' : t[0] + ':') + norm(t[2]); if (lepas[k]) lepas[k].n += t[3]; else L.push(lepas[k] = { k, id: '', sub: t[0], nama: t[2].slice(0, 150), isi: '', n: t[3], di: [] }); });
     return L.sort((a, b) => b.n - a.n || (a.nama.toLowerCase() < b.nama.toLowerCase() ? -1 : 1));
   }
   const ubahRisk = L => L.filter(r => S.risk[r.k] !== undefined && S.risk[r.k].trim() !== r.isi.trim());
   function isiRisk(D) {
-    const semua = barisRisk(D), L = semua.filter(r => cari([r.nama, r.isi, S.risk[r.k] || ''].concat(r.di).join(' '))), kosong = semua.filter(r => !(S.risk[r.k] === undefined ? r.isi : S.risk[r.k]).trim()).length, n = ubahRisk(semua).length;
-    return '<section class="card"><div class="card-h"><h2 class="t-md">Profil risiko per aktivitas <span class="num at-n">' + semua.length + '</span></h2><span class="cap">' + (kosong ? kosong + ' belum diisi' : 'Semua terisi') + '</span></div><p class="cap" style="margin:0">Tercetak di kolom PROFIL RESIKO pada PKH dan LPH Road Maintenance. Yang kosong dicetak kosong.</p>' + (semua.length > 8 ? cariKotak('Cari aktivitas atau isi risiko') : '') +
-      (L.length ? '<ul class="at-list at-risk">' + L.map(r => '<li><div class="at-main"><h3 id="rk' + esc(r.k.replace(/[^A-Za-z0-9]/g, '')) + '">' + esc(r.nama) + '</h3><p class="cap">' + (r.di.length ? 'Dipakai di: ' + r.di.slice(0, 3).map(esc).join('; ') + (r.di.length > 3 ? '; dan ' + (r.di.length - 3) + ' lainnya' : '') : r.n ? 'Di rencana ' + r.n + ' kali' : 'Belum pernah direncanakan') + '</p></div><textarea class="in" rows="2" maxlength="500" data-rk="' + esc(r.k) + '" aria-labelledby="rk' + esc(r.k.replace(/[^A-Za-z0-9]/g, '')) + '" placeholder="Tulis sesuai HIRA yang berlaku">' + esc(S.risk[r.k] === undefined ? r.isi : S.risk[r.k]) + '</textarea></li>').join('') + '</ul>' : '<p class="b-md muted" style="margin:8px 0 0">' + (semua.length ? 'Tidak ada yang cocok dengan pencarian.' : 'Belum ada aktivitas Road Maintenance.') + '</p>') + '</section>' +
+    const banyak = SUBR().length > 1, semua = barisRisk(D, !banyak || S.sub === '*' ? SUBR() : [S.sub]), L = semua.filter(r => cari([r.nama, r.isi, S.risk[r.k] || ''].concat(r.di).join(' '))), kosong = semua.filter(r => !(S.risk[r.k] === undefined ? r.isi : S.risk[r.k]).trim()).length, n = ubahRisk(barisRisk(D, SUBR())).length; // yang belum disimpan dihitung dari semua sub section
+    return (banyak ? pilihSub() : '') + '<section class="card"><div class="card-h"><h2 class="t-md">Profil risiko per aktivitas <span class="num at-n">' + semua.length + '</span></h2><span class="cap">' + (kosong ? kosong + ' belum diisi' : 'Semua terisi') + '</span></div><p class="cap" style="margin:0">Tercetak di kolom Profil Resiko' + (banyak ? ' pada PKH ketiga sub section dan LPH Road Maintenance' : ' pada PKH dan LPH Road Maintenance') + '. Yang kosong dicetak kosong.</p>' + (semua.length > 8 ? cariKotak('Cari aktivitas atau isi risiko') : '') +
+      (L.length ? '<ul class="at-list at-risk">' + L.map(r => '<li><div class="at-main"><h3 id="rk' + esc(r.k.replace(/[^A-Za-z0-9]/g, '')) + '">' + esc(r.nama) + '</h3><p class="cap">' + (banyak ? esc(namaSub(r.sub)) + '. ' : '') + (r.di.length ? 'Dipakai di: ' + r.di.slice(0, 3).map(esc).join('; ') + (r.di.length > 3 ? '; dan ' + (r.di.length - 3) + ' lainnya' : '') : r.n ? 'Di rencana ' + r.n + ' kali' : 'Belum pernah direncanakan') + '</p></div><textarea class="in" rows="2" maxlength="500" data-rk="' + esc(r.k) + '" aria-labelledby="rk' + esc(r.k.replace(/[^A-Za-z0-9]/g, '')) + '" placeholder="Tulis sesuai HIRA yang berlaku">' + esc(S.risk[r.k] === undefined ? r.isi : S.risk[r.k]) + '</textarea></li>').join('') + '</ul>' : '<p class="b-md muted" style="margin:8px 0 0">' + (semua.length ? 'Tidak ada yang cocok dengan pencarian.' : 'Belum ada aktivitas di pilihan ini.') + '</p>') + '</section>' +
       '<div class="dp-save at-simpan"' + (n ? '' : ' hidden') + '><button class="btn btn-ghost" data-rbatal>Batalkan</button><button class="btn btn-primary btn-lg" data-rsimpan>' + tombolRisk(n) + '</button></div>';
   }
   const tombolRisk = n => 'Simpan ' + n + ' profil risiko';
   async function simpanRisk(b) {
-    const L = ubahRisk(barisRisk(S.data)); if (!L.length) return; b.disabled = true; b.textContent = 'Menyimpan…';
+    const L = ubahRisk(barisRisk(S.data, SUBR())); if (!L.length) return; b.disabled = true; b.textContent = 'Menyimpan…';
     try { const d = await api('atur.risiko.save', { items: L.map(r => ({ id: r.id, sub: r.sub, nama: r.nama, risiko: S.risk[r.k].trim(), dulu: r.isi })) }, { timeout: 45000 }); S.risk = {}; terima(d); toast(L.length + ' profil risiko tersimpan.', 'ok'); }
     catch (x) { b.disabled = false; b.textContent = tombolRisk(L.length); toast(x.message, 'err', 7000); } // isian tetap ada di layar
   }
@@ -126,8 +128,8 @@ window.AturUI = (() => {
     const D = S.data, pg = S.tab === 'pgw', rk = S.tab === 'risk', bisa = pg ? admin() : !rk;
     const isi = D ? (pg ? isiPgw(D) : rk ? isiRisk(D) : isiAkt(D)) : S.err ? '<section class="card"><div class="empty">' + ic(S.kode === 'SETUP' ? 'server' : 'wifioff') + '<h3>Belum bisa dibuka</h3><p class="b-md">' + esc(S.err) + '</p><button class="btn btn-sec" data-ulang>Coba lagi</button></div></section>' : '<section class="card"><div class="sk" style="height:22px;width:50%"></div><div class="sk" style="height:140px;margin-top:12px"></div></section>';
     const p = shell('aturan', '<div class="at-top"><div class="seg" role="group" aria-label="Bagian">' + [['pgw', 'Kompetensi'], ['akt', 'Peraturan Terkait']].concat(adaRisk() ? [['risk', 'Profil Risiko']] : []).map(x => '<button type="button" data-tab="' + x[0] + '" aria-pressed="' + (S.tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' + (D && bisa ? '<div class="dp-aksi"><button class="btn btn-primary" data-baru>' + ic('plus') + (pg ? ' Tambah pengawas' : ' Tambah aktivitas') + '</button><button class="btn btn-sec" data-tempel>' + ic('clipboard') + ' Tempel dari Excel</button>' + (pg ? '<button class="btn btn-sec" data-massal>' + ic('award') + ' Isi sekaligus</button>' : '') + '</div>' : '') + '</div>' + isi);
-    setDeskSub(rk ? 'Tercetak di PKH dan LPH Road Maintenance' : 'Tercetak di PKH dan LPH ketiga sub section');
-    if (rk) p.oninput = e => { const t = e.target.closest('[data-rk]'); if (!t) return; S.risk[t.dataset.rk] = t.value; const n = ubahRisk(barisRisk(D)).length, s = $('.at-simpan', p); s.hidden = !n; $('[data-rsimpan]', s).textContent = tombolRisk(n); }; else p.oninput = null;
+    setDeskSub(rk && SUBR().length < 2 ? 'Tercetak di PKH dan LPH Road Maintenance' : 'Tercetak di PKH dan LPH ketiga sub section');
+    if (rk) p.oninput = e => { const t = e.target.closest('[data-rk]'); if (!t) return; S.risk[t.dataset.rk] = t.value; const n = ubahRisk(barisRisk(D, SUBR())).length, s = $('.at-simpan', p); s.hidden = !n; $('[data-rsimpan]', s).textContent = tombolRisk(n); }; else p.oninput = null;
     const q = $('#atQ', p); if (q) { if (fokus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } q.oninput = () => { S.q = q.value; clearTimeout(S.tq); S.tq = setTimeout(() => gambar(true), 200); }; }
     p.onclick = e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;

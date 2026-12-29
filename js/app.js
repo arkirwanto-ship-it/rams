@@ -90,10 +90,10 @@ const siapKunci = b => JSON.stringify([b && b.siap, !!(b && b.sub), (b && b.sub 
 function siapBanner(name) {
   if (!App.bootSegar || !App.boot || (App.rc !== 'ADM' && ['input', 'mine', 'dop', 'lph', 'aturan'].indexOf(name) < 0)) return '';
   const z = App.boot.siap;
-  if (z && z.sub && z.atur) { // V1.6.2 – V1.6.5: hanya Admin, menu yang ada tetap bisa dipakai
-    if ((z.rtp && z.rm && z.lu && z.pgw) || App.rc !== 'ADM') return '';
-    const tua = z.rtp === undefined ? 'V1.6.1' : z.rm === undefined ? 'V1.6.2' : z.lu === undefined ? 'V1.6.3' : z.pgw === undefined ? 'V1.6.4' : '';
-    return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (tua ? '<b>Server masih ' + tua + '.</b> Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.</span>' : '<b>' + (z.lu ? 'Batas laporan susulan 10 hari' : z.rm ? 'Line up, area Patrol Zona, dan batas laporan 10 hari' : z.rtp ? 'Profil risiko, line up, dan batas laporan 10 hari' : 'Data awal PKH RTP, profil risiko, dan line up') + ' belum disiapkan di server.</b> Data yang ada tidak berubah.</span><button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>') + '</div>';
+  if (z && z.sub && z.atur) { // V1.6.2 – V1.6.6: hanya Admin, menu yang ada tetap bisa dipakai
+    if ((z.rtp && z.rm && z.lu && z.pgw && z.pkh) || App.rc !== 'ADM') return '';
+    const tua = z.rtp === undefined ? 'V1.6.1' : z.rm === undefined ? 'V1.6.2' : z.lu === undefined ? 'V1.6.3' : z.pgw === undefined ? 'V1.6.4' : z.pkh === undefined ? 'V1.6.5' : '';
+    return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (tua ? '<b>Server masih ' + tua + '.</b> Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.</span>' : '<b>' + (z.pgw ? 'Kegiatan RTP dan patrol dari draft PKH 29 Des' : z.lu ? 'Batas laporan susulan 10 hari dan kegiatan RTP yang baru' : z.rm ? 'Line up, area Patrol Zona, dan batas laporan 10 hari' : z.rtp ? 'Profil risiko, line up, dan batas laporan 10 hari' : 'Data awal PKH RTP, profil risiko, dan line up') + ' belum disiapkan di server.</b> Rencana dan laporan yang ada tidak berubah.</span><button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>') + '</div>';
   }
   const apa = !z || !z.sub ? 'RTP, Port, serta Kompetensi & Peraturan' : 'Kompetensi & Peraturan', adm = App.rc === 'ADM';
   return '<div class="banner warn siap-b">' + ic('server') + '<span>' + (!z ? '<b>Server masih versi lama.</b> ' + esc(apa) + ' belum bisa dipakai. ' + (adm ? 'Di Apps Script: ganti berkas backend, lalu Deploy, Kelola deployment, Versi baru.' : 'Beri tahu Admin.') : '<b>' + esc(apa) + ' belum disiapkan di server.</b> ' + (adm ? 'Data yang ada tidak berubah.' : 'Admin perlu membuka aplikasi dan menekan Siapkan sekarang.')) + '</span>' + (z && adm ? '<button class="btn btn-sm btn-primary" data-act="siapkan">Siapkan sekarang</button>' : '') + '</div>';
@@ -316,7 +316,7 @@ async function refreshBoot() {
   if (CAN.ds(rcGuess)) { await loadReview(); dsMeta = await Review.dsMeta(); }
   try {
     const b = await api('boot', { ds: dsMeta });
-    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur && b.siap.rtp && b.siap.rm && b.siap.lu && b.siap.pgw)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
+    const first = !App.boot, ubahSiap = siapKunci(App.boot) !== siapKunci(b) || (!App.bootSegar && !(b.siap && b.siap.sub && b.siap.atur && b.siap.rtp && b.siap.rm && b.siap.lu && b.siap.pgw && b.siap.pkh)); App.bootSegar = true; // V1.6.1: form Input digambar ulang hanya bila pilihan RTP/Port atau peringatannya berubah
     const mine = b.mine; delete b.mine;
     const ds = b.ds; delete b.ds;
     App.boot = b; App.rc = b.user.rc; const kini = Session.raw(); // V1.6.5: peran yang diganti Admin langsung tampil, tanpa masuk ulang
