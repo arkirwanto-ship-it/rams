@@ -1,5 +1,5 @@
-/* HARPA V1.6.3, diperbarui V1.6.6 — menu Kompetensi & Peraturan (Unit Head, Section Head, Admin) dan teksnya untuk layar & dokumen.
-   AturUI.page()        = halaman dengan tiga tab: Kompetensi pengawas & PIC (diubah Admin), Peraturan Terkait dan Profil Risiko (diubah ketiganya)
+/* HARPA V1.6.3, diperbarui V1.6.7 — menu Kompetensi & Peraturan (Unit Head, Section Head, Admin) dan teksnya untuk layar & dokumen.
+   AturUI.page()        = halaman dengan empat tab: Kompetensi pengawas & PIC (diubah Admin), Peraturan Terkait dan Profil Risiko (diubah ketiganya), Tanda Tangan (js/ttd.js)
    AturUI.label(r)      = [jenis, nomor, judul] → "JSA-012 Grading jalan hauling"; AturUI.baris(atur) = daftar untuk kolom dokumen
    AturUI.komp(k, x)    = baris kompetensi di bawah nama pengawas pada layar rencana & LPH */
 window.AturUI = (() => {
@@ -79,7 +79,7 @@ window.AturUI = (() => {
 
   // ---------------------------------------------------------------- halaman
   const terima = d => { S.data = d; S.err = ''; if (App.boot && App.rc !== 'SH') { App.boot.pgw = d.pgw.map(p => [p.nama, p.kode]); LS.set('boot:' + Session.get().user.username, App.boot); } if (App.route === 'aturan' && !$('#sheet')) gambar(); };
-  async function page() { if (!S.tab) S.tab = 'pgw'; gambar(); await muat(); }
+  async function page(p) { if (p && p.tab === 'ttd') { S.tab = 'ttd'; history.replaceState(null, '', '#/aturan'); } if (!S.tab) S.tab = 'pgw'; TtdUI.muatUlang(); gambar(); await muat(); }
   async function muat() { try { terima(await api('atur.get', {})); } catch (e) { if (!S.data) S.err = e.message; else if (e.code !== 'NET') toast(e.message, 'err'); S.kode = e.code; if (App.route === 'aturan' && !$('#sheet')) gambar(); } }
   const tanpa = D => D.teks.filter(t => !D.akt.some(a => a.aturan.length && cocok(a, t[0], t[1], t[2])));
   const cari = s => !S.q || norm(s).indexOf(norm(S.q).trim()) >= 0;
@@ -124,15 +124,15 @@ window.AturUI = (() => {
   }
 
   function gambar(fokus) {
-    if (S.tab === 'risk' && !adaRisk()) S.tab = 'pgw';
-    const D = S.data, pg = S.tab === 'pgw', rk = S.tab === 'risk', bisa = pg ? admin() : !rk;
-    const isi = D ? (pg ? isiPgw(D) : rk ? isiRisk(D) : isiAkt(D)) : S.err ? '<section class="card"><div class="empty">' + ic(S.kode === 'SETUP' ? 'server' : 'wifioff') + '<h3>Belum bisa dibuka</h3><p class="b-md">' + esc(S.err) + '</p><button class="btn btn-sec" data-ulang>Coba lagi</button></div></section>' : '<section class="card"><div class="sk" style="height:22px;width:50%"></div><div class="sk" style="height:140px;margin-top:12px"></div></section>';
-    const p = shell('aturan', '<div class="at-top"><div class="seg" role="group" aria-label="Bagian">' + [['pgw', 'Kompetensi'], ['akt', 'Peraturan Terkait']].concat(adaRisk() ? [['risk', 'Profil Risiko']] : []).map(x => '<button type="button" data-tab="' + x[0] + '" aria-pressed="' + (S.tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' + (D && bisa ? '<div class="dp-aksi"><button class="btn btn-primary" data-baru>' + ic('plus') + (pg ? ' Tambah pengawas' : ' Tambah aktivitas') + '</button><button class="btn btn-sec" data-tempel>' + ic('clipboard') + ' Tempel dari Excel</button>' + (pg ? '<button class="btn btn-sec" data-massal>' + ic('award') + ' Isi sekaligus</button>' : '') + '</div>' : '') + '</div>' + isi);
-    setDeskSub(rk && SUBR().length < 2 ? 'Tercetak di PKH dan LPH Road Maintenance' : 'Tercetak di PKH dan LPH ketiga sub section');
+    if ((S.tab === 'risk' && !adaRisk()) || (S.tab === 'ttd' && !TtdUI.siap())) S.tab = 'pgw';
+    const D = S.data, pg = S.tab === 'pgw', rk = S.tab === 'risk', tt = S.tab === 'ttd', bisa = pg ? admin() : !rk && !tt;
+    const isi = tt ? TtdUI.tab(() => gambar()) : D ? (pg ? isiPgw(D) : rk ? isiRisk(D) : isiAkt(D)) : S.err ? '<section class="card"><div class="empty">' + ic(S.kode === 'SETUP' ? 'server' : 'wifioff') + '<h3>Belum bisa dibuka</h3><p class="b-md">' + esc(S.err) + '</p><button class="btn btn-sec" data-ulang>Coba lagi</button></div></section>' : '<section class="card"><div class="sk" style="height:22px;width:50%"></div><div class="sk" style="height:140px;margin-top:12px"></div></section>';
+    const p = shell('aturan', '<div class="at-top"><div class="seg" role="group" aria-label="Bagian">' + [['pgw', 'Kompetensi'], ['akt', 'Peraturan Terkait']].concat(adaRisk() ? [['risk', 'Profil Risiko']] : [], TtdUI.siap() ? [['ttd', 'Tanda Tangan']] : []).map(x => '<button type="button" data-tab="' + x[0] + '" aria-pressed="' + (S.tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' + (D && bisa ? '<div class="dp-aksi"><button class="btn btn-primary" data-baru>' + ic('plus') + (pg ? ' Tambah pengawas' : ' Tambah aktivitas') + '</button><button class="btn btn-sec" data-tempel>' + ic('clipboard') + ' Tempel dari Excel</button>' + (pg ? '<button class="btn btn-sec" data-massal>' + ic('award') + ' Isi sekaligus</button>' : '') + '</div>' : '') + '</div>' + isi);
+    setDeskSub(tt ? 'Tercetak di kolom paraf PKH dan LPH' : rk && SUBR().length < 2 ? 'Tercetak di PKH dan LPH Road Maintenance' : 'Tercetak di PKH dan LPH ketiga sub section');
     if (rk) p.oninput = e => { const t = e.target.closest('[data-rk]'); if (!t) return; S.risk[t.dataset.rk] = t.value; const n = ubahRisk(barisRisk(D, SUBR())).length, s = $('.at-simpan', p); s.hidden = !n; $('[data-rsimpan]', s).textContent = tombolRisk(n); }; else p.oninput = null;
     const q = $('#atQ', p); if (q) { if (fokus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } q.oninput = () => { S.q = q.value; clearTimeout(S.tq); S.tq = setTimeout(() => gambar(true), 200); }; }
     p.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+      const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (tt && !d.tab) { TtdUI.klik(d); return; }
       if (d.tab) { S.tab = d.tab; S.q = ''; gambar(); } else if (d.sub !== undefined) { S.sub = d.sub; S.semua = false; gambar(); } else if ('semua' in d) { S.semua = !S.semua; gambar(); } else if ('ulang' in d) { S.err = ''; gambar(); muat(); }
       else if ('baru' in d) { if (pg) formPgw(null); else formAkt(null, { sub: S.sub === '*' ? 'RM' : S.sub }); } else if ('tempel' in d) tempel(pg); else if ('massal' in d) massal();
       else if ('rsimpan' in d) simpanRisk(b); else if ('rbatal' in d) { S.risk = {}; gambar(); }

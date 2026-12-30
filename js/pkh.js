@@ -1,20 +1,19 @@
-/* HARPA V1.6.6 — dokumen PKH (Perintah Kerja Harian) untuk Hauling RTP, Road Maintenance, dan Port, dalam PDF dan Excel.
+/* HARPA V1.6.6, diperbarui V1.6.7 — dokumen PKH (Perintah Kerja Harian) untuk Hauling RTP, Road Maintenance, dan Port, dalam PDF dan Excel.
    Satu susunan untuk ketiganya, mengikuti Draft PKH Hauling 29 Des 2026: Area | Activity | Pengawas | Kompetensi Pengawas | (PIC) | Profil Resiko | JSA/INK/STD
    di kiri, LAPORAN PELAKSANAAN kosong di kanan. PIC, profil risiko, dan dokumen dicetak sebaris dengan pekerjaannya.
    Setiap lembar diusahakan satu halaman A4: lebar kolom menyesuaikan isinya, lalu hurufnya mengecil paling jauh ke 4,6 pt (draft aslinya tercetak 4,1 pt). Lebih dari itu huruf normal dan berlanjut ke halaman berikutnya.
    LPH tetap di js/dokumen.js (Road Maintenance) dan js/subdok.js (RTP, Port). Dimuat hanya saat tombol unduh ditekan.
 
-   Isi dokumen (f): { K: kop, tanggal, shift, shiftLapor, dibuat, kepada: [nama], kanan: catatan sisi laporan, plan: null | { nama, a, sisa, kotak: [[judul, baris1, baris2]] },
+   Isi dokumen (f): { K: kop, tanggal, shift, shiftLapor, orang: baris DIBUAT OLEH dan KEPADA (TtdUI.orang), kanan: catatan sisi laporan, plan: null | { nama, a, sisa, kotak: [[judul, baris1, baris2]] },
      pic: ada kolom PIC, lembar: [{ nama: akhiran nama sheet, areas }] }
    area: { nama, ket: [baris di kolom Area], awas: [[label, nama, kompetensi | undefined]], jobs: [{ no, kerja, pic: [[teks, kecil?]], risiko, dok: undefined | [[lengkap, singkat]] }] } */
 window.Pkh = (() => {
-  const { muat, gambar, simpan } = Dok.alat;
+  const { muat, gambar, simpan, KAKI: KAKI_ORANG, kakiPdf, kakiXlsx, setuju } = Dok.alat;
   const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const tglForm = t => t.slice(8, 10) + '-' + BLN[+t.slice(5, 7) - 1] + '-' + t.slice(0, 4), tglSheet = t => t.slice(8, 10) + t.slice(5, 7) + t.slice(0, 4);
   const ada = v => v !== '' && v != null, V = v => ada(v) ? fNum(v, v % 1 ? 2 : 0) : '', rata = L => [].concat.apply([], L);
   /** Judul dokumen dicetak pada kemunculan pertama di satu lembar; berikutnya nomornya saja supaya barisnya pendek. */
   function dokumen(areas) { const sudah = {}; return areas.map(a => Object.assign({}, a, { jobs: a.jobs.map(j => { if (!j.dok) return Object.assign({}, j, { at: [] }); const p = [], s = []; j.dok.forEach(k => { if (sudah[k[0]]) s.push(k[1].replace(/ /g, '\u00a0')); else { sudah[k[0]] = 1; p.push(k[0]); } }); return Object.assign({}, j, { at: p.concat(s.length ? s.join(', ') : [], j.dok.length ? [] : '-') }); }) })); }
-  const kiriOrang = f => f.kepada.filter(Boolean);
 
   // ================================================================ PDF (A4 mendatar)
   async function pdf(f, nama) {
@@ -45,7 +44,7 @@ window.Pkh = (() => {
     const awas = (a, w2, w3) => { const u = U(); return a.awas.map(w => { fon('normal', u.p); const n = pecah((w[0] ? w[0] + '\u00a0:\u00a0' : '') + String(w[1] || '').toUpperCase(), (w2 || C[2].w) - 2); fon('normal', u.q); const q = w[1] && w[2] !== undefined ? pecah(w[2] || '-', (w3 || C[3].w) - 2) : []; return { n, q, t: Math.max(n.length, q.length) * u.lp + u.jb * 1.5 }; }); };
     const ketA = a => { fon('normal', U().q); return rata(a.ket.map(t => pecah(t, C[0].w - 1.6))); }, perlu = a => Math.max(awas(a).reduce((n, w) => n + w.t, 0), ketA(a).length * U().lp + U().jb) + .6 + tambah / 2;
 
-    let kiri, kanan, HC, KAKI; const hitungKaki = () => { fon('bold', 6.8); kiri = pecah(K.catatan, XM - X0 - 24).slice(0, 4); fon('normal', 6.4); kanan = pecah(f.kanan, X1 - XM - 21).slice(0, 7); HC = Math.max(kiri.length * 2.8, kanan.length * 2.7, 4) + 2.2; KAKI = HC + 11; };
+    let kiri, kanan, HC, KAKI; const hitungKaki = () => { fon('bold', 6.8); kiri = pecah(K.catatan, XM - X0 - 24).slice(0, 4); fon('normal', 6.4); kanan = pecah(f.kanan, X1 - XM - 21).slice(0, 7); HC = Math.max(kiri.length * 2.8, kanan.length * 2.7, 4) + 2.2; KAKI = HC + KAKI_ORANG; };
     /** Jumlah halaman satu lembar pada ukuran huruf uk (urutannya sama dengan penggambaran di bawah) dan sisa tinggi di halaman terakhir. */
     const lembar = A => {
       let n = 1, y = Y0 + HK + HP + HT; const u = U(), baru = () => { n++; y = Y0 + HK + HT; };
@@ -97,11 +96,6 @@ window.Pkh = (() => {
       [[P.nama, V(a.bulan), V(a.hari)], ['Achievement MTD', V(a.mtd), V(a.achv)], ['Remaining', P.sisa[0], P.sisa[1]]].forEach((r, i) => { tulis(r[0], c[1] + 1.2, y + (i + 1) * hr + 2.4); kn(r[1], 2, i + 1); kn(r[2], 3, i + 1); tg('Ton', 4, i + 1); });
       kt.forEach((k, i) => k.slice(1).forEach((t, n) => tulis(aman(t), (c[5 + i] + c[6 + i]) / 2, y + hr + 4 + n * 3.5, { align: 'center' }))); doc.setLineWidth(.2); [X0, XK, XM, X1].forEach(x => doc.line(x, y, x, y + HP)); doc.line(XK, y + h, XM, y + h); return y + HP;
     }
-    /** Nama yang dituju dengan tempat parafnya masing-masing. */
-    function paraf(L, x, y, lb) {
-      let s = 7; const kr = n => '(' + ' '.repeat(n) + ')', tl = (u, n) => { fon('bold', u); return L.reduce((t, o) => t + doc.getTextWidth(aman(o) + ' ' + kr(n)) + 3, 0); }; let n = 24; while (n > 12 && tl(s, n) > lb) n -= 2; while (s > 5 && tl(s, n) > lb) s = Math.round((s - .2) * 10) / 10;
-      fon('bold', s); L.forEach(o => { const t = aman(o) + ' ' + kr(n); tulis(t, x, y); x += doc.getTextWidth(t) + 3; });
-    }
     f.lembar.forEach((B, bi) => {
       const A = dokumen(B.areas); pas(A); const u = U(); if (bi) doc.addPage(); let y = kepala(false), awal = y, mulai = y; // mulai: awal garis tegak kolom di bawah pita area
       const ruas = () => { if (mulai < y) C.slice(1).forEach(c => doc.line(c.x, mulai, c.x, y)); }, tutup = yy => { const y0 = y; y = yy; ruas(); y = y0; [X0, XK, XM, X1].forEach(x => doc.line(x, awal, x, yy)); doc.line(X0, yy, X1, yy); }, ganti = () => { tutup(y); doc.addPage(); y = awal = mulai = kepala(true); };
@@ -119,10 +113,9 @@ window.Pkh = (() => {
       });
       if (y > BW - KAKI) ganti(); y = BW - KAKI; tutup(y); // kaki dokumen selalu di halaman terakhir lembarnya
       kotak(X0, y, XM, HC); kotak(XM, y, X1, HC); fon('bold', 6.8); tulis('CATATAN :', X0 + 1.4, y + 3.4); if (kiri.length) doc.text(kiri, X0 + 20, y + 3.4); tulis('CATATAN :', XM + 1.4, y + 3.4); fon('normal', 6.4); if (kanan.length) doc.text(kanan, XM + 18, y + 3.4); y += HC;
-      kotak(X0, y, XM, 11); kotak(XM, y, X1, 11); fon('bold', 7); tulis('DIBUAT OLEH', X0 + 1.4, y + 4.4); tulis(':', X0 + 22, y + 4.4); paraf([String(f.dibuat || '').toUpperCase()], X0 + 24, y + 4.4, 120); fon('bold', 7); tulis('KEPADA', X0 + 1.4, y + 8.8); tulis(':', X0 + 22, y + 8.8); paraf(kiriOrang(f), X0 + 24, y + 8.8, XM - X0 - 25);
-      fon('bold', 7); tulis('DILAPORKAN OLEH  :', XM + 1.4, y + 4.4); tulis('SHIFT  : ' + aman(f.shiftLapor), XM + 1.4, y + 8.8); tulis('PARAF : (                    )', X1 - 2, y + 8.8, { align: 'right' });
+      kakiPdf(doc, { x0: X0, xm: XM, x1: X1, y, aman, orang: f.orang, shift: f.shiftLapor });
     });
-    const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(5.8); doc.setTextColor('#666666'); tulis('Dibuat dari HARPA ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n, X0, BW + 2.8); if (K.rev) { fon('italic', 6); tulis('REVISI : ' + aman(K.rev), X1, BW + 2.8, { align: 'right' }); } }
+    const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(5.8); doc.setTextColor('#666666'); tulis('Dibuat dari HARPA ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n + aman(setuju(f.orang)), X0, BW + 2.8); if (K.rev) { fon('italic', 6); tulis('REVISI : ' + aman(K.rev), X1, BW + 2.8, { align: 'right' }); } }
     simpan(doc.output('blob'), nama + '.pdf');
   }
 
@@ -145,7 +138,7 @@ window.Pkh = (() => {
       /** Tinggi baris pekerjaan setiap area bila hurufnya F kali ukuran dasar (activity 12, nama 11, lainnya 10, kompetensi PIC 9) pada lebar kolom L. */
       const susun = (F, L) => A.map(a => { const T = a.jobs.map(j => Math.max(tebal(j.kerja, L[3], 12 * F), tebal(j.at.join('\n'), L[cD - 1] + L[cL - 1], 10 * F), tebal(j.risiko, L[cR - 1], 10 * F), f.pic ? (j.pic || []).reduce((n, x) => n + tebal(x[0], L[6], (x[1] ? 9 : 11) * F), 0) : 0, 14 * F) + 4 * F); blokA(a).forEach(b => { let t = 0; for (let q = b[0]; q <= b[1]; q++) t += T[q]; const k = Math.max(tebal(b[2], L[4], 11 * F), tebal(b[3], L[5], 10 * F)) + 4 * F - t; if (k > 0) T[b[1]] += k; }); return T; });
       // Dicetak satu halaman: dicari ukuran huruf (F) dan pelebaran kolom (M) yang hasil cetaknya paling besar. Sisa tinggi halaman dibagi ke semua pekerjaan
-      const PW = 806, PH = 545, tetap = 172 + (f.plan ? 75 : 0) + 19 * A.length, jml = H => H.reduce((n, T) => n + T.reduce((x, y) => x + y, 0), 0), luas = L => L.reduce((x, y) => x + (y * 7 + 5) * .75, 0); let F = 1, H, LB = LB0, Z = 1, skala = 0; // Z: pembesaran kepala dan kaki dokumen
+      const PW = 806, PH = 545, tetap = 186 + (f.plan ? 75 : 0) + 19 * A.length, jml = H => H.reduce((n, T) => n + T.reduce((x, y) => x + y, 0), 0), luas = L => L.reduce((x, y) => x + (y * 7 + 5) * .75, 0); let F = 1, H, LB = LB0, Z = 1, skala = 0; // Z: pembesaran kepala dan kaki dokumen
       [1, 1.15, 1.3, 1.45, 1.6].forEach(M => { const L = LB0.map((x, i) => i === 3 || i === cR - 1 || i >= cD - 1 ? Math.round(x * M) : x); for (let q = 1; q <= 1.61; q += .1) { const h = susun(q, L), z = Math.min(q, M * 1.05), k = q * Math.min(PW / luas(L), PH / (tetap * z + jml(h))); if (k > skala + .002) { skala = k; F = q; H = h; LB = L; Z = z; } } });
       const lega = Math.max(0, Math.min(16, (luas(LB) * PH / PW - tetap * Z - jml(H)) / rata(H).length)); H = H.map(T => T.map(t => t + lega)); ws.columns = LB.map(x => ({ width: x }));
       /** o.g = garis: '' semua sisi, atau huruf sisi yang dipakai (l r t b); o.p = garis bawah tipis antarpekerjaan. */
@@ -175,10 +168,10 @@ window.Pkh = (() => {
         blokA(a).forEach(b => { sel(r0 + b[0], 5, r0 + b[1], 5, b[2], { v: 'top', x: 1, s: u(11) }); sel(r0 + b[0], 6, r0 + b[1], 6, b[3], { v: 'top', x: 1, s: u(10) }); }); sel(r0, 2, r - 1, 2, a.ket.join('\n'), { v: 'top', x: 1, s: u(10) });
       });
       sel(rT, 1, r - 1, 1, f.plan ? 2 : 1, { b: 1, h: 'center', v: 'top' }); sel(6, cM, r - 1, cZ, '');
-      const lbK = LB.slice(0, cL).reduce((x, y) => x + y, 0), lbM = LB.slice(cL).reduce((x, y) => x + y, 0), kr = '(                              )', tk = 'KEPADA : ' + kiriOrang(f).map(x => x + '  ' + kr).join('     '), ck = 'CATATAN : ' + K.catatan, cr = 'CATATAN : ' + (f.kanan || '');
+      const lbK = LB.slice(0, cL).reduce((x, y) => x + y, 0), lbM = LB.slice(cL).reduce((x, y) => x + y, 0), ck = 'CATATAN : ' + K.catatan, cr = 'CATATAN : ' + (f.kanan || '');
       tinggi(r, Math.max(28 * Z, tebal(ck, lbK * .9, 11 * Z) + 6, tebal(cr, lbM * .9, 11 * Z) + 6)); sel(r, 1, r, cL, ck, { b: 1, v: 'top' }); sel(r, cM, r, cZ, cr, { b: 1, v: 'top' }); r++;
-      tinggi(r, 24 * Z); tinggi(r + 1, Math.max(24 * Z, tebal(tk, lbK * .9, 11 * Z) + 8)); sel(r, 1, r, cL, 'DIBUAT OLEH : ' + String(f.dibuat || '').toUpperCase() + '     PARAF :  ' + kr, { b: 1 }); sel(r + 1, 1, r + 1, cL, tk, { b: 1 });
-      sel(r, cM, r, cM + 1, 'DILAPORKAN OLEH : ', { b: 1 }); sel(r + 1, cM, r + 1, cM + 1, 'SHIFT : ' + f.shiftLapor, { b: 1 }); sel(r, cZ, r + 1, cZ, 'PARAF :', { b: 1, v: 'top' }); ws.pageSetup.printArea = 'A1:' + ws.getColumn(cZ).letter + (r + 1);
+      kakiXlsx(wb, ws, { r, kol: [3, 5, cL], s: Math.round(11 * Z * 2) / 2, t: 31 * Z, orang: f.orang });
+      sel(r, cM, r, cM, 'DILAPORKAN OLEH', { b: 1, g: 'ltb' }); sel(r, cM + 1, r, cM + 1, ':', { b: 1, g: 'rtb' }); sel(r + 1, cM, r + 1, cM, 'SHIFT', { b: 1, g: 'ltb' }); sel(r + 1, cM + 1, r + 1, cM + 1, ':  ' + f.shiftLapor, { b: 1, g: 'rtb' }); sel(r, cZ, r + 1, cZ, 'PARAF :', { b: 1, v: 'top' }); ws.pageSetup.printArea = 'A1:' + ws.getColumn(cZ).letter + (r + 1);
     });
     simpan(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nama + '.xlsx');
   }

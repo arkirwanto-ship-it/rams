@@ -138,7 +138,7 @@ window.DopUI = (() => {
       if (d && d.draf && bolehDop()) { P.tgl = d.tgl; P.shift = d.shift; P.draf = d.draf; }
       else { P.tgl = bolehDop() ? todayWIB(1) : todayWIB(); P.shift = (M('SHIFT')[0] || { k: 'Shift 1' }).k; }
     }
-    if (params && params.tgl && !P.draf) P.tgl = params.tgl;
+    if (params && params.tgl && !P.draf) { if (params.shift && params.shift !== P.shift) { P.shift = params.shift; P.data = null; } if (params.tgl !== P.tgl) P.data = null; P.tgl = params.tgl; if (params.sub) history.replaceState(null, '', '#/dop'); }
     gambarPlan();
     await muatPlan();
   }
@@ -162,10 +162,11 @@ window.DopUI = (() => {
       (n && !P.draf ? '<button class="btn btn-sec" data-p="salin">' + ic('link') + ' Salin teks WA</button><button class="btn btn-sec" data-p="unduh">' + ic('download') + ' Unduh PKH</button>' : '') + '</div>';
     const lu = edit && !(d && d.offline) ? LineUpUI.hari(P.tgl, d && d.lu) : null, bedaLu = lu && areas.length ? isiLineup(clone(areas), P.shift, lu, kunciA) : [];
     const tanpaRutin = edit && adaRutin() ? areas.filter(a => bisaA(a) && a.jobs.length && !a.jobs.some(rutin)) : [];
+    const kTtd = { sub: 'RM', tgl: P.tgl, shift: P.shift, info: d && d.ttd, draf: P.draf ? P.draf.ttd || TtdUI.awal(d && d.ttd) : null, edit, kunci: Object.keys(kunciA).length > 0, offline: !!(d && d.offline) && !P.draf };
     let isi;
     if (!P.draf && !d) isi = P.err ? kosong('wifioff', 'DOP belum bisa dimuat', esc(P.err), '<button class="btn btn-sec" data-p="ulang">Coba lagi</button>') : '<section class="card"><div class="sk" style="height:22px;width:50%"></div><div class="sk" style="height:140px;margin-top:12px"></div></section>';
     else if (!areas.length) isi = kosong('calendar', 'Belum ada rencana ' + fTgl(P.tgl), edit ? 'Salin pesan DOP dari WhatsApp, lalu tekan <b>Tempel teks WA</b>. Tanggalnya dibaca dari teks.' : 'Unit Head belum mengisi Daily Operation Plan untuk tanggal dan shift ini.');
-    else isi = (Object.keys(kunciA).length && edit ? '<div class="banner info">' + ic('lock') + '<span>Rencana area yang LPH-nya sudah dikirim tidak bisa diubah. Buka kembali di menu LPH bila perlu.</span></div>' : '') + '<div class="dp-sum"><span><b class="num">' + n + '</b> pekerjaan</span><span><b class="num">' + areas.length + '</b> area</span><span><b class="num">' + units.length + '</b> unit</span></div>' + (tanpaRutin.length ? '<div class="banner info dp-rutin">' + ic('truck') + '<span>' + (tanpaRutin.length === areas.length ? 'Rencana ini' : tanpaRutin.length + ' area') + ' belum memuat pekerjaan rutin pengawas: penyiraman dan dua observasi.</span><button class="btn btn-sm btn-sec" data-p="rutin">Tambahkan</button></div>' : '') + areas.map((a, ai) =>
+    else isi = (Object.keys(kunciA).length && edit ? '<div class="banner info">' + ic('lock') + '<span>Rencana area yang LPH-nya sudah dikirim tidak bisa diubah. Buka kembali di menu LPH bila perlu.</span></div>' : '') + '<div class="dp-sum"><span><b class="num">' + n + '</b> pekerjaan</span><span><b class="num">' + areas.length + '</b> area</span><span><b class="num">' + units.length + '</b> unit</span></div>' + TtdUI.kartu(kTtd) + (tanpaRutin.length ? '<div class="banner info dp-rutin">' + ic('truck') + '<span>' + (tanpaRutin.length === areas.length ? 'Rencana ini' : tanpaRutin.length + ' area') + ' belum memuat pekerjaan rutin pengawas: penyiraman dan dua observasi.</span><button class="btn btn-sm btn-sec" data-p="rutin">Tambahkan</button></div>' : '') + areas.map((a, ai) =>
       '<section class="card dp-area"><header><div><h2 class="t-md">' + esc(a.area) + '</h2><p class="cap" style="margin:2px 0 0">Pengawas: <b>' + esc(a.pengawas || 'belum diisi') + '</b>' + (a.kode ? ', LV ' + esc(a.kode) : '') + (P.draf ? '' : AturUI.komp(a.komp, a.kompX)) + '</p></div>' + (bisaA(a) ? '<button class="btn btn-sm btn-ghost" data-ea="' + ai + '" aria-label="Ubah area ' + esc(a.area) + '">' + ic('pencil', 's16') + ' Area</button>' : a.ai && kunciA[a.ai] ? '<span class="pill p-ok">' + ic('lock', 's16') + 'LPH terkirim</span>' : '') + '</header>' +
       '<ol class="dp-list">' + a.jobs.map((j, ji) => '<li><span class="dp-no num">' + (ji + 1) + '</span>' + jobIkon(j) + '<div class="dp-main"><h3>' + esc(j.kerja) + '</h3>' + rincian(Object.assign({ tgl: P.tgl }, j)) + (P.draf ? '' : AturUI.kartu(j.atur) + AturUI.risiko(j.risiko)) +
         ((j._w || []).length && edit ? '<div class="dp-warn">' + j._w.map(w => '<span class="' + w.t + '">' + (w.t === 'warn' ? ic('alert', 's16') : '') + esc(w.m) + '</span>').join('') + '</div>' : '') + '</div>' +
@@ -176,6 +177,7 @@ window.DopUI = (() => {
     const page = shell('dop', bilah(P, { cepat: [0, 1] }) + (d && d.offline ? '<div class="banner info">' + ic('wifioff') + '<span>Menampilkan data yang tersimpan di perangkat.</span></div>' : '') + kepala + aksi + (bedaLu.length ? LineUpUI.pita(P.tgl, bedaLu, 'data-p="lineup"') : '') + isi + simpan + lain);
     setDeskSub('Rencana kerja harian per area, diisi H-1 oleh Unit Head');
     pasangBilah(page, P, gantiHari);
+    TtdUI.pasang(page, kTtd, (info, v) => { if (P.draf) { if (v) { P.draf.ttd = v; simpanDraf(); } return; } if (info === 'MUAT') { P.data = null; muatPlan(); } else if (P.data) { P.data.ttd = info; Kas.set('dop.get' + P.tgl + P.shift, P.data); } gambarPlan(); });
     page.onclick = e => {
       const b = e.target.closest('[data-p],[data-ea],[data-ej],[data-tj],[data-buka]'); if (!b) return;
       if (b.dataset.buka) { const [t, s] = b.dataset.buka.split('|'); gantiHari(t, s); return; }
@@ -321,7 +323,7 @@ window.DopUI = (() => {
     const kosongA = D.areas.find(a => !a.pengawas || !a.jobs.length); if (kosongA) { toast(kosongA.jobs.length ? 'Isi pengawas area ' + kosongA.area + '.' : 'Area ' + kosongA.area + ' belum punya pekerjaan.', 'err'); return; }
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan…'; }
     try {
-      const r = await api('dop.save', Object.assign({ tanggal: P.tgl, shift: P.shift, rev: D.rev, areas: kirimAreas(D.areas) }, tambah || {}), { timeout: 45000 });
+      const r = await api('dop.save', Object.assign({ tanggal: P.tgl, shift: P.shift, rev: D.rev, areas: kirimAreas(D.areas), ttd: TtdUI.siap() ? D.ttd || TtdUI.awal(P.data && P.data.ttd) : undefined }, tambah || {}), { timeout: 45000 });
       P.data = r; P.draf = null; simpanDraf(); Kas.set('dop.get' + P.tgl + P.shift, r); perbaruiBoot(r); toast('DOP ' + fTgl(P.tgl) + ' tersimpan, ' + r.rows.length + ' pekerjaan.', 'ok'); gambarPlan();
     } catch (e) {
       if (App.route === 'dop') gambarPlan();
@@ -566,11 +568,12 @@ window.DopUI = (() => {
     const r = T.rutinDef(j), lok = T.adaDiTeks(j) ? '' : lokTeks(j); // uraian rutin sudah memuat nomor LV: dipindah ke belakang supaya tidak tertulis dua kali
     return [(r ? j.kerja.replace(/\s+dengan mengoperasikan\s+LV.*$/i, '') : j.kerja) + (lok ? ' ' + lok : '')].concat(j.unit, j.catatan || []).join(', ') + (r && r.alat ? ' ' + r.alat : '');
   }
-  function isiPkh(D, areas) {
+  /** TD = tanda tangan dari TtdUI.dok(). Rencana sebelum V1.6.7 tidak punya pilihan nama: pembuat dan pengawasnya dicetak seperti dulu. */
+  function isiPkh(D, areas, TD) {
     const no = String(D.shift).replace(/\D/g, '') || D.shift, sama = (x, y) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '') === String(y).toLowerCase().replace(/[^a-z0-9]/g, '');
     /** PIC lain dari pengawasnya: nama dan kompetensi. PIC = pengawas area: namanya saja, kompetensinya sudah ada di kolom sebelah. */
     const pic = (a, j) => !j.pic ? (j.tm ? [[j.tm]] : []) : [].concat.apply([], j.pic.map(p => !j.tm || sama(p.n, a.pengawas) ? [[p.n]] : [[p.n], [p.k || 'Kompetensi : -', 1]]));
-    return { K: Dok.alat.kop({ jenis: 'PKH', set: (App.boot && App.boot.settings) || {} }), tanggal: D.tanggal, shift: no, shiftLapor: no, dibuat: D.dibuat || nameOf(areas[0].oleh), kepada: Array.from(new Set(areas.map(a => a.pengawas.toUpperCase()))), kanan: '', plan: null, pic: true,
+    return { K: Dok.alat.kop({ jenis: 'PKH', set: (App.boot && App.boot.settings) || {} }), tanggal: D.tanggal, shift: no, shiftLapor: no, orang: TtdUI.orang((TD && TD.ttd) || D.ttd, TD && TD.gambar, D.dibuat || nameOf(areas[0].oleh), Array.from(new Set(areas.map(a => a.pengawas))).join(', ')), kanan: '', plan: null, pic: true,
       lembar: [{ nama: '', areas: areas.map(a => {
         const m = /^(.*[A-Za-z]{3,}.*?)[\s,:(-]*((?:km|sta)\b.*?)\)?$/i.exec(a.area); // "BYPASS KM 27 - KM 32": nama di pita, Km di kolom Area
         return { nama: m ? m[1] : a.area, ket: m ? ['(' + m[2] + ')'] : [], awas: [['', a.pengawas + (a.kode ? ' (' + a.kode + ')' : ''), a.komp]], jobs: a.jobs.map(j => ({ no: j.no, kerja: teksKegiatan(j), pic: pic(a, j), risiko: (j.risiko || []).join('\n'), dok: j.atur && j.atur.map(r => [AturUI.label(r), AturUI.singkat(r)]) })) };
@@ -587,11 +590,12 @@ window.DopUI = (() => {
       const st = t => { const s = $('#udS'); if (s) s.textContent = t; };
       try {
         st('Menyiapkan dokumen…'); const no = +$('#udA').value, pilih = areas.filter(a => !no || a.ai === no), namaA = no ? '_' + pilih[0].area.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') : '';
-        if (jenis === 'PKH') { const nama = 'PKH_' + D.tanggal + '_' + D.shift.replace(/\s/g, '') + namaA; await loadPkh(); st('Membuat file…'); await Pkh[b.dataset.u](isiPkh(D, pilih), nama); closeSheet(); toast(nama + (b.dataset.u === 'pdf' ? '.pdf' : '.xlsx') + ' diunduh.', 'ok', 5000); return; }
+        if (jenis === 'PKH') { const nama = 'PKH_' + D.tanggal + '_' + D.shift.replace(/\s/g, '') + namaA; await loadPkh(); const TD = await TtdUI.dok({ sub: 'RM', tgl: D.tanggal, shift: D.shift, sidik: D.ttd && D.ttd.sidik }); st('Membuat file…'); await Pkh[b.dataset.u](isiPkh(D, pilih, TD), nama); closeSheet(); const L0 = TtdUI.pesanLuring(TD, D.ttd); toast(nama + (b.dataset.u === 'pdf' ? '.pdf' : '.xlsx') + ' diunduh.' + L0, L0 ? 'warn' : 'ok', 5000); return; }
         await loadDok(); const foto = !!($('#udF') && $('#udF').checked), S = (App.boot && App.boot.settings) || {};
         const dok = { jenis, tanggal: D.tanggal, shift: D.shift, set: S, areas: [] }; let k = 0, gagal = 0; const tot = pilih.reduce((t, a) => t + (foto ? a.jobs.reduce((x, j) => x + fotoJob(j).length, 0) : 0), 0);
+        const TD = await TtdUI.dok({ sub: 'RM', tgl: D.tanggal, shift: D.shift, lph: true, sidik: D.ttd && D.ttd.sidik });
         for (const a of pilih) {
-          const F = D.area[a.ai] || {}, o = { area: a.area, pengawas: a.pengawas, kode: a.kode, komp: a.komp, dibuat: F.beku ? (F.nama && F.nama['*dibuat']) || nm(F, a.oleh) : D.dibuat || nm(F, a.oleh), dilaporkan: F.final ? nm(F, F.oleh) : '', rev: !F.final ? 'DRAF, BELUM DIKIRIM' : F.beku ? 'REVISI : ' + F.rev : '', waktu: F.final ? fWaktu(F.pada) : '', catatan: F.cat || '', jobs: [] };
+          const F = D.area[a.ai] || {}, dibuat = F.beku ? (F.nama && F.nama['*dibuat']) || nm(F, a.oleh) : D.dibuat || nm(F, a.oleh), TA = F.beku ? (TD && !TD.luring ? TD.area[a.ai] : F.ttd) : (TD && TD.ttd) || D.ttd, o = { area: a.area, pengawas: a.pengawas, kode: a.kode, komp: a.komp, orang: TtdUI.orang(TA, TD && TD.gambar, dibuat, a.pengawas), dilaporkan: F.final ? nm(F, F.oleh) : '', rev: !F.final ? 'DRAF, BELUM DIKIRIM' : F.beku ? 'REVISI : ' + F.rev : '', waktu: F.final ? fWaktu(F.pada) : '', catatan: F.cat || '', jobs: [] };
           for (const j of a.jobs) {
             const p = pelaksanaan(j), fs = [];
             if (foto) for (const f of fotoJob(j)) { st('Memuat foto ' + (++k) + ' dari ' + tot + '…'); try { fs.push({ data: await kecilkan(await fotoCached(f.id)), ket: f.ket ? 'WTF ' + wfAngka(f.ket) : '' }); } catch (x) { gagal++; } }
@@ -601,8 +605,8 @@ window.DopUI = (() => {
         }
         if (!no) dok.luar = D.luar.map(l => { const p = pelaksanaan({ laporan: [l], oto: {}, status: 'OK', bdl: l.bdl }); return { kerja: l.kat, atur: AturUI.baris(l.atur), lokasi: l.lok || 'KM ' + sta(l.min) + ' - KM ' + sta(l.max), unit: l.unit, oleh: (D.luarNama && D.luarNama[l.gl]) || nameOf(l.gl), catatan: p.catatan }; }).concat(D.airLuar && D.airLuar.air.length ? [{ kerja: 'Penggunaan air ' + fTgl(D.airLuar.tgl) + ' (H-1)', aktual: D.airLuar.air.map(a => airBaris(a)), catatan: [] }] : []);
         st('Membuat file…'); const nama = jenis + '_' + D.tanggal + '_' + D.shift.replace(/\s/g, '') + namaA + (dok.areas.some(a => /^DRAF/.test(a.rev)) ? '_DRAF' : no && (D.area[no] || {}).rev ? '_Rev' + D.area[no].rev : '');
-        await Dok[b.dataset.u](dok, nama); closeSheet(); toast(nama + (b.dataset.u === 'pdf' ? '.pdf' : '.xlsx') + ' diunduh.' + (gagal ? ' ' + gagal + ' foto gagal dimuat.' : ''), gagal ? 'warn' : 'ok', 5000);
-      } catch (x) { st(''); $$('[data-u]', el).forEach(y => { y.disabled = false; }); toast(x.message || 'Dokumen gagal dibuat.', 'err', 6000); console.error(x); }
+        await Dok[b.dataset.u](dok, nama); closeSheet(); toast(nama + (b.dataset.u === 'pdf' ? '.pdf' : '.xlsx') + ' diunduh.' + (gagal ? ' ' + gagal + ' foto gagal dimuat.' : '') + TtdUI.pesanLuring(TD, D.ttd), gagal || TtdUI.pesanLuring(TD, D.ttd) ? 'warn' : 'ok', 5000);
+      } catch (x) { if (x.code === 'BERUBAH') { closeSheet(); if (jenis === 'LPH') muatLph(); else muatPlan(); } st(''); $$('[data-u]', el).forEach(y => { y.disabled = false; }); toast(x.message || 'Dokumen gagal dibuat.', 'err', 6000); console.error(x); }
     };
   }
   /** Perkecil foto untuk dokumen (sisi terpanjang 900 px) → { url, w, h }. */

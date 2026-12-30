@@ -1,8 +1,8 @@
-/* HARPA V1.6.2, diperbarui V1.6.6 — dokumen LPH untuk Hauling RTP (pdfRtp, excelRtp) dan Port (pdfPort, excelPort). PKH-nya pindah ke js/pkh.js.
+/* HARPA V1.6.2, diperbarui V1.6.7 — dokumen LPH untuk Hauling RTP (pdfRtp, excelRtp) dan Port (pdfPort, excelPort). PKH-nya pindah ke js/pkh.js.
    Kiri: plan produksi dan kegiatan per area. Kanan: status dan hasil dari laporan harian.
    Dimuat hanya saat tombol unduh ditekan; memakai alat bersama dari js/dokumen.js. */
 window.SubDok = (() => {
-  const { muat, gambar, simpan, kop, tglDok, WARNA } = Dok.alat;
+  const { muat, gambar, simpan, kop, tglDok, WARNA, KAKI: KAKI_ORANG, kakiPdf, kakiXlsx, setuju } = Dok.alat;
   const V = v => v === '' || v == null ? '-' : fNum(v, v % 1 ? 2 : 0);
   const kepada = d => { const t = [d.s1.length ? d.s1.join(', ') + ' (Shift 1)' : '', d.s2.length ? d.s2.join(', ') + ' (Shift 2)' : ''].filter(Boolean).join(' & '); return !t ? '' : t.length > 74 ? 'PENGAWAS AREA, LIHAT KOLOM PENGAWAS' : t.toUpperCase(); };
   function siapPort(d) {
@@ -51,7 +51,7 @@ window.SubDok = (() => {
     const awas = x => { const u = U(), o = []; awasRtp(x).forEach(t => { fon(T, 'normal', t[1] ? u.p * .88 : u.p); pecah(t[0], XJ - XP - 2).forEach(s => o.push([s, t[1]])); }); return o; };
     const kotakP = () => { const u = U(), o = []; box.forEach((b, n) => { b.forEach((t, m) => { fon(T, m ? 'normal' : 'bold', u.b); pecah(t, LBX - 2).forEach(s => o.push([s, m ? 0 : 1, n && !m && !o.some(x => x[3] === n) ? 1 : 0, n])); }); }); return o; }, tinggiP = o => o.reduce((n, x) => n + (x[2] ? 1 : 0), 0) * .8 + o.length * U().lb + 1.6;
     const butuh = (x, i) => { const n = awas(x).length; return Math.max(n ? n * U().lp + 1.2 : 0, box.length && i === akhir ? tinggiP(kotakP()) : 0); };
-    const HK = 12.4 + 4.6 + 5, HP = 13.2, HS = 1.2, HT = 4.4; fon(T, 'bold', 6.8); const cKi = pecah(K.catatan, XM - X0 - 24).slice(0, 4); fon(H, 'normal', 6.2); const cKa = pecah(K.kanan, X1 - XM - 22).slice(0, 7), HC = Math.max(cKi.length * 2.8, cKa.length * 2.6, 4) + 2.2, KAKI = HC + 11;
+    const HK = 12.4 + 4.6 + 5, HP = 13.2, HS = 1.2, HT = 4.4; fon(T, 'bold', 6.8); const cKi = pecah(K.catatan, XM - X0 - 24).slice(0, 4); fon(H, 'normal', 6.2); const cKa = pecah(K.kanan, X1 - XM - 22).slice(0, 7), HC = Math.max(cKi.length * 2.8, cKa.length * 2.6, 4) + 2.2, KAKI = HC + KAKI_ORANG, orang = d.orang('', kpd);
     /** Jumlah halaman pada ukuran huruf uk; urutannya sama dengan penggambaran di bawah. */
     const lembar = () => { let n = 1, y = Y0 + HK + HP + HS + HT; const u = U(), baru = () => { n++; y = Y0 + HK + HT; }; areas.forEach((x, i) => { const J = x.jobs.map(j => ukur(j, i).t), perlu = butuh(x, i); if (y + u.hb + Math.max(J[0] || 0, perlu) > BW) baru(); y += u.hb; const y1 = y, n1 = n; J.forEach(t => { if (y + t > BW) { baru(); y += u.hb; } y += t; }); if (n1 === n) y = Math.max(y, y1 + perlu); }); return y > BW - KAKI ? n + 1 : n; };
     { uk = 7; const n = lembar(); for (uk = 6.8; uk > 5.9; uk = Math.round((uk - .2) * 10) / 10) if (lembar() < n) break; if (lembar() >= n) uk = 7; }
@@ -102,16 +102,14 @@ window.SubDok = (() => {
     if (y > BW - KAKI) ganti(); y = BW - KAKI; tutup(y); // kaki dokumen selalu di halaman terakhir
     // kaki dokumen
     kotak(X0, y, XM, HC); kotak(XM, y, X1, HC); fon(T, 'bold', 6.8); tulis('CATATAN :', X0 + 1.4, y + 3.4); if (cKi.length) doc.text(cKi, X0 + 20, y + 3.4); tulis('CATATAN :', XM + 1.4, y + 3.4); fon(H, 'normal', 6.2); if (cKa.length) doc.text(cKa, XM + 19, y + 3.4); y += HC;
-    kotak(X0, y, XM, 11); kotak(XM, y, X1, 11); fon(T, 'bold', 7); const kr = '(                       )';
-    tulis('DIBUAT OLEH', X0 + 1.4, y + 4.4); tulis(': ' + aman(d.dibuat).toUpperCase(), X0 + 22, y + 4.4); tulis('KEPADA', X0 + 1.4, y + 8.8); const kp = pecah(': ' + kpd, XM - X0 - 96).slice(0, 2); doc.text(kp, X0 + 22, y + (kp.length > 1 ? 7.4 : 8.8)); tulis('PARAF :', XM - 70, y + 4.4); tulis(kr, XM - 56, y + 4.4); tulis(kr, XM - 56, y + 8.8); tulis(kr, XM - 28, y + 8.8);
-    tulis('DILAPORKAN OLEH', XM + 1.4, y + 4.4); tulis(': ' + aman(d.dilaporkan).toUpperCase() + (d.waktu ? '  (' + aman(d.waktu) + ')' : ''), XM + 27, y + 4.4); tulis('SHIFT', XM + 1.4, y + 8.8); tulis(': ' + d.shift, XM + 27, y + 8.8); if (d.rev) { if (/^DRAF/.test(d.rev)) doc.setTextColor('#A61B1B'); tulis(aman(d.rev), XM + 38, y + 8.8); doc.setTextColor('#000000'); } tulis('PARAF : ' + kr, X1 - 42, y + 8.8);
+    kakiPdf(doc, { x0: X0, xm: XM, x1: X1, y, aman, orang, lapor: d.dilaporkan, waktu: d.waktu, shift: d.shift, rev: d.rev });
     // lampiran foto (LPH)
     d.foto.forEach((f, i) => { f.alias = 'f' + i; });
     for (let i = 0; i < d.foto.length; i += 6) {
       doc.addPage(); hal++; fon(T, 'bold', 11); tulis('LAMPIRAN FOTO - ' + aman(d.judul).toUpperCase(), X0, Y0 + 4); fon(T, 'bold', 7.5); tulis(tglDok(d.tanggal) + '   SHIFT ' + d.shift + '   HAL : ' + hal, X1, Y0 + 4, { align: 'right' });
       d.foto.slice(i, i + 6).forEach((f, k) => { const cx = X0 + (k % 3) * 95.5, cy = Y0 + 9 + Math.floor(k / 3) * 93, W = 92, HF = 83, s = Math.min(W / f.data.w, HF / f.data.h), fw = f.data.w * s, fh = f.data.h * s; doc.setDrawColor('#BBBBBB'); doc.rect(cx, cy, W, HF); doc.addImage(f.data.url, 'JPEG', cx + (W - fw) / 2, cy + (HF - fh) / 2, fw, fh, f.alias); fon(H, 'normal', 7.5); doc.text(pecah(f.ket, W).slice(0, 2), cx, cy + HF + 3.6); });
     }
-    const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); fon(H, 'normal', 5.8, '666666'); tulis('Dibuat dari HARPA ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n, X0, BW + 2.8); if (K.rev) { fon(T, 'italic', 6); tulis('REVISI : ' + aman(K.rev), X1, BW + 2.8, { align: 'right' }); } }
+    const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); fon(H, 'normal', 5.8, '666666'); tulis('Dibuat dari HARPA ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n + aman(setuju(orang)), X0, BW + 2.8); if (K.rev) { fon(T, 'italic', 6); tulis('REVISI : ' + aman(K.rev), X1, BW + 2.8, { align: 'right' }); } }
     simpan(doc.output('blob'), nama + '.pdf');
   }
 
@@ -155,7 +153,7 @@ window.SubDok = (() => {
     });
     sel(11, 1, r - 1, 1, 2, { b: 1, h: 'center', v: 'top' }); 
     tinggi(r, Math.max(28, bar(K.catatan, 150) * 14.5 + 6, bar(K.kanan, 105) * 14.5 + 6)); sel(r, 1, r, 9, 'CATATAN : ' + K.catatan, { b: 1, v: 'top' }); sel(r, 10, r, 13, 'CATATAN : ' + K.kanan, { b: 1, v: 'top' }); r++;
-    tinggi(r, 24); tinggi(r + 1, 24); const kr = '(                              )'; sel(r, 1, r, 6, 'DIBUAT OLEH : ' + String(d.dibuat).toUpperCase(), { b: 1 }); sel(r + 1, 1, r + 1, 6, 'KEPADA : ' + kpd, { b: 1 }); sel(r, 7, r, 9, 'PARAF :   ' + kr, { b: 1 }); sel(r + 1, 7, r + 1, 9, '                   ' + kr + '     ' + kr, { b: 1 });
+    kakiXlsx(wb, ws, { r, kol: [3, 6, 9], s: 11, t: 32, orang: d.orang('', kpd) });
     sel(r, 10, r, 12, 'DILAPORKAN OLEH : ' + String(d.dilaporkan).toUpperCase() + (d.waktu ? '  (' + d.waktu + ')' : ''), { b: 1 }); sel(r + 1, 10, r + 1, 12, 'SHIFT : ' + d.shift + (d.rev ? '          ' + d.rev : ''), { b: 1, w: /^DRAF/.test(d.rev) ? 'A61B1B' : '' }); sel(r, 13, r + 1, 13, 'PARAF :', { b: 1, v: 'top' });
     ws.pageSetup.printArea = 'A1:M' + (r + 1); { let t = 0; for (let q = 1; q <= r + 1; q++) t += ws.getRow(q).height || 15; if (t <= 1400) ws.pageSetup.fitToHeight = 1; } // LPH yang lebih sedikit dari satu halaman dirapatkan; satu halaman A4 memuat kira-kira 1.230 poin tinggi baris
     lampirFoto(wb, d); await simpanXlsx(wb, nama);
@@ -175,7 +173,7 @@ window.SubDok = (() => {
     const pecah = (s, lb) => aman(s) ? doc.splitTextToSize(aman(s), lb) : [];
     doc.setDrawColor('#444444'); doc.setLineWidth(.2);
     const ukur = j => { fon('helvetica', 'normal', uk); const k = pecah(j.kerja, XR - XK - 9), at = [].concat.apply([], (j.atur || []).map(t => pecah(t, XP - XR - 2.4))), h = [].concat.apply([], j.hasil.map(t => pecah((j.hasil.length > 1 ? '- ' : '') + t, X1 - XH - 2.6))), s = pecah(j.status, XH - XM - 2.4); return { k, at, h, s, t: Math.max(k.length, at.length, h.length, s.length, 1) * LH + uk * JB }; };
-    const HK = 26.5, HP = 15.5, HT = 5.2, HB = 4.6, KAKI = 23;
+    const HK = 26.5, HP = 15.5, HT = 5.2, HB = 4.6, KAKI = 10.5 + KAKI_ORANG, orang = d.orang('', kepada(d));
     // V1.6.1: nama pengawas per shift dengan kompetensinya di bawahnya
     const LP = 2.9, awas = a => { fon('times', 'normal', 7); const o = []; [['S1', a.s1, a.k1], ['S2', a.s2, a.k2]].forEach(s => { if (!s[1]) return; pecah(s[0] + ' : ' + s[1], XM - XP - 2).forEach(t => o.push(t)); if (s[2] !== undefined) pecah('Kompetensi : ' + (s[2] || '-'), XM - XP - 2).forEach(t => o.push(t)); }); return o; }, butuh = a => { const n = awas(a).length; return n ? n * LP + 1.4 : 0; };
     LH = uk * .43;
@@ -222,15 +220,14 @@ window.SubDok = (() => {
     if (batas > y) y = batas; tutup(y);
     // kaki dokumen
     kotak(X0, y, XM - X0, 10.5); kotak(XM, y, X1 - XM, 10.5); fon('times', 'bold', 6.8); tulis('CATATAN :', X0 + 1.5, y + 3.6); doc.text(pecah(K.catatan, XM - X0 - 24).slice(0, 3), X0 + 19, y + 3.6); tulis('CATATAN :', XM + 1.5, y + 3.6); fon('helvetica', 'normal', 6.6); doc.text(pecah(d.catatan, X1 - XM - 22).slice(0, 3), XM + 19, y + 3.6); y += 10.5;
-    kotak(X0, y, XM - X0, 12.5); kotak(XM, y, X1 - XM, 12.5); fon('times', 'bold', 7); tulis('DIBUAT OLEH', X0 + 1.5, y + 4.4); tulis(': ' + aman(d.dibuat).toUpperCase(), X0 + 22, y + 4.4); tulis('KEPADA', X0 + 1.5, y + 9.6); doc.text(pecah(': ' + kepada(d), 82).slice(0, 2), X0 + 22, y + 9.2); tulis('PARAF : (                         )', XM - 48, y + 5.4);
-    tulis('DILAPORKAN OLEH', XM + 1.5, y + 4.4); tulis(': ' + aman(d.dilaporkan).toUpperCase() + (d.waktu ? '  (' + aman(d.waktu) + ')' : ''), XM + 27, y + 4.4); tulis('SHIFT', XM + 1.5, y + 9.6); tulis(': ' + d.shift, XM + 27, y + 9.6); if (d.rev) { if (/^DRAF/.test(d.rev)) doc.setTextColor('#A61B1B'); tulis(aman(d.rev), XM + 40, y + 9.6); doc.setTextColor('#000000'); } tulis('PARAF : (                         )', X1 - 46, y + 9.6);
+    kakiPdf(doc, { x0: X0, xm: XM, x1: X1, y, aman, orang, lapor: d.dilaporkan, waktu: d.waktu, shift: d.shift, rev: d.rev });
     // lampiran foto
     d.foto.forEach((f, i) => { f.alias = 'f' + i; });
     for (let i = 0; i < d.foto.length; i += 6) {
       doc.addPage(); hal++; fon('times', 'bold', 11); tulis('LAMPIRAN FOTO - ' + aman(d.judul).toUpperCase(), X0, Y0 + 4); fon('times', 'bold', 7.5); tulis(tglDok(d.tanggal) + '   SHIFT ' + d.shift + '   HAL : ' + hal, X1, Y0 + 4, { align: 'right' });
       d.foto.slice(i, i + 6).forEach((f, k) => { const cx = X0 + (k % 3) * 95.5, cy = Y0 + 9 + Math.floor(k / 3) * 93, W = 92, H = 83, s = Math.min(W / f.data.w, H / f.data.h), fw = f.data.w * s, fh = f.data.h * s; doc.setDrawColor('#BBBBBB'); kotak(cx, cy, W, H); doc.addImage(f.data.url, 'JPEG', cx + (W - fw) / 2, cy + (H - fh) / 2, fw, fh, f.alias); fon('helvetica', 'normal', 7.5); doc.text(pecah(f.ket, W).slice(0, 2), cx, cy + H + 3.6); });
     }
-    const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); fon('helvetica', 'normal', 5.8, '666666'); tulis('Dibuat dari HARPA ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n, X0, BW + 2.8); }
+    const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); fon('helvetica', 'normal', 5.8, '666666'); tulis('Dibuat dari HARPA ' + (window.APP_VER || '') + ' - halaman ' + i + ' dari ' + n + aman(setuju(orang)), X0, BW + 2.8); }
     simpan(doc.output('blob'), nama + '.pdf');
   }
 
@@ -269,7 +266,7 @@ window.SubDok = (() => {
     });
     if (r > rA) { sel(rA, 1, r - 1, 1, 2, { b: 1, h: 'center', v: 'top' }); sel(rA, 9, r - 1, 9, '');  }
     ws.getRow(r).height = Math.max(30, bar(K.catatan, 150) * 13 + 4, bar(d.catatan, 78) * 13 + 4); sel(r, 1, r, 9, 'CATATAN : ' + K.catatan, { f: TN, b: 1, v: 'top' }); sel(r, 10, r, 12, 'CATATAN : ' + d.catatan, { f: TN, b: 1, v: 'top' }); r++;
-    ws.getRow(r).height = 20; ws.getRow(r + 1).height = 20; sel(r, 1, r, 6, 'DIBUAT OLEH : ' + String(d.dibuat).toUpperCase(), { f: TN, b: 1 }); sel(r + 1, 1, r + 1, 6, 'KEPADA : ' + kepada(d), { f: TN, b: 1 }); sel(r, 7, r + 1, 9, 'PARAF : (                         )', { f: TN, b: 1, h: 'center' });
+    kakiXlsx(wb, ws, { r, kol: [3, 6, 9], s: 9, t: 30, orang: d.orang('', kepada(d)), garis: '444444' });
     sel(r, 10, r, 11, 'DILAPORKAN OLEH : ' + String(d.dilaporkan).toUpperCase() + (d.waktu ? '  (' + d.waktu + ')' : ''), { f: TN, b: 1 }); sel(r + 1, 10, r + 1, 11, 'SHIFT : ' + d.shift + (d.rev ? '          ' + d.rev : ''), { f: TN, b: 1, w: /^DRAF/.test(d.rev) ? 'A61B1B' : '' }); sel(r, 12, r + 1, 12, 'PARAF : (               )', { f: TN, b: 1, h: 'center' });
     ws.pageSetup.printArea = 'A1:L' + (r + 1);
     lampirFoto(wb, d); await simpanXlsx(wb, nama);

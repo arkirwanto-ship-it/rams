@@ -1353,3 +1353,15 @@ table.lu { width: 100%; border-collapse: collapse; table-layout: fixed; } .lu th
 .imp-cat { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; max-width: 340px; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; color: #7A4A00; } .imp-cat svg { flex: none; }
 .imp-ket { display: block; max-width: 260px; white-space: normal; line-height: 1.35; }
 @media (min-width: 900px) { .u-peran { grid-column: span 2; } }
+
+/* V1.6.7: Dibuat oleh, Kepada, dan tanda tangan */
+.tt-dua { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } .tt-org { min-width: 0; } .tt-org > b { display: block; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; } .tt-org select { width: 100%; }
+.tt-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; min-height: 24px; } .tt-st .pill { white-space: normal; } .tt-st .cap { margin: 0; }
+.tt-ket { margin: 12px 0 0; } .tt-aksi { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); } .tt-aksi p { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 20px; }
+.tt-pad { position: relative; border: 1px solid var(--input-border); border-radius: var(--r-md); background: #fff; overflow: hidden; } .tt-pad canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; } .tt-pad::after { content: ''; position: absolute; left: 8%; right: 8%; bottom: 24%; border-bottom: 1px dashed var(--border); pointer-events: none; }
+.tt-pad > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-2); font-size: 15px; pointer-events: none; } .tt-pad > span[hidden] { display: none; }
+.tt-alat { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .tt-alat .btn { min-height: 44px; } .tt-alat label.btn { cursor: pointer; }
+.tt-gbr { flex: none; width: 132px; height: 64px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: var(--r-sm); background: #fff; color: var(--text-2); font-size: 13px; } .tt-gbr img { max-width: 120px; max-height: 56px; } .tt-gbr.kosong { border-style: dashed; background: var(--surface-muted); }
+.tt-tbl { flex: none; display: flex; align-items: center; gap: 4px; }
+@media (min-width: 720px) { .tt-dua { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
+@media (max-width: 560px) { .tt-daftar > li { flex-wrap: wrap; } .tt-daftar .at-main { flex: 1 1 calc(100% - 150px); } .tt-daftar .tt-tbl { margin-left: 144px; } .at-top > .seg { display: grid; grid-auto-flow: row; grid-template-columns: 1fr 1fr; width: 100%; } .at-top > .seg:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, auto); } }
