@@ -1,6 +1,6 @@
-/* HARPA V1.6.6, diperbarui V1.6.7 — dokumen PKH (Perintah Kerja Harian) untuk Hauling RTP, Road Maintenance, dan Port, dalam PDF dan Excel.
+/* HARPA V1.6.6, diperbarui V1.6.8 — dokumen PKH (Perintah Kerja Harian) untuk Hauling RTP, Road Maintenance, dan Port, dalam PDF dan Excel.
    Satu susunan untuk ketiganya, mengikuti Draft PKH Hauling 29 Des 2026: Area | Activity | Pengawas | Kompetensi Pengawas | (PIC) | Profil Resiko | JSA/INK/STD
-   di kiri, LAPORAN PELAKSANAAN kosong di kanan. PIC, profil risiko, dan dokumen dicetak sebaris dengan pekerjaannya.
+   di kiri, LAPORAN PELAKSANAAN kosong di kanan. PIC, profil risiko, dan dokumen dicetak sebaris dengan pekerjaannya. V1.6.8: sel Profil Resiko berwarna menurut tingkatnya.
    Setiap lembar diusahakan satu halaman A4: lebar kolom menyesuaikan isinya, lalu hurufnya mengecil paling jauh ke 4,6 pt (draft aslinya tercetak 4,1 pt). Lebih dari itu huruf normal dan berlanjut ke halaman berikutnya.
    LPH tetap di js/dokumen.js (Road Maintenance) dan js/subdok.js (RTP, Port). Dimuat hanya saat tombol unduh ditekan.
 
@@ -30,14 +30,14 @@ window.Pkh = (() => {
     const kotak = (x1, y, x2, h, isi) => { if (isi) { doc.setFillColor(isi); doc.rect(x1, y, x2 - x1, h, 'FD'); } else doc.rect(x1, y, x2 - x1, h); };
     doc.setDrawColor('#222222'); doc.setLineWidth(.2);
     // kolom kiri: [judul, lebar paling kecil] (mm); sisa lebarnya dibagi menurut isi (bagi)
-    const KOL = f.pic ? [['Area', 15], ['Activity', 46], ['Pengawas', 18], ['Kompetensi Pengawas', 20], ['PIC', 20], ['Profil Resiko', 18], ['JSA/INK/STD Pendukung Pekerjaan', 28]] : [['Area', 15], ['Activity', 56], ['Pengawas', 18], ['Kompetensi Pengawas', 20], ['Profil Resiko', 20], ['JSA/INK/STD Pendukung Pekerjaan', 28]];
-    const iPic = f.pic ? 4 : -1, iR = KOL.length - 2, iD = KOL.length - 1; let C, XM, uk, padat = false, hal = 0, tambah = 0; // padat: baris profil risiko disambung dan jarak antarpekerjaan dirapatkan
+    const KOL = f.pic ? [['Area', 15], ['Activity', 46], ['Pengawas', 18], ['Kompetensi Pengawas', 20], ['PIC', 20], ['Profil Resiko', 15], ['JSA/INK/STD Pendukung Pekerjaan', 28]] : [['Area', 15], ['Activity', 56], ['Pengawas', 18], ['Kompetensi Pengawas', 20], ['Profil Resiko', 15], ['JSA/INK/STD Pendukung Pekerjaan', 28]];
+    const iPic = f.pic ? 4 : -1, iR = KOL.length - 2, iD = KOL.length - 1; let C, XM, uk, padat = false, hal = 0, tambah = 0; // padat: jarak antarpekerjaan dirapatkan
     const pasang = L => { let x = XK; C = KOL.map((k, i) => { const o = { t: k[0], x, w: L[i] }; x += o.w; return o; }); XM = x; };
     const U = () => ({ k: uk, d: uk * .92, p: uk * .95, q: uk * .86, lk: uk * .395, ld: uk * .92 * .4, lp: uk * .39, hb: uk * .52, jb: uk * (padat ? .1 : .16) }); // k activity, d risiko & dokumen, p nama orang, q kompetensi
     /** Baris teks satu sel pekerjaan pada kolom i selebar w, dan tingginya. */
     const sel = (j, i, w) => {
       const u = U(), n = (L, l) => ({ L, t: L.length * l }); if (i === 1) { fon('normal', u.k); const L = pecah(rekat(j.kerja), w - 6.6); return n(L, u.lk); }
-      if (i === iPic) return n(rata((j.pic || []).map(t => { fon('normal', t[1] ? u.q : u.p); return pecah(t[0], w - 2).map(s => [s, t[1]]); })), u.lp); fon('normal', u.d); return n(i === iR ? pecah(padat ? String(j.risiko || '').replace(/[;,.]?\s*\n\s*/g, '; ') : j.risiko, w - 2) : rata(j.at.map(t => pecah(t, w - 2))), u.ld);
+      if (i === iPic) return n(rata((j.pic || []).map(t => { fon('normal', t[1] ? u.q : u.p); return pecah(t[0], w - 2).map(s => [s, t[1]]); })), u.lp); if (i === iR) { fon('bold', u.k); return n(pecah(j.risiko, w - 1.6), u.lk); } fon('normal', u.d); return n(rata(j.at.map(t => pecah(t, w - 2))), u.ld);
     };
     const isiKol = [1, iR, iD].concat(iPic < 0 ? [] : iPic), ukur = j => { const o = { t: U().lk }; isiKol.forEach(i => { o[i] = sel(j, i, C[i].w); o.t = Math.max(o.t, o[i].t); }); o.t += U().jb; return o; }; // tinggi satu pekerjaan = kolom yang paling tinggi
     /** Pengawas dan kompetensinya per shift, sejajar: [{ n: baris nama, q: baris kompetensi, t: tinggi }]. */
@@ -56,7 +56,7 @@ window.Pkh = (() => {
       const memo = {}, J = rata(A.map(a => a.jobs)), kol = KOL.map((k, i) => i).slice(1), awal = KOL.map(k => k[1]); uk = besar;
       // kolom tidak pernah lebih sempit dari kata terpanjangnya, supaya nama dan nomor dokumen tidak terpotong di tengah
       const kata = (uk1, L) => { fon('normal', uk1); return L.reduce((n, t) => aman(t).split(/[ \n]+/).reduce((m, w) => Math.max(m, doc.getTextWidth(w) * 1.03), n), 0); }, u0 = U(), min = [0, kata(u0.k, J.map(j => rekat(j.kerja))) + 6.7, kata(u0.p, rata(A.map(a => a.awas.map(w => (w[0] ? w[0] + '\u00a0:\u00a0' : '') + String(w[1] || '').toUpperCase())))) + 2.1, kata(u0.q, rata(A.map(a => a.awas.map(w => w[2])))) + 2.1];
-      min[iR] = kata(u0.d, J.map(j => j.risiko)) + 2.1; min[iD] = kata(u0.d, rata(J.map(j => j.at))) + 2.1; if (iPic > 0) min[iPic] = kata(u0.p, rata(J.map(j => (j.pic || []).map(x => x[0])))) + 2.1;
+      min[iR] = kata(u0.k, J.map(j => j.risiko)) * 1.12 + 2.1; min[iD] = kata(u0.d, rata(J.map(j => j.at))) + 2.1; if (iPic > 0) min[iPic] = kata(u0.p, rata(J.map(j => (j.pic || []).map(x => x[0])))) + 2.1;
       let dasar = awal.map((x, i) => Math.max(x, Math.min(min[i], 46))); if (dasar.reduce((x, y) => x + y, 0) > total) dasar = awal; uk = huruf; const sisa = total - dasar.reduce((x, y) => x + y, 0); let L, juara = null;
       const T = i => { const k = i + '|' + L[i]; return memo[k] = memo[k] || J.map(j => sel(j, i, L[i]).t); }, W = () => { const k = 'w' + L[2] + '|' + L[3]; return memo[k] = memo[k] || A.map(a => awas(a, L[2], L[3]).reduce((n, w) => n + w.t, 0)); };
       const tinggi = () => { const K = isiKol.map(T), w = W(); let n = 0; return A.reduce((s, a, ai) => { let t = 0; a.jobs.forEach(() => { let m = U().lk; K.forEach(k => { if (k[n] > m) m = k[n]; }); t += m + U().jb; n++; }); return s + Math.max(t, w[ai]); }, 0); };
@@ -105,9 +105,13 @@ window.Pkh = (() => {
         const kt = ketA(a); fon('normal', u.q); kt.forEach((s, i) => tulis(s, C[0].x + 1, yb + i * u.lp));
         let yw = yb; awas(a).forEach(w => { fon('normal', u.p); w.n.forEach((s, i) => tulis(s, C[2].x + 1, yw + i * u.lp)); fon('normal', u.q); w.q.forEach((s, i) => tulis(s, C[3].x + 1, yw + i * u.lp)); yw += w.t; });
         a.jobs.forEach((j, n) => {
-          const b = J[n], t = b.t + tambah; if (y + t > BW) { ganti(); pita(true); } else if (n) { doc.setDrawColor('#C4C4C4'); doc.setLineWidth(.1); doc.line(C[1].x, y, C[2].x, y); doc.line(C[4].x, y, XM, y); doc.setDrawColor('#222222'); doc.setLineWidth(.2); } // garis tipis: PIC, risiko, dan dokumen terbaca sebaris dengan pekerjaannya
+          const b = J[n], t = b.t + tambah, putus = y + t > BW; if (putus) { ganti(); pita(true); }
+          // V1.6.8: sel Profil Resiko diwarnai lebih dulu, lalu garis tipis digambar di atasnya. Pekerjaan terakhir mewarnai sampai bawah areanya
+          const wr = AturUI.warnaRisiko(j.risiko), tR = n === a.jobs.length - 1 && h1 === hal ? Math.max(t, y1 + p - y) : t; if (wr) { doc.setFillColor('#' + wr); doc.rect(C[iR].x, y + .1, C[iR].w, tR - .1, 'F'); }
+          if (n && !putus) { doc.setDrawColor('#C4C4C4'); doc.setLineWidth(.1); doc.line(C[1].x, y, C[2].x, y); doc.line(C[4].x, y, XM, y); doc.setDrawColor('#222222'); doc.setLineWidth(.2); } // garis tipis: PIC, risiko, dan dokumen terbaca sebaris dengan pekerjaannya
+          if (wr) { doc.setLineWidth(.1); doc.line(C[iR].x, y, C[iD].x, y); doc.line(C[iR].x, y + tR, C[iD].x, y + tR); doc.setLineWidth(.2); }
           const ya = y + u.jb / 2 + tambah / 2; fon('normal', u.k); tulis(j.no + '.', C[1].x + 4.4, ya + u.lk * .78, { align: 'right' }); b[1].L.forEach((s, i) => tulis(s, C[1].x + 5.6, ya + u.lk * .78 + i * u.lk));
-          if (f.pic) b[iPic].L.forEach((s, i) => { fon('normal', s[1] ? u.q : u.p); tulis(s[0], C[iPic].x + 1, ya + u.lk * .78 + i * u.lp); }); fon('normal', u.d); b[iR].L.forEach((s, i) => tulis(s, C[iR].x + 1, ya + u.lk * .78 + i * u.ld)); b[iD].L.forEach((s, i) => tulis(s, C[iD].x + 1, ya + u.lk * .78 + i * u.ld)); y += t;
+          if (f.pic) b[iPic].L.forEach((s, i) => { fon('normal', s[1] ? u.q : u.p); tulis(s[0], C[iPic].x + 1, ya + u.lk * .78 + i * u.lp); }); fon('bold', u.k); b[iR].L.forEach((s, i) => tulis(s, C[iR].x + C[iR].w / 2, y + tR / 2 + u.k * .117 + (i - (b[iR].L.length - 1) / 2) * u.lk, { align: 'center' })); fon('normal', u.d); b[iD].L.forEach((s, i) => tulis(s, C[iD].x + 1, ya + u.lk * .78 + i * u.ld)); y += t;
         });
         if (h1 === hal) y = Math.max(y, y1 + p);
       });
@@ -125,7 +129,7 @@ window.Pkh = (() => {
     const [L1, L2] = await Promise.all([gambar('img/dok-alamtri.png'), gambar('img/dok-sms.png')]), K = f.K, TN = 'Times New Roman', wb = new ExcelJS.Workbook(); wb.creator = 'HARPA';
     const g1 = wb.addImage({ base64: L1, extension: 'png' }), g2 = wb.addImage({ base64: L2, extension: 'png' }), T1 = { style: 'thin', color: { argb: 'FF222222' } }, TP = { style: 'hair', color: { argb: 'FF888888' } };
     // A NO | B area | C no | D activity | E pengawas | F kompetensi | (G PIC) | profil risiko | JSA/INK/STD (dua kolom) | tiga kolom laporan
-    const LB0 = [6, 17, 5, f.pic ? 58 : 76, 21, 26].concat(f.pic ? 28 : [], [28, 24, 24], [31, 17, 30]), cR = f.pic ? 8 : 7, cD = cR + 1, cL = cD + 1, cM = cL + 1, cZ = cM + 2;
+    const LB0 = [6, 17, 5, f.pic ? 58 : 76, 21, 26].concat(f.pic ? 28 : [], [17, 24, 24], [31, 17, 30]), cR = f.pic ? 8 : 7, cD = cR + 1, cL = cD + 1, cM = cL + 1, cZ = cM + 2;
     // Excel tidak menghitung tinggi baris sendiri: jumlah barisnya ditaksir dari lebar huruf Times (em) dan lebar kolom (1 satuan = 7 px)
     const em = c => /[a-z]/.test(c) ? (/[ijlt]/.test(c) ? .29 : /[mw]/.test(c) ? .76 : .46) : /[A-Z]/.test(c) ? (c === 'I' ? .35 : .69) : /[0-9_+&-]/.test(c) ? .5 : /[ .,:;/()|'\u00a0]/.test(c) ? .28 : .6, muatP = lb => (lb * 7 + 5) * .75 - 5;
     const barisX = (t, lb, uk) => String(t || '').split('\n').reduce((n, s) => { let x = 0, k = 1; s.split(' ').forEach(w => { const p = Array.from(w).reduce((q, c) => q + em(c), 0) * uk * 1.03; if (x && x + p > muatP(lb)) { k++; x = 0; } x += p + .25 * uk; }); return n + k; }, 0), tebal = (t, lb, uk) => t ? barisX(t, lb, uk) * uk * 1.2 : 0;
@@ -136,13 +140,13 @@ window.Pkh = (() => {
       /** Pengawas dan kompetensinya sejajar: Shift 1 di paruh atas area, Shift 2 di paruh bawah → [[baris awal, akhir (di dalam area), nama, kompetensi]]. */
       const blokA = a => { const W = a.awas, n = a.jobs.length; return W.length > 1 && n >= W.length ? W.map((w, i) => [Math.round(i * n / W.length), Math.round((i + 1) * n / W.length) - 1, teksA(w), kmp(w)]) : [[0, n - 1, W.map(teksA).join('\n'), W.map(w => (W.length > 1 && kmp(w) ? w[0] + ' : ' : '') + kmp(w)).filter(Boolean).join('\n')]]; };
       /** Tinggi baris pekerjaan setiap area bila hurufnya F kali ukuran dasar (activity 12, nama 11, lainnya 10, kompetensi PIC 9) pada lebar kolom L. */
-      const susun = (F, L) => A.map(a => { const T = a.jobs.map(j => Math.max(tebal(j.kerja, L[3], 12 * F), tebal(j.at.join('\n'), L[cD - 1] + L[cL - 1], 10 * F), tebal(j.risiko, L[cR - 1], 10 * F), f.pic ? (j.pic || []).reduce((n, x) => n + tebal(x[0], L[6], (x[1] ? 9 : 11) * F), 0) : 0, 14 * F) + 4 * F); blokA(a).forEach(b => { let t = 0; for (let q = b[0]; q <= b[1]; q++) t += T[q]; const k = Math.max(tebal(b[2], L[4], 11 * F), tebal(b[3], L[5], 10 * F)) + 4 * F - t; if (k > 0) T[b[1]] += k; }); return T; });
+      const susun = (F, L) => A.map(a => { const T = a.jobs.map(j => Math.max(tebal(j.kerja, L[3], 12 * F), tebal(j.at.join('\n'), L[cD - 1] + L[cL - 1], 10 * F), tebal(j.risiko, L[cR - 1], 12 * F), f.pic ? (j.pic || []).reduce((n, x) => n + tebal(x[0], L[6], (x[1] ? 9 : 11) * F), 0) : 0, 14 * F) + 4 * F); blokA(a).forEach(b => { let t = 0; for (let q = b[0]; q <= b[1]; q++) t += T[q]; const k = Math.max(tebal(b[2], L[4], 11 * F), tebal(b[3], L[5], 10 * F)) + 4 * F - t; if (k > 0) T[b[1]] += k; }); return T; });
       // Dicetak satu halaman: dicari ukuran huruf (F) dan pelebaran kolom (M) yang hasil cetaknya paling besar. Sisa tinggi halaman dibagi ke semua pekerjaan
       const PW = 806, PH = 545, tetap = 186 + (f.plan ? 75 : 0) + 19 * A.length, jml = H => H.reduce((n, T) => n + T.reduce((x, y) => x + y, 0), 0), luas = L => L.reduce((x, y) => x + (y * 7 + 5) * .75, 0); let F = 1, H, LB = LB0, Z = 1, skala = 0; // Z: pembesaran kepala dan kaki dokumen
       [1, 1.15, 1.3, 1.45, 1.6].forEach(M => { const L = LB0.map((x, i) => i === 3 || i === cR - 1 || i >= cD - 1 ? Math.round(x * M) : x); for (let q = 1; q <= 1.61; q += .1) { const h = susun(q, L), z = Math.min(q, M * 1.05), k = q * Math.min(PW / luas(L), PH / (tetap * z + jml(h))); if (k > skala + .002) { skala = k; F = q; H = h; LB = L; Z = z; } } });
       const lega = Math.max(0, Math.min(16, (luas(LB) * PH / PW - tetap * Z - jml(H)) / rata(H).length)); H = H.map(T => T.map(t => t + lega)); ws.columns = LB.map(x => ({ width: x }));
       /** o.g = garis: '' semua sisi, atau huruf sisi yang dipakai (l r t b); o.p = garis bawah tipis antarpekerjaan. */
-      const sel = (r1, c1, r2, c2, v, o) => { o = o || {}; const p = o.g === undefined ? 'lrtb' : o.g; if (r1 !== r2 || c1 !== c2) ws.mergeCells(r1, c1, r2, c2); for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) { const b = {}; if (/t/.test(p) && r === r1) b.top = T1; if (/b/.test(p) && r === r2) b.bottom = T1; if (o.p && r === r2) b.bottom = TP; if (/l/.test(p) && c === c1) b.left = T1; if (/r/.test(p) && c === c2) b.right = T1; ws.getCell(r, c).style = { border: b }; } const s = ws.getCell(r1, c1); s.value = v === undefined ? '' : v; s.font = { name: TN, size: o.x ? o.s : Math.round((o.s || 11) * Z * 2) / 2, bold: !!o.b, italic: !!o.i }; s.alignment = { horizontal: o.h || 'left', vertical: o.v || 'middle', wrapText: true, indent: o.n || 0 }; if (o.bg) for (let c = c1; c <= c2; c++) ws.getCell(r1, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + o.bg } }; if (o.nf) s.numFmt = o.nf; return s; };
+      const sel = (r1, c1, r2, c2, v, o) => { o = o || {}; const p = o.g === undefined ? 'lrtb' : o.g; if (r1 !== r2 || c1 !== c2) ws.mergeCells(r1, c1, r2, c2); for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) { const b = {}; if (/t/.test(p) && r === r1) b.top = T1; if (/b/.test(p) && r === r2) b.bottom = T1; if (o.p && r === r2) b.bottom = TP; if (/l/.test(p) && c === c1) b.left = T1; if (/r/.test(p) && c === c2) b.right = T1; ws.getCell(r, c).style = { border: b }; } const s = ws.getCell(r1, c1); s.value = v === undefined ? '' : v; s.font = Object.assign({ name: TN, size: o.x ? o.s : Math.round((o.s || 11) * Z * 2) / 2, bold: !!o.b, italic: !!o.i }, o.w ? { color: { argb: 'FF' + o.w } } : {}); s.alignment = { horizontal: o.h || 'left', vertical: o.v || 'middle', wrapText: true, indent: o.n || 0 }; if (o.bg) for (let c = c1; c <= c2; c++) ws.getCell(r1, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + o.bg } }; if (o.nf) s.numFmt = o.nf; return s; };
       const TB = { b: 1, h: 'center' }, KY = (t, p) => ({ richText: rata(t.map((x, i) => [{ text: (i ? '\n' : '') + x, font: { name: TN, size: p[i] * Z, bold: true } }])) });
       tinggi(1, 11 * Z); sel(1, 1, 1, cZ, K.form ? 'FORM NO. ' + K.form : '', { s: 8, i: 1, h: 'right', g: '' }); tinggi(2, 25 * Z); tinggi(3, 25 * Z); tinggi(4, 18 * Z); tinggi(5, 20 * Z);
       sel(2, 1, 3, 4, KY([K.pt, 'JOBSITE : ' + K.site], [12, 9]), { n: Math.round(14 * Z) }); ws.addImage(g1, { tl: { col: .15, row: 1.55 }, ext: { width: 100 * Z, height: 33 * Z }, editAs: 'oneCell' }); sel(2, 5, 3, cL, K.judul, { s: 22, b: 1, h: 'center' });
@@ -163,7 +167,8 @@ window.Pkh = (() => {
         tinggi(r, 15 * F + 2); sel(r, 2, r, cL, a.nama, { b: 1, bg: 'E8E8E8', x: 1, s: Math.round(11 * F) }); r++; const r0 = r, n = a.jobs.length, u = x => Math.round(x * F * 2) / 2;
         a.jobs.forEach((j, i) => {
           const p = i < n - 1; tinggi(r, H[ai][i]); sel(r, 3, r, 3, j.no + '.', { g: 'l', h: 'right', v: 'top', p, x: 1, s: u(12) }); sel(r, 4, r, 4, j.kerja, { g: 'r', v: 'top', p, x: 1, s: u(12) });
-          if (f.pic) sel(r, 7, r, 7, (j.pic || []).length ? { richText: j.pic.map((x, k) => ({ text: (k ? '\n' : '') + x[0], font: { name: TN, size: u(x[1] ? 9 : 11) } })) } : '', { g: 'lr', v: 'top', p }); sel(r, cR, r, cR, j.risiko || '', { g: 'lr', v: 'top', x: 1, s: u(10), p }); sel(r, cD, r, cL, j.at.join('\n'), { g: 'lr', v: 'top', x: 1, s: u(10), p }); r++;
+          if (f.pic) sel(r, 7, r, 7, (j.pic || []).length ? { richText: j.pic.map((x, k) => ({ text: (k ? '\n' : '') + x[0], font: { name: TN, size: u(x[1] ? 9 : 11) } })) } : '', { g: 'lr', v: 'top', p }); sel(r, cR, r, cR, j.risiko || '', { g: 'lrtb', h: 'center', b: 1, x: 1, s: u(12), bg: AturUI.warnaRisiko(j.risiko), w: '000000' }); // V1.6.8: sel berwarna penuh menurut tingkat risikonya
+          sel(r, cD, r, cL, j.at.join('\n'), { g: 'lr', v: 'top', x: 1, s: u(10), p }); r++;
         });
         blokA(a).forEach(b => { sel(r0 + b[0], 5, r0 + b[1], 5, b[2], { v: 'top', x: 1, s: u(11) }); sel(r0 + b[0], 6, r0 + b[1], 6, b[3], { v: 'top', x: 1, s: u(10) }); }); sel(r0, 2, r - 1, 2, a.ket.join('\n'), { v: 'top', x: 1, s: u(10) });
       });

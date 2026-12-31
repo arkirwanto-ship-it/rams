@@ -1318,10 +1318,15 @@ i.s-OK { background: #2E8B3E; } i.s-SBG { background: #C26A00; } i.s-TDK { backg
 .dp-wt { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
 .dp-rt { padding-top: 12px; border-top: 1px solid var(--border); } .dp-rt [data-rt] { margin-top: 12px; }
 .dp-rutin { flex-wrap: wrap; } .dp-rutin span { flex: 1; min-width: 200px; } .dp-rutin .btn { flex: none; }
-.at-risk > li { display: grid; gap: 8px; } .at-risk textarea { min-height: 64px; font-size: 14px; line-height: 20px; resize: vertical; }
+.at-risk > li { display: grid; gap: 8px; }
+/* V1.6.8: tingkat risiko. Warna sama dengan dokumen PKH (WARNA_RISIKO di js/aturan.js), teksnya selalu hitam */
+[data-r="Critical"] { --rk: #FF0000; } [data-r="High"] { --rk: #FFC000; } [data-r="Medium"] { --rk: #00B0F0; } [data-r="Low"] { --rk: #00B050; }
+.rk-p { display: inline-block; padding: 0 8px; border-radius: 6px; background: var(--rk); color: #000; font-weight: 700; }
+select.rk-s:not([data-r=""]) { background-color: var(--rk); color: #000; font-weight: 700; border-color: rgba(0, 0, 0, .45); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.rk-s option { background: var(--surface); color: var(--text); font-weight: 500; }
 .at-pilih { display: grid; gap: 6px; max-height: 44vh; overflow: auto; } .at-pilih label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; } .at-pilih input { width: 20px; height: 20px; accent-color: var(--primary); flex: none; }
 .at-pilih b { display: block; font-size: 14px; line-height: 20px; } .at-pilih small { display: block; font-size: 12px; line-height: 16px; color: var(--text-2); } .at-pilih label:has(:disabled) { opacity: .6; cursor: default; }
-@media (min-width: 900px) { .at-risk > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: start; } }
+@media (min-width: 600px) { .at-risk > li { grid-template-columns: minmax(0, 1fr) 200px; gap: 20px; align-items: center; } }
 @media (max-width: 640px) { .dp-rutin .btn { width: 100%; } }
 .at-simpan[hidden] { display: none; }
 .dp-meta > span:has(> svg + b:last-child) { flex-wrap: nowrap; }

@@ -1,4 +1,4 @@
-/* HARPA (dulu RAMS) V1.5, diperbarui V1.6.7 — dokumen LPH (Laporan Pekerjaan Harian) Road Maintenance dalam Excel dan PDF, dan alat bersama untuk js/pkh.js dan js/subdok.js.
+/* HARPA (dulu RAMS) V1.5, diperbarui V1.6.8 — dokumen LPH (Laporan Pekerjaan Harian) Road Maintenance dalam Excel dan PDF, dan alat bersama untuk js/pkh.js dan js/subdok.js.
    Kolom mengikuti form PKH Road Maintenance 28 Des 2026 (PIC, PROFIL RESIKO, (INK/JSA/SOP) TERKAIT). Susunan mengikuti form "Perintah Kerja Harian": instruksi kerja di kiri, laporan pelaksanaan di kanan, satu lembar per area pengawas.
    Dimuat hanya saat tombol unduh ditekan. Pustaka: ExcelJS 4.4.0 & jsPDF 4.2.1 (js/lib, lisensi MIT). */
 window.Dok = (() => {
@@ -108,8 +108,8 @@ window.Dok = (() => {
       return { t, h: Math.max(true ? 9 : 10, Math.max.apply(null, t.map(z => z.length)) * LH + 3, hf) };
     }
     function gambarBaris(j, b, y) {
-      C.forEach(c => kotak(c[2], y, c[1], b.h));
-      b.t.forEach((t, i) => { const st = i === 7; fon('helvetica', st || i === 0 ? 'bold' : 'normal', UK, st ? WARNA[j.st] : ''); t.forEach((s, k) => { const yy = y + UK / 2 + k * LH; if (i === 0) doc.text(s, C[0][2] + 4, yy, { align: 'center' }); else doc.text(s, C[i][2] + 1.2, yy); }); });
+      const wr = AturUI.warnaRisiko(j.risiko); C.forEach((c, i) => kotak(c[2], y, c[1], b.h, i === 5 && wr ? '#' + wr : '')); // V1.6.8: kolom Profil Resiko berwarna
+      b.t.forEach((t, i) => { const st = i === 7; if (i === 5 && wr) { fon('helvetica', 'bold', UK); doc.text(j.risiko, C[5][2] + C[5][1] / 2, y + b.h / 2 + UK * .125, { align: 'center' }); return; } fon('helvetica', st || i === 0 ? 'bold' : 'normal', UK, st ? WARNA[j.st] : ''); t.forEach((s, k) => { const yy = y + UK / 2 + k * LH; if (i === 0) doc.text(s, C[0][2] + 4, yy, { align: 'center' }); else doc.text(s, C[i][2] + 1.2, yy); }); });
       const adaKet = isiFoto(j).some(f => f.ket), lk = FH + (adaKet ? 4 : 1);
       isiFoto(j).forEach((f, i) => { const fx = C[10][2] + 1.1 + (i % 2) * (FW + 1), fy = y + 1.2 + Math.floor(i / 2) * lk, s = Math.min(FW / f.data.w, FH / f.data.h), fw = f.data.w * s, fh = f.data.h * s; doc.addImage(f.data.url, 'JPEG', fx + (FW - fw) / 2, fy + (FH - fh) / 2, fw, fh, f.alias); if (f.ket) { fon('helvetica', 'normal', 6); doc.text(aman(f.ket), fx + FW / 2, fy + FH + 2.4, { align: 'center' }); } });
     }
@@ -167,7 +167,7 @@ window.Dok = (() => {
         const ak = j.aktual.join('\n'), ct = j.catatan.map(z => (j.catatan.length > 1 ? '- ' : '') + z).join('\n'), kerja = j.kerja + (j.ket ? '\n' + j.ket : ''), at = (j.atur || []).join('\n'), pic = (j.pic || []).join('\n'), foto = j.foto.slice(0, 6), nb = Math.ceil(foto.length / kolF);
         const h = Math.max(30, Math.max(bar(kerja, LB[1]), bar(j.lokasi, LB[2]), bar(j.unit, LB[3]), bar(pic, LB[4]), bar(j.risiko, LB[5]), bar(at, LB[6]), bar(ak, LB[8]), bar(ct, LB[9])) * 12.5 + 6, nb * 78 + (nb ? 14 : 0));
         ws.getRow(r).height = Math.min(h, 400);
-        const T = { v: 'top' }; sel(r, 1, r, 1, j.no, { b: 1, h: 'center', v: 'top' }); [kerja, j.lokasi, j.unit, pic, j.risiko || '', at].forEach((t, i) => sel(r, i + 2, r, i + 2, t, T)); sel(r, 8, r, 8, j.status, { b: 1, v: 'top', w: WARNA[j.st] || '000000' }); sel(r, 9, r, 9, ak, T); sel(r, 10, r, 10, ct, T); [0, 1, 2].forEach(k => sel(r, 11 + k, r, 11 + k, foto.filter((f, i) => i % 3 === k && f.ket).map(f => f.ket).join(' / ') + (k === 2 && j.foto.length > 6 ? ' +' + (j.foto.length - 6) + ' foto di aplikasi' : ''), { v: 'bottom', s: 7, h: 'center' }));
+        const T = { v: 'top' }; sel(r, 1, r, 1, j.no, { b: 1, h: 'center', v: 'top' }); [kerja, j.lokasi, j.unit, pic, j.risiko || '', at].forEach((t, i) => { const w = i === 4 && AturUI.warnaRisiko(t); sel(r, i + 2, r, i + 2, t, w ? { b: 1, h: 'center', bg: w, w: '000000' } : T); }); sel(r, 8, r, 8, j.status, { b: 1, v: 'top', w: WARNA[j.st] || '000000' }); sel(r, 9, r, 9, ak, T); sel(r, 10, r, 10, ct, T); [0, 1, 2].forEach(k => sel(r, 11 + k, r, 11 + k, foto.filter((f, i) => i % 3 === k && f.ket).map(f => f.ket).join(' / ') + (k === 2 && j.foto.length > 6 ? ' +' + (j.foto.length - 6) + ' foto di aplikasi' : ''), { v: 'bottom', s: 7, h: 'center' }));
         foto.forEach((f, i) => { const W = 108, H = 98, s = Math.min(W / f.data.w, H / f.data.h), id = wb.addImage({ base64: f.data.url, extension: 'jpeg' }); ws.addImage(id, { tl: { col: 10 + (i % kolF) + .05, row: r - 1 + (Math.floor(i / kolF) * 78 + 3) / ws.getRow(r).height }, ext: { width: f.data.w * s, height: f.data.h * s }, editAs: 'oneCell' }); });
         r++;
       });
